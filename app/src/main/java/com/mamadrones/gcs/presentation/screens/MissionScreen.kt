@@ -1037,11 +1037,11 @@ fun MissionScreen(
             title = { Text("Encrypted backup preview") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (plan.loadFailed) Text("Local routes could not be read. Confirming restore replaces their stored bytes. Routes absent from this backup may be unrecoverable.", color = MaterialTheme.colorScheme.error)
                     Text("Saved draft: ${backup.savedDraft.name} · ${backup.savedDraft.waypoints.size} waypoints · ${backup.savedDraft.keepInFence.size} outline vertices")
                     Text(backup.recoveryDraft?.let { "Working recovery: ${it.name} · ${it.waypoints.size} waypoints" } ?: "No separate unsaved recovery copy")
                     Text("Route library: ${backup.library.size} routes")
                     Text("Restore replaces the current saved draft, recovery copy and entire library. Current unsaved editor changes will be lost. No vehicle or mission transfer is performed.", color = MaterialTheme.colorScheme.error)
-                    if (plan.loadFailed) Text("Local routes could not be read. Confirming restore replaces their stored bytes. Routes absent from this backup may be unrecoverable.", color = MaterialTheme.colorScheme.error)
                     plan.backupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },

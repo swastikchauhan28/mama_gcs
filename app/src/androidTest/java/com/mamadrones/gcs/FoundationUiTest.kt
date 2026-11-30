@@ -49,6 +49,7 @@ class FoundationUiTest {
         compose.onNodeWithText("Local routes could not be read. Confirming restore replaces their stored bytes. Routes absent from this backup may be unrecoverable.")
             .assertIsDisplayed()
         compose.onNodeWithTag("mission-backup-restore-confirm").assertIsEnabled()
+        capture("phase252-recovery-warning")
     }
 
     @Test fun libraryFailureAndCapacityAreExplainedWithoutHiddenActions() {

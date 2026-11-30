@@ -1,5 +1,14 @@
 # Decisions and alternatives
 
+## D-252-01: Put key-loss restore warning first in the backup preview
+
+- Date: 2026-11-30. Owner approved Phase 252 emulator diagnosis and focused recovery acceptance. Baseline `4a9f4c65f828194719df7c10a46b1e40fdad9129`; earlier Phase 247/demo, Phase 250 and `output/` work was already dirty and is excluded. AI model/version unavailable.
+- Context: a no-wipe cold boot passed Android health twice, and four of five focused tests passed. The fifth found the unreadable-route replacement warning in the scrollable preview but below the visible viewport. This is a real disclosure placement defect for a potentially destructive restore, not an emulator ANR.
+- Choice: move the special warning before route details and general text in the existing confirmation preview. Keep file validation, route state guards, explicit confirmation and storage behavior unchanged. Retain the assertion that it is displayed without scrolling and capture a screenshot for visual review.
+- Alternatives: scroll inside the test (would hide the first-view defect); shorten or remove route details (loses useful preview context); add another dialog (extra step and broader interaction change). Revisit if the warning remains hidden at supported screen sizes or accessibility settings.
+- Risk and checks: text can still be clipped by narrow layout or large fonts. Run the focused Compose test and five-check set only on a healthy existing AVD; inspect the screenshot and post-run Android health. Synthetic tests do not prove operator recovery, production key-loss resilience or hardware behavior.
+- Outcome, 2026-11-30: moved the warning above backup details and added a synthetic dialog screenshot capture. The offline build/JVM/lint gate passed (571 JVM tests, zero failures/errors/skips; lint zero errors/17 warnings). The final-source Android rerun and screenshot remain open: two `Swastik_phone` and one Pixel 3a no-wipe preflights failed with Android System UI ANRs before installation/testing. The initial 4/5 run belongs to the preceding layout. Increasing only guest RAM did not remove the boot ANR. Do not weaken the visible-warning assertion or treat the source reorder as visual acceptance.
+
 ## D-251-01: Verify Keystore-backed route persistence in an isolated Android store
 
 - Date: 2026-11-30. The owner approved Phase 251 on the existing emulator only. Baseline HEAD `b96d9eb514f3f0bf13bcbd65d903ddf11808fcbb`; pre-existing Phase 247/demo and Phase 250 work plus `output/` artifacts remain untouched. AI model/version unavailable.
