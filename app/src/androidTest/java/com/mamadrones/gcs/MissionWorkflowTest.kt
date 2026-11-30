@@ -115,6 +115,59 @@ class MissionWorkflowTest {
         assertEquals(replacement.recoveryDraft, vm.state.value.draft)
     }
 
+    @Test fun encryptedBackupCanRecoverFromLocalLoadFailureWithoutOpeningEditor() {
+        val original = MissionDraft("Unreadable local route", listOf(DraftWaypoint("old", 1.0, 2.0)))
+        val storage = MemoryStore().apply { saved = original; failLoad = true }
+        val vm = model(storage)
+        await { vm.state.value.loadFailed && !vm.state.value.loading }
+        assertFalse(vm.state.value.editable)
+        assertTrue(vm.state.value.canRestoreEncryptedBackup)
+
+        vm.act(MissionPlanAction.Add(3.0, 4.0))
+        vm.act(MissionPlanAction.Save)
+        val rejectedSecret = "synthetic passphrase only".toCharArray()
+        vm.act(MissionPlanAction.CreateEncryptedBackup(rejectedSecret))
+        assertTrue(rejectedSecret.all { it == '\u0000' })
+        assertEquals(original, storage.saved)
+        assertNull(vm.state.value.backupExportBytes)
+
+        val replacement = MissionRouteBackup(
+            savedDraft = MissionDraft("Restored saved", listOf(DraftWaypoint("new", 10.0, 20.0))),
+            recoveryDraft = MissionDraft("Restored working", listOf(DraftWaypoint("edit", 11.0, 21.0))),
+            library = listOf(MissionLibraryEntry("copy", MissionDraft("Restored library"), 2L)),
+        )
+        val encrypted = EncryptedMissionBackupCodec().encode(replacement, "synthetic passphrase only".toCharArray())
+        try {
+            vm.act(MissionPlanAction.PreviewEncryptedBackup(encrypted.copyOf(), "synthetic passphrase only".toCharArray()))
+            runBlocking {
+                withTimeout(60_000) {
+                    while (vm.state.value.pendingBackupRestore == null) delay(20)
+                }
+            }
+            assertTrue(vm.state.value.loadFailed)
+            assertFalse(vm.state.value.editable)
+            assertEquals(original, storage.saved)
+
+            storage.failRestore = true
+            vm.act(MissionPlanAction.ConfirmBackupRestore)
+            await { !vm.state.value.saving && vm.state.value.backupError != null }
+            assertTrue(vm.state.value.loadFailed)
+            assertNotNull(vm.state.value.pendingBackupRestore)
+            assertEquals(original, storage.saved)
+
+            storage.failRestore = false
+            vm.act(MissionPlanAction.ConfirmBackupRestore)
+            await { !vm.state.value.saving && vm.state.value.pendingBackupRestore == null }
+            assertFalse(vm.state.value.loadFailed)
+            assertEquals(replacement.savedDraft, storage.saved)
+            assertEquals(replacement.recoveryDraft, storage.recovery)
+            assertEquals(replacement.library, storage.entries)
+            assertEquals(replacement.recoveryDraft, vm.state.value.draft)
+        } finally {
+            encrypted.fill(0)
+        }
+    }
+
     @Test fun fieldVertexMoveUsesDraftRecoveryAndExplicitSave() {
         val vertices = listOf(DraftWaypoint("a", 0.0, 0.0), DraftWaypoint("b", 0.0, 0.1), DraftWaypoint("c", 0.1, 0.1))
         val route = listOf(DraftWaypoint("route", 0.0, 0.0))

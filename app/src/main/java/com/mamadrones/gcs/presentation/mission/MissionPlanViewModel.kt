@@ -48,6 +48,9 @@ data class MissionPlanUiState(
 ) {
     val editable: Boolean get() = !loading && !saving && !loadFailed &&
         backupExportBytes == null && !backupImportInProgress && pendingBackupRestore == null
+    // A verified portable backup can be opened even when the local Keystore key is unavailable.
+    val canRestoreEncryptedBackup: Boolean get() = !loading && !saving &&
+        backupExportBytes == null && !backupImportInProgress && pendingBackupRestore == null
 }
 
 sealed interface MissionPlanAction {
@@ -289,7 +292,7 @@ class MissionPlanViewModel @Inject constructor(
 
     private fun previewEncryptedBackup(bytes: ByteArray, passphrase: CharArray) {
         val current = state.value
-        if (!current.editable) {
+        if (!current.canRestoreEncryptedBackup) {
             bytes.fill(0)
             passphrase.fill('\u0000')
             return
@@ -320,7 +323,7 @@ class MissionPlanViewModel @Inject constructor(
     private fun restoreBackup() {
         val current = state.value
         val backup = current.pendingBackupRestore ?: return
-        if (current.backupImportInProgress || current.saving || current.loading || current.loadFailed) return
+        if (current.backupImportInProgress || current.saving || current.loading) return
         recoveryJob?.cancel()
         recoveryJob = null
         mutableState.value = current.copy(saving = true, backupError = null, error = null)

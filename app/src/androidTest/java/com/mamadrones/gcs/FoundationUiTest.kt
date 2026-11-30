@@ -26,6 +26,31 @@ class FoundationUiTest {
     @get:Rule val compose = createAndroidComposeRule<FixtureTestActivity>()
     private val bleCharacteristic = BleNotifyCharacteristic("service", "characteristic", false)
 
+    @Test fun encryptedBackupRestoreRemainsAvailableWhenLocalRouteCannotLoad() {
+        val plan = mutableStateOf(com.mamadrones.gcs.presentation.mission.MissionPlanUiState(
+            loading = false, loadFailed = true,
+            error = "Cannot read the saved draft. Stored data has not been replaced.",
+        ))
+        compose.setContent {
+            MamaGcsTheme(ThemeMode.DARK) {
+                com.mamadrones.gcs.presentation.screens.MissionScreen(VehicleState(), plan.value, onAction = {})
+            }
+        }
+        compose.openMissionFiles()
+        compose.onNodeWithTag("mission-create-encrypted-backup").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("mission-restore-encrypted-backup").performScrollTo().assertIsEnabled()
+        compose.runOnIdle {
+            plan.value = plan.value.copy(pendingBackupRestore = MissionRouteBackup(
+                savedDraft = MissionDraft("Synthetic backup"),
+                recoveryDraft = null,
+                library = emptyList(),
+            ))
+        }
+        compose.onNodeWithText("Local routes could not be read. Confirming restore replaces their stored bytes. Routes absent from this backup may be unrecoverable.")
+            .assertIsDisplayed()
+        compose.onNodeWithTag("mission-backup-restore-confirm").assertIsEnabled()
+    }
+
     @Test fun libraryFailureAndCapacityAreExplainedWithoutHiddenActions() {
         compose.setContent {
             MamaGcsTheme(ThemeMode.DARK) {

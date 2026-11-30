@@ -405,7 +405,7 @@ fun MissionScreen(
                         TextButton(onClick = { showCreateBackupDialog = true }, enabled = plan.editable,
                             modifier = Modifier.testTag("mission-create-encrypted-backup")) { Text("Create encrypted backup") }
                         TextButton(onClick = { backupImportLauncher.launch(arrayOf("application/vnd.mama-gcs.route-backup", "application/octet-stream", "*/*")) },
-                            enabled = plan.editable, modifier = Modifier.testTag("mission-restore-encrypted-backup")) { Text("Restore encrypted backup") }
+                            enabled = plan.canRestoreEncryptedBackup, modifier = Modifier.testTag("mission-restore-encrypted-backup")) { Text("Restore encrypted backup") }
                     }
                     Text("GPX carries route waypoints only. Use GeoJSON to preserve the local outline.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -438,7 +438,7 @@ fun MissionScreen(
                     item(key = "files-backup-create") { TextButton(onClick = { showCreateBackupDialog = true }, enabled = plan.editable,
                         modifier = Modifier.testTag("mission-create-encrypted-backup")) { Text("Create encrypted backup") } }
                     item(key = "files-backup-restore") { TextButton(onClick = { backupImportLauncher.launch(arrayOf("application/vnd.mama-gcs.route-backup", "application/octet-stream", "*/*")) },
-                        enabled = plan.editable, modifier = Modifier.testTag("mission-restore-encrypted-backup")) { Text("Restore encrypted backup") } }
+                        enabled = plan.canRestoreEncryptedBackup, modifier = Modifier.testTag("mission-restore-encrypted-backup")) { Text("Restore encrypted backup") } }
                     item(key = "files-notice") { Text("GPX carries route waypoints only. Use GeoJSON to preserve the local outline.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 if (!wide && (editorTab != "Coverage" || coverage.mapLines.isNotEmpty())) item(key = "planner-map") {
@@ -1041,6 +1041,7 @@ fun MissionScreen(
                     Text(backup.recoveryDraft?.let { "Working recovery: ${it.name} · ${it.waypoints.size} waypoints" } ?: "No separate unsaved recovery copy")
                     Text("Route library: ${backup.library.size} routes")
                     Text("Restore replaces the current saved draft, recovery copy and entire library. Current unsaved editor changes will be lost. No vehicle or mission transfer is performed.", color = MaterialTheme.colorScheme.error)
+                    if (plan.loadFailed) Text("Local routes could not be read. Confirming restore replaces their stored bytes. Routes absent from this backup may be unrecoverable.", color = MaterialTheme.colorScheme.error)
                     plan.backupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
