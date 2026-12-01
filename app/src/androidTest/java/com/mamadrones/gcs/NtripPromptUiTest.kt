@@ -21,6 +21,31 @@ class NtripPromptUiTest {
             .assertTextEquals("Add a valid caster port after the host, for example :2101.")
     }
 
+    @Test fun tcpRtkPanelStartsWithNoStreamEvidence() {
+        compose.onNodeWithTag("station-menu").performClick()
+        compose.onNodeWithTag("menu-general").performClick()
+        compose.onNodeWithTag("category-tcp").performScrollTo().performClick()
+        compose.onNodeWithTag("ntrip-input-rate").performScrollTo()
+            .assertTextEquals("Caster input: 0 bps")
+        compose.onNodeWithTag("ntrip-output-rate").performScrollTo()
+            .assertTextEquals("Validated RTCM forwarded: 0 bps")
+        compose.onNodeWithTag("ntrip-base-id").performScrollTo()
+            .assertTextEquals("Reference station ID: Unavailable")
+        compose.onNodeWithTag("ntrip-type-1077").assertDoesNotExist()
+    }
+
+    @Test fun tcpFormatCheckStaysLocalWithoutALink() {
+        compose.onNodeWithTag("station-menu").performClick()
+        compose.onNodeWithTag("menu-general").performClick()
+        compose.onNodeWithTag("category-tcp").performScrollTo().performClick()
+        compose.onNodeWithTag("ntrip-start").performScrollTo().performClick()
+        compose.onNodeWithTag("ntrip-url")
+            .performTextInput("http://demo:sample@192.0.2,4:2105/MOUNT")
+        compose.onNodeWithTag("ntrip-check-format").performScrollTo().performClick()
+        compose.onNodeWithTag("ntrip-format-result").performScrollTo()
+            .assertTextEquals("Check caster host punctuation: use periods in an IPv4 address, not commas or brackets.")
+    }
+
     @Test fun remoteHostPromptRequiresExplicitHttpOptInAndCanBeCancelled() {
         compose.onNodeWithTag("station-menu").performClick()
         compose.onNodeWithTag("menu-general").performClick()

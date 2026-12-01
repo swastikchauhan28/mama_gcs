@@ -22,6 +22,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicBluetoothPeer
 import com.mamadrones.gcs.domain.model.*
 import com.mamadrones.gcs.presentation.components.*
@@ -138,6 +140,7 @@ fun ClassicBluetoothScreen(
             modifier = Modifier.testTag("classic-ntrip-counters"))
         Text("Cube-reported GPS fix: ${vehicle.gps.fix.name.replace('_', ' ')}",
             modifier = Modifier.testTag("classic-ntrip-gps-fix"))
+        NtripStreamPanel(state.ntrip.stream, state.ntrip.active)
         Notice("SESSION SAFETY", "A paired radio and heartbeat do not authenticate the Cube or prove a reverse radio path. Vehicle commands remain unavailable. NTRIP and Bluetooth close when the app goes into the background and do not reconnect automatically.")
     }
     selected?.let { peer ->
@@ -152,17 +155,35 @@ fun ClassicBluetoothScreen(
         var allowHttp by remember { mutableStateOf(false) }
         var sendGga by remember { mutableStateOf(false) }
         var promptError by remember { mutableStateOf<String?>(null) }
+        var formatMessage by remember { mutableStateOf<String?>(null) }
+        var formatValid by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showNtripPrompt = false },
             title = { Text("NTRIP remote host") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enter one plain-text URL: http://username:password@host:port/mountpoint. The URL is used for this session only.")
-                    OutlinedTextField(remoteUrl, { if (it.length <= 512) { remoteUrl = it; promptError = null } },
+                    OutlinedTextField(remoteUrl, { if (it.length <= 512) { remoteUrl = it; promptError = null; formatMessage = null } },
                         label = { Text("NTRIP URL") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth().testTag("classic-ntrip-url"))
+                    val focusManager = LocalFocusManager.current
+                    val keyboardController = LocalSoftwareKeyboardController.current
+                    TextButton(onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        formatMessage = try {
+                            NtripSettings.parse(remoteUrl)
+                            formatValid = true
+                            "URL format valid. No caster connection opened."
+                        } catch (error: NtripUrlFormatException) {
+                            formatValid = false
+                            error.message
+                        }
+                    }, modifier = Modifier.testTag("classic-ntrip-check-format")) { Text("Check format only") }
+                    formatMessage?.let { Text(it, color = if (formatValid) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.error, modifier = Modifier.testTag("classic-ntrip-format-result")) }
                     if (remoteUrl.startsWith("http://", ignoreCase = true)) {
                         Text("HTTP is unencrypted. Anyone on the network path can read the caster password and any GGA position you choose to send.",
                             color = MaterialTheme.colorScheme.error)
@@ -182,6 +203,7 @@ fun ClassicBluetoothScreen(
                 TextButton(onClick = {
                     focusManager.clearFocus()
                     keyboardController?.hide()
+                    formatMessage = null
                     val error = onNtripStart(remoteUrl, allowHttp, sendGga)
                     if (error == null) showNtripPrompt = false else promptError = error
                 }, modifier = Modifier.testTag("classic-ntrip-confirm")) { Text("Connect") }

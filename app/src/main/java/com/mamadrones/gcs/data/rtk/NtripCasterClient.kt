@@ -52,7 +52,7 @@ data class NtripSettings(
             }
             if (uri.rawQuery != null || uri.rawFragment != null)
                 throw NtripUrlFormatException("Remove query (?) and fragment (#) text from the NTRIP URL.")
-            if (uri.host == null) throw NtripUrlFormatException("Check the caster host after @ (or after http:// without credentials).")
+            if (uri.host == null) throw hostFormatError(uri.rawAuthority)
             if (uri.port !in 1..65535) throw NtripUrlFormatException("Add a valid caster port after the host, for example :2101.")
             val path = uri.rawPath ?: ""
             if (!path.startsWith('/') || path.length <= 1 || '/' in path.drop(1))
@@ -68,6 +68,26 @@ data class NtripSettings(
                 catch (_: IllegalArgumentException) {
                     throw NtripUrlFormatException("Check host, mountpoint and credential characters in the NTRIP URL.")
                 }
+        }
+
+        /** Diagnose only the authority's shape; never include entered URL characters in errors. */
+        private fun hostFormatError(authority: String?): NtripUrlFormatException {
+            if (authority == null) return NtripUrlFormatException("Add a caster host after http:// or https://.")
+            if (authority.count { it == '@' } > 1)
+                return NtripUrlFormatException("Use one @ before the caster host. If the password contains @, write it as %40.")
+            val hostAndPort = authority.substringAfterLast('@')
+            val host = hostAndPort.substringBefore(':')
+            if (host.isEmpty()) return NtripUrlFormatException("Add the caster host after @.")
+            if (host.startsWith('.') || host.endsWith('.') || ".." in host)
+                return NtripUrlFormatException("Check the caster host's dots; do not start, end or repeat a dot.")
+            if (host.any { it == ',' || it == '_' || it == '[' || it == ']' })
+                return NtripUrlFormatException("Check caster host punctuation: use periods in an IPv4 address, not commas or brackets.")
+            if (host.all { it.isDigit() || it == '.' }) {
+                val octets = host.split('.')
+                if (octets.size != 4 || octets.any { octet -> octet.toIntOrNull()?.let { it in 0..255 } != true })
+                    return NtripUrlFormatException("Check the four numbers in the caster IPv4 address (each 0–255).")
+            }
+            return NtripUrlFormatException("Check the caster host after @ (or after http:// without credentials).")
         }
     }
 }

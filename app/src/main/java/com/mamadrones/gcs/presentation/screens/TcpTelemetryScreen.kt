@@ -28,6 +28,8 @@ import com.mamadrones.gcs.data.rtk.NtripScheme
 import com.mamadrones.gcs.data.rtk.NtripSettings
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
+import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
+import com.mamadrones.gcs.data.rtk.NtripStreamStatus
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.tcp.TcpTransport
 import com.mamadrones.gcs.domain.model.ConnectionState
@@ -53,6 +55,7 @@ data class TcpUiState(
     val ntripTarget: String? = null, val ntripSendsGga: Boolean = false,
     val ntripActive: Boolean = false, val ntripStatus: String = "Stopped",
     val correctionsSent: Long = 0, val correctionsRejected: Long = 0,
+    val ntripStream: NtripStreamSnapshot = NtripStreamSnapshot(),
 )
 
 internal fun TcpUiState.afterDisconnect(error: String?, atElapsedMillis: Long): TcpUiState {
@@ -121,10 +124,11 @@ class TcpTelemetryViewModel @Inject constructor(
         caster = client
         mutableState.update { it.copy(ntripActive = true, ntripStatus = "Connecting to NTRIP caster",
             ntripTarget = settings.displayTarget, ntripSendsGga = sendGga,
-            correctionsSent = 0, correctionsRejected = 0) }
+            correctionsSent = 0, correctionsRejected = 0, ntripStream = NtripStreamSnapshot()) }
         val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = Rtcm3Framer()
             val encoder = MavlinkRtcmEncoder()
+            val stream = NtripStreamStatus(android.os.SystemClock.elapsedRealtime())
             try {
                 client.open(initialGga).use { input ->
                     if (token != generation || attempt != ntripAttempt) return@use
@@ -139,24 +143,32 @@ class TcpTelemetryViewModel @Inject constructor(
                             client.sendGga(currentGga() ?: throw IOException("Fresh Cube GPS position unavailable for VRS GGA."))
                             lastGgaAt = ggaNow
                         }
-                        val count = try { input.read(buffer) } catch (_: SocketTimeoutException) { continue }
+                        val count = try { input.read(buffer) } catch (_: SocketTimeoutException) {
+                            val idleAt = android.os.SystemClock.elapsedRealtime()
+                            updateNtripIfCurrent(token, attempt) { it.copy(ntripStream = stream.snapshot(idleAt)) }
+                            continue
+                        }
                         if (count < 0) throw IOException("NTRIP caster closed the stream.")
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (now - windowStarted >= 60_000) { windowStarted = now; windowBytes = 0 }
                         windowBytes += count
                         if (windowBytes > MAX_NTRIP_BYTES_PER_MINUTE)
                             throw IOException("NTRIP stream exceeded the 256 KiB/min safety limit.")
+                        stream.recordInput(count, now)
                         framer.feed(buffer.copyOf(count)).forEach { frame ->
+                            stream.recordValidated(frame)
                             if (!hasFreshTcpHeartbeat() || token != generation || attempt != ntripAttempt)
                                 throw IOException("Cube heartbeat or TCP link lost.")
                             if (sendGga && currentGga() == null)
                                 throw IOException("Fresh Cube GPS position unavailable for VRS GGA.")
                             link.sendCorrection(frame, encoder)
+                            stream.recordForwarded(frame, android.os.SystemClock.elapsedRealtime())
                             updateNtripIfCurrent(token, attempt) {
                                 it.copy(correctionsSent = it.correctionsSent + 1,
                                     ntripStatus = "Forwarding validated RTCM; Cube acceptance unverified") }
                         }
-                        updateNtripIfCurrent(token, attempt) { it.copy(correctionsRejected = framer.rejectedFrames) }
+                        updateNtripIfCurrent(token, attempt) { it.copy(correctionsRejected = framer.rejectedFrames,
+                            ntripStream = stream.snapshot(android.os.SystemClock.elapsedRealtime())) }
                     }
                     if (isActive) throw IOException("Cube heartbeat or TCP link lost.")
                 }
@@ -291,23 +303,42 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
             modifier = Modifier.testTag("ntrip-counters"))
         Text("Cube-reported GPS fix: ${vehicle.gps.fix.name.replace('_', ' ')}",
             modifier = Modifier.testTag("ntrip-gps-fix"))
+        NtripStreamPanel(state.ntripStream, state.ntripActive)
     }
     if (showNtripPrompt) {
         var remoteUrl by remember { mutableStateOf("") }
         var allowHttp by remember { mutableStateOf(false) }
         var sendGga by remember { mutableStateOf(false) }
         var promptError by remember { mutableStateOf<String?>(null) }
+        var formatMessage by remember { mutableStateOf<String?>(null) }
+        var formatValid by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showNtripPrompt = false },
             title = { Text("NTRIP remote host") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enter the caster URL, including username, password, host, port and mountpoint. The URL is used for this session only.")
-                    OutlinedTextField(remoteUrl, { if (it.length <= 512) { remoteUrl = it; promptError = null } },
+                    OutlinedTextField(remoteUrl, { if (it.length <= 512) { remoteUrl = it; promptError = null; formatMessage = null } },
                         label = { Text("NTRIP URL") }, singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth().testTag("ntrip-url"))
+                    val focusManager = LocalFocusManager.current
+                    val keyboardController = LocalSoftwareKeyboardController.current
+                    TextButton(onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        formatMessage = try {
+                            NtripSettings.parse(remoteUrl)
+                            formatValid = true
+                            "URL format valid. No caster connection opened."
+                        } catch (error: NtripUrlFormatException) {
+                            formatValid = false
+                            error.message
+                        }
+                    }, modifier = Modifier.testTag("ntrip-check-format")) { Text("Check format only") }
+                    formatMessage?.let { Text(it, color = if (formatValid) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.error, modifier = Modifier.testTag("ntrip-format-result")) }
                     if (remoteUrl.startsWith("http://", ignoreCase = true)) {
                         Text("HTTP is unencrypted. Anyone on the network path can read the caster password and any GGA position you choose to send.",
                             color = MaterialTheme.colorScheme.error)
@@ -326,6 +357,7 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
                 TextButton(onClick = {
                     focusManager.clearFocus()
                     keyboardController?.hide()
+                    formatMessage = null
                     val error = model.startNtrip(remoteUrl, allowHttp, sendGga)
                     if (error == null) showNtripPrompt = false else promptError = error
                 }, modifier = Modifier.testTag("ntrip-confirm")) { Text("Connect") }

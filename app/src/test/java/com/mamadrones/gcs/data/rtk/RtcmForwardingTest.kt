@@ -109,4 +109,23 @@ class RtcmForwardingTest {
             assertFalse(error.message.orEmpty().contains("operator.77"))
         }
     }
+
+    @Test fun malformedCasterAuthorityGivesCredentialFreeHostGuidance() {
+        val valid = NtripSettings.parse("http://operator.77:SAMPLE_SECRET@192.0.2.4:2105/VRS_RTCM32")
+        assertEquals("192.0.2.4", valid.host)
+        val encodedAt = NtripSettings.parse("http://operator.77:SAMPLE%40SECRET@192.0.2.4:2105/MOUNT")
+        assertEquals("SAMPLE@SECRET", encodedAt.password)
+        val cases = mapOf(
+            "http://operator.77:SAMPLE@SECRET@192.0.2.4:2105/MOUNT" to "one @",
+            "http://operator.77:SAMPLE_SECRET@192.0.2,4:2105/MOUNT" to "punctuation",
+            "http://operator.77:SAMPLE_SECRET@192.0.2.4.:2105/MOUNT" to "dots",
+            "http://operator.77:SAMPLE_SECRET@192.0.2.999:2105/MOUNT" to "four numbers",
+        )
+        cases.forEach { (input, expected) ->
+            val error = assertThrows(NtripUrlFormatException::class.java) { NtripSettings.parse(input) }
+            assertTrue(error.message.orEmpty().contains(expected))
+            assertFalse(error.message.orEmpty().contains("SAMPLE"))
+            assertFalse(error.message.orEmpty().contains("operator.77"))
+        }
+    }
 }

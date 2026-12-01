@@ -3,6 +3,12 @@ package com.mamadrones.gcs.data.rtk
 /** An immutable, CRC-checked complete RTCM3 frame. Raw bytes are never persisted. */
 class Rtcm3Frame private constructor(private val content: ByteArray) {
     val bytes: ByteArray get() = content.copyOf()
+    val sizeBytes: Int get() = content.size
+    val messageType: Int? get() = if (content.size >= 8)
+        ((content[3].toInt() and 0xff) shl 4) or ((content[4].toInt() and 0xf0) shr 4) else null
+    val stationId: Int? get() = if ((messageType == 1005 && content.size >= 25) ||
+        (messageType == 1006 && content.size >= 27))
+        ((content[4].toInt() and 0x0f) shl 8) or (content[5].toInt() and 0xff) else null
 
     companion object {
         internal fun validated(bytes: ByteArray): Rtcm3Frame {

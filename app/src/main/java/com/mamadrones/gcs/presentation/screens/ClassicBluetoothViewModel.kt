@@ -10,6 +10,8 @@ import com.mamadrones.gcs.data.rtk.NtripScheme
 import com.mamadrones.gcs.data.rtk.NtripSettings
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
+import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
+import com.mamadrones.gcs.data.rtk.NtripStreamStatus
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.bluetooth.*
 import com.mamadrones.gcs.domain.model.TelemetryLinkKind
@@ -32,6 +34,7 @@ data class ClassicNtripState(
     val sendsGga: Boolean = false,
     val sent: Long = 0,
     val rejected: Long = 0,
+    val stream: NtripStreamSnapshot = NtripStreamSnapshot(),
 )
 
 /** A receipt from an earlier socket or another active link cannot open correction forwarding. */
@@ -135,6 +138,7 @@ class ClassicBluetoothViewModel @Inject constructor(
         val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = Rtcm3Framer()
             val encoder = MavlinkRtcmEncoder()
+            val stream = NtripStreamStatus(android.os.SystemClock.elapsedRealtime())
             try {
                 client.open(initialGga).use { input ->
                     if (attempt != ntripAttempt) return@use
@@ -150,23 +154,31 @@ class ClassicBluetoothViewModel @Inject constructor(
                                 ?: throw IOException("Fresh Cube GPS position unavailable for VRS GGA."))
                             lastGgaAt = now
                         }
-                        val count = try { input.read(buffer) } catch (_: SocketTimeoutException) { continue }
+                        val count = try { input.read(buffer) } catch (_: SocketTimeoutException) {
+                            val idleAt = android.os.SystemClock.elapsedRealtime()
+                            ntrip.update { if (attempt == ntripAttempt) it.copy(stream = stream.snapshot(idleAt)) else it }
+                            continue
+                        }
                         if (count < 0) throw IOException("NTRIP caster closed the stream.")
                         val receivedAt = android.os.SystemClock.elapsedRealtime()
                         if (receivedAt - windowStarted >= 60_000) { windowStarted = receivedAt; windowBytes = 0 }
                         windowBytes += count
                         if (windowBytes > MAX_NTRIP_BYTES_PER_MINUTE)
                             throw IOException("NTRIP stream exceeded the 256 KiB/min safety limit.")
+                        stream.recordInput(count, receivedAt)
                         framer.feed(buffer.copyOf(count)).forEach { frame ->
+                            stream.recordValidated(frame)
                             if (attempt != ntripAttempt || !hasFreshClassicHeartbeat(link))
                                 throw IOException("Cube heartbeat or Bluetooth link lost.")
                             if (sendGga && currentGga(link) == null)
                                 throw IOException("Fresh Cube GPS position unavailable for VRS GGA.")
                             link.sendCorrection(frame, encoder)
+                            stream.recordForwarded(frame, android.os.SystemClock.elapsedRealtime())
                             ntrip.update { if (attempt == ntripAttempt) it.copy(sent = it.sent + 1,
                                 status = "Forwarding validated RTCM; Cube acceptance unverified") else it }
                         }
-                        ntrip.update { if (attempt == ntripAttempt) it.copy(rejected = framer.rejectedFrames) else it }
+                        ntrip.update { if (attempt == ntripAttempt) it.copy(rejected = framer.rejectedFrames,
+                            stream = stream.snapshot(android.os.SystemClock.elapsedRealtime())) else it }
                     }
                     if (isActive) throw IOException("Cube heartbeat or Bluetooth link lost.")
                 }
