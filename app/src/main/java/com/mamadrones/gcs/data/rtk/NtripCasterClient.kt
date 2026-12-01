@@ -8,11 +8,15 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.URISyntaxException
 import java.util.Base64
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 enum class NtripScheme { HTTPS, HTTP }
+
+/** Only fixed, credential-free input guidance may cross from URL parsing into the UI. */
+class NtripUrlFormatException(message: String) : IllegalArgumentException(message)
 
 /** Session-only settings. Never log this value: it contains a caster password. */
 data class NtripSettings(
@@ -34,23 +38,36 @@ data class NtripSettings(
 
     companion object {
         fun parse(raw: String): NtripSettings {
-            require(raw.length in 1..512 && raw.none { it.isWhitespace() || it.isISOControl() })
-            val uri = URI(raw)
+            if (raw.isEmpty()) throw NtripUrlFormatException("Enter the complete NTRIP URL.")
+            if (raw.length > 512) throw NtripUrlFormatException("NTRIP URL is too long (maximum 512 characters).")
+            if (raw.any { it.isWhitespace() || it.isISOControl() })
+                throw NtripUrlFormatException("Remove spaces and line breaks from the NTRIP URL.")
+            val uri = try { URI(raw) } catch (_: URISyntaxException) {
+                throw NtripUrlFormatException("Check URL punctuation: use http://user:password@host:port/mountpoint.")
+            }
             val scheme = when (uri.scheme?.lowercase()) {
                 "https" -> NtripScheme.HTTPS
                 "http" -> NtripScheme.HTTP
-                else -> throw IllegalArgumentException("Unsupported NTRIP scheme")
+                else -> throw NtripUrlFormatException("Start the NTRIP URL with http:// or https://.")
             }
-            require(uri.rawQuery == null && uri.rawFragment == null && uri.host != null && uri.port > 0)
+            if (uri.rawQuery != null || uri.rawFragment != null)
+                throw NtripUrlFormatException("Remove query (?) and fragment (#) text from the NTRIP URL.")
+            if (uri.host == null) throw NtripUrlFormatException("Check the caster host after @ (or after http:// without credentials).")
+            if (uri.port !in 1..65535) throw NtripUrlFormatException("Add a valid caster port after the host, for example :2101.")
             val path = uri.rawPath ?: ""
-            require(path.startsWith('/') && path.length > 1 && '/' !in path.drop(1))
+            if (!path.startsWith('/') || path.length <= 1 || '/' in path.drop(1))
+                throw NtripUrlFormatException("Add one mountpoint after the port, for example /MOUNT.")
             val rawUserInfo = uri.rawUserInfo
-            require(rawUserInfo == null || ':' in rawUserInfo)
+            if (rawUserInfo != null && ':' !in rawUserInfo)
+                throw NtripUrlFormatException("Put credentials before @ as username:password@.")
             val userInfo = uri.userInfo ?: ""
             val separator = userInfo.indexOf(':')
             val username = if (separator >= 0) userInfo.substring(0, separator) else ""
             val password = if (separator >= 0) userInfo.substring(separator + 1) else ""
-            return NtripSettings(scheme, uri.host, uri.port, path.drop(1), username, password)
+            return try { NtripSettings(scheme, uri.host, uri.port, path.drop(1), username, password) }
+                catch (_: IllegalArgumentException) {
+                    throw NtripUrlFormatException("Check host, mountpoint and credential characters in the NTRIP URL.")
+                }
         }
     }
 }

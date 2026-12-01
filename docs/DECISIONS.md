@@ -1,5 +1,13 @@
 # Decisions and alternatives
 
+## D-254-01: Explain NTRIP URL syntax failures without changing acceptance rules
+
+- Date: 2026-12-01. The owner reported a manually typed Bluetooth NTRIP URL rejected as invalid and authorized a synthetic check on the USB phone. Baseline HEAD `8f165f566c18368bcea560c91e91dcaba8c5e9b7`; pre-existing dirty work is separate. AI model/version unavailable.
+- Context: `NtripSettings.parse` accepts a synthetic URL with the same structural form described by the owner, but both Bluetooth and TCP returned one generic error for every parser failure. No private URL was read, so the precise reported typo remains unknown.
+- Choice: preserve the parser's accepted URL set and return fixed, credential-free reason messages for syntax failures. Show the required plain-text form in the Classic prompt. After a phone screenshot revealed the keyboard covering the error in landscape, clear dialog focus and hide the IME on Connect; keep the assertion that the IME is hidden when the error is shown. Apply the same message and keyboard behavior to the TCP prompt because it shares the parser. After the owner said the Cube link was unavailable, move local syntax and HTTP opt-in checks before the heartbeat gate so the private input can be diagnosed offline; no socket or correction write is opened until the original heartbeat gate still passes.
+- Alternatives: merely ask the owner to retype the URL (does not locate the invalid part); accept arbitrary or silently rewritten URLs (risks misdirected credentials and weaker validation); display the raw URL or parser exception (could expose credentials). Keep HTTP opt-in, optional GGA, freshness gates, caster destination rules and typed RTCM-only send boundary unchanged.
+- Limits/revisit: a successful local parse cannot establish caster access, correct credentials, RTCM forwarding or RTK fix. A real-screen USB-phone test proved a dummy missing-port URL is diagnosed without a Cube connection. Revisit when the owner reports the new local status from their private URL, and later when a fresh Bluetooth Cube link allows a live caster check. See [Phase 254](phase-254-report.md).
+
 ## D-252-01: Put key-loss restore warning first in the backup preview
 
 - Date: 2026-11-30. Owner approved Phase 252 emulator diagnosis and focused recovery acceptance. Baseline `4a9f4c65f828194719df7c10a46b1e40fdad9129`; earlier Phase 247/demo, Phase 250 and `output/` work was already dirty and is excluded. AI model/version unavailable.

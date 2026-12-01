@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.*
@@ -24,6 +26,7 @@ import com.mamadrones.gcs.data.rtk.NmeaGga
 import com.mamadrones.gcs.data.rtk.NtripCasterClient
 import com.mamadrones.gcs.data.rtk.NtripScheme
 import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.tcp.TcpTransport
@@ -99,16 +102,17 @@ class TcpTelemetryViewModel @Inject constructor(
     /** Returns a safe, credential-free validation message; the raw URL is never retained. */
     fun startNtrip(remoteUrl: String, allowPlainHttp: Boolean, sendGga: Boolean): String? {
         if (state.value.ntripActive) return "NTRIP is already active."
-        if (!hasFreshTcpHeartbeat()) {
-            return "Connect TCP and wait for a fresh Cube heartbeat first."
-        }
+        // No caster socket or vehicle write is opened by local URL validation.
         val settings = try {
             NtripSettings.parse(remoteUrl)
-        } catch (_: Exception) {
-            return "Enter a valid NTRIP URL with scheme, host, port and mountpoint."
+        } catch (error: NtripUrlFormatException) {
+            return error.message
         }
         if (settings.scheme == NtripScheme.HTTP && !allowPlainHttp)
             return "HTTP sends the caster password without encryption. Check the session opt-in to continue."
+        if (!hasFreshTcpHeartbeat()) {
+            return "Connect TCP and wait for a fresh Cube heartbeat first."
+        }
         val initialGga = if (sendGga) currentGga() ?: return "Fresh Cube GPS 3D fix is required to send VRS GGA." else null
         val link = transport ?: return "TCP link unavailable."
         val token = generation
@@ -316,10 +320,16 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
                     promptError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("ntrip-prompt-error")) }
                 }
             },
-            confirmButton = { TextButton(onClick = {
-                val error = model.startNtrip(remoteUrl, allowHttp, sendGga)
-                if (error == null) showNtripPrompt = false else promptError = error
-            }, modifier = Modifier.testTag("ntrip-confirm")) { Text("Connect") } },
+            confirmButton = {
+                val focusManager = LocalFocusManager.current
+                val keyboardController = LocalSoftwareKeyboardController.current
+                TextButton(onClick = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    val error = model.startNtrip(remoteUrl, allowHttp, sendGga)
+                    if (error == null) showNtripPrompt = false else promptError = error
+                }, modifier = Modifier.testTag("ntrip-confirm")) { Text("Connect") }
+            },
             dismissButton = { TextButton(onClick = { showNtripPrompt = false }) { Text("Cancel") } },
         )
     }

@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -155,7 +157,7 @@ fun ClassicBluetoothScreen(
             title = { Text("NTRIP remote host") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter the caster URL, including username, password, host, port and mountpoint. The URL is used for this session only.")
+                    Text("Enter one plain-text URL: http://username:password@host:port/mountpoint. The URL is used for this session only.")
                     OutlinedTextField(remoteUrl, { if (it.length <= 512) { remoteUrl = it; promptError = null } },
                         label = { Text("NTRIP URL") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
@@ -174,10 +176,16 @@ fun ClassicBluetoothScreen(
                         modifier = Modifier.testTag("classic-ntrip-prompt-error")) }
                 }
             },
-            confirmButton = { TextButton(onClick = {
-                val error = onNtripStart(remoteUrl, allowHttp, sendGga)
-                if (error == null) showNtripPrompt = false else promptError = error
-            }, modifier = Modifier.testTag("classic-ntrip-confirm")) { Text("Connect") } },
+            confirmButton = {
+                val focusManager = LocalFocusManager.current
+                val keyboardController = LocalSoftwareKeyboardController.current
+                TextButton(onClick = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    val error = onNtripStart(remoteUrl, allowHttp, sendGga)
+                    if (error == null) showNtripPrompt = false else promptError = error
+                }, modifier = Modifier.testTag("classic-ntrip-confirm")) { Text("Connect") }
+            },
             dismissButton = { TextButton(onClick = { showNtripPrompt = false }) { Text("Cancel") } },
         )
     }

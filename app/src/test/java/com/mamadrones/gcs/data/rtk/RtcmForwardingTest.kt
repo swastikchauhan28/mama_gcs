@@ -90,4 +90,23 @@ class RtcmForwardingTest {
             assertThrows(IllegalArgumentException::class.java) { NtripSettings.parse(invalid) }
         }
     }
+
+    @Test fun casterUrlValidationNamesTheMissingPartWithoutShowingCredentials() {
+        val valid = NtripSettings.parse("http://operator.77:SAMPLE_SECRET@192.0.2.4:2105/VRS_RTCM32")
+        assertEquals("operator.77", valid.username)
+        assertEquals("192.0.2.4", valid.host)
+        val cases = mapOf(
+            " http://operator.77:SAMPLE_SECRET@192.0.2.4:2105/VRS_RTCM32" to "Remove spaces and line breaks",
+            "operator.77:SAMPLE_SECRET@192.0.2.4:2105/VRS_RTCM32" to "Start the NTRIP URL",
+            "http://operator.77:SAMPLE_SECRET@192.0.2.4/VRS_RTCM32" to "caster port",
+            "http://operator.77:SAMPLE_SECRET@192.0.2.4:2105/" to "mountpoint",
+            "http://operator.77:SAMPLE_SECRET@192.0.2.4:2105/VRS_RTCM32?x=y" to "query",
+        )
+        cases.forEach { (input, expected) ->
+            val error = assertThrows(NtripUrlFormatException::class.java) { NtripSettings.parse(input) }
+            assertTrue(error.message.orEmpty().contains(expected))
+            assertFalse(error.message.orEmpty().contains("SAMPLE_SECRET"))
+            assertFalse(error.message.orEmpty().contains("operator.77"))
+        }
+    }
 }

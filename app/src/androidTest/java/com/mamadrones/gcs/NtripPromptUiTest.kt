@@ -9,6 +9,18 @@ import org.junit.Test
 class NtripPromptUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun bluetoothUrlFormatIsCheckedWithoutAConnectedCube() {
+        compose.onNodeWithTag("station-menu").performClick()
+        compose.onNodeWithTag("menu-general").performClick()
+        compose.onNodeWithTag("category-classic-bluetooth").performScrollTo().performClick()
+        compose.onNodeWithTag("classic-ntrip-start").performScrollTo().performClick()
+        compose.onNodeWithTag("classic-ntrip-url")
+            .performTextInput("http://demo:sample@192.0.2.4/MOUNT")
+        compose.onNodeWithTag("classic-ntrip-confirm").performClick()
+        compose.onNodeWithTag("classic-ntrip-prompt-error").performScrollTo()
+            .assertTextEquals("Add a valid caster port after the host, for example :2101.")
+    }
+
     @Test fun remoteHostPromptRequiresExplicitHttpOptInAndCanBeCancelled() {
         compose.onNodeWithTag("station-menu").performClick()
         compose.onNodeWithTag("menu-general").performClick()

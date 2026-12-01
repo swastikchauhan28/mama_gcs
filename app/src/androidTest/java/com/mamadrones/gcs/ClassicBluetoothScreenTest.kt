@@ -1,16 +1,23 @@
 package com.mamadrones.gcs
 
+import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicBluetoothPeer
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicLinkState
+import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.domain.model.*
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothScreen
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothUiState
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 /** Fake UI state only: never accesses a radio or sends a vehicle command. */
 class ClassicBluetoothScreenTest {
@@ -66,6 +73,36 @@ class ClassicBluetoothScreenTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(0, starts) }
         compose.onNodeWithTag("classic-ntrip-status").performScrollTo().assertTextEquals("NTRIP: Stopped")
+    }
+
+    @Test fun classicNtripPromptExplainsInvalidPortWithoutOpeningAConnection() {
+        var accepted = false
+        show(ClassicBluetoothUiState(), onNtripStart = { raw, _, _ ->
+            try { NtripSettings.parse(raw); accepted = true; null }
+            catch (error: NtripUrlFormatException) { error.message }
+        })
+        compose.onNodeWithTag("classic-ntrip-start").performScrollTo().performClick()
+        compose.onNodeWithText("Enter one plain-text URL:", substring = true).assertExists()
+        compose.onNodeWithTag("classic-ntrip-url")
+            .performTextInput("http://demo:sample@192.0.2.4/MOUNT")
+        compose.onNodeWithTag("classic-ntrip-confirm").performClick()
+        compose.onNodeWithTag("classic-ntrip-prompt-error").performScrollTo()
+            .assertTextEquals("Add a valid caster port after the host, for example :2101.")
+        compose.runOnIdle { assertFalse(accepted) }
+        compose.waitUntil(5_000) {
+            ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == false
+        }
+        // Android reports IME hidden before the keyboard exit animation has fully faded.
+        Thread.sleep(700)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+        val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            File(directory, "phase254-ntrip-dummy-url.png").outputStream().use { stream ->
+                assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            }
+        } finally { screenshot.recycle() }
     }
 
     private fun show(state: ClassicBluetoothUiState, otherLinkOpen: Boolean = false,

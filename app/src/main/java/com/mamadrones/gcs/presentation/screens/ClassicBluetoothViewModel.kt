@@ -8,6 +8,7 @@ import com.mamadrones.gcs.data.rtk.NmeaGga
 import com.mamadrones.gcs.data.rtk.NtripCasterClient
 import com.mamadrones.gcs.data.rtk.NtripScheme
 import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.bluetooth.*
@@ -116,13 +117,14 @@ class ClassicBluetoothViewModel @Inject constructor(
     /** Raw caster URL lives only in the prompt and this call; state holds a credential-free target. */
     fun startNtrip(remoteUrl: String, allowPlainHttp: Boolean, sendGga: Boolean): String? {
         if (ntrip.value.active) return "NTRIP is already active."
+        // Syntax is checked locally so an operator can correct it without opening any link.
+        val settings = try { NtripSettings.parse(remoteUrl) }
+            catch (error: NtripUrlFormatException) { return error.message }
+        if (settings.scheme == NtripScheme.HTTP && !allowPlainHttp)
+            return "HTTP sends the caster password without encryption. Check the session opt-in to continue."
         val link = controller.currentCorrectionLink()
             ?: return "Connect Bluetooth Classic and wait for a fresh Cube heartbeat first."
         if (!hasFreshClassicHeartbeat(link)) return "Wait for a fresh Cube heartbeat on this Bluetooth session."
-        val settings = try { NtripSettings.parse(remoteUrl) }
-            catch (_: Exception) { return "Enter a valid NTRIP URL with scheme, host, port and mountpoint." }
-        if (settings.scheme == NtripScheme.HTTP && !allowPlainHttp)
-            return "HTTP sends the caster password without encryption. Check the session opt-in to continue."
         val initialGga = if (sendGga) currentGga(link)
             ?: return "Fresh Cube GPS 3D fix is required to send VRS GGA." else null
         val attempt = ++ntripAttempt
