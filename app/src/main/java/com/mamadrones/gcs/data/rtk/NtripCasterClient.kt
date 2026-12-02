@@ -15,6 +15,8 @@ import javax.net.ssl.SSLSocketFactory
 
 enum class NtripScheme { HTTPS, HTTP }
 
+enum class NtripRequestProfile { MAMA_GCS, MISSION_PLANNER_1_3_83 }
+
 /** Only fixed, credential-free input guidance may cross from URL parsing into the UI. */
 class NtripUrlFormatException(message: String) : IllegalArgumentException(message)
 
@@ -93,7 +95,11 @@ data class NtripSettings(
 }
 
 /** One operator-started caster stream. Plain HTTP requires an explicit session opt-in. */
-class NtripCasterClient(private val settings: NtripSettings, allowPlainHttp: Boolean) : AutoCloseable {
+class NtripCasterClient(
+    private val settings: NtripSettings,
+    allowPlainHttp: Boolean,
+    private val requestProfile: NtripRequestProfile = NtripRequestProfile.MAMA_GCS,
+) : AutoCloseable {
     private val lifecycleLock = Any()
     @Volatile private var closed = false
     @Volatile private var socket: Socket? = null
@@ -132,12 +138,19 @@ class NtripCasterClient(private val settings: NtripSettings, allowPlainHttp: Boo
                     "${settings.username}:${settings.password}".toByteArray(Charsets.UTF_8))
                 "Authorization: Basic $encoded\r\n"
             } else ""
+            val versionAndAgent = when (requestProfile) {
+                NtripRequestProfile.MAMA_GCS ->
+                    "User-Agent: NTRIP MamaGCS/0.1\r\n" +
+                    "Ntrip-Version: Ntrip/2.0\r\n"
+                NtripRequestProfile.MISSION_PLANNER_1_3_83 ->
+                    "Ntrip-Version: Ntrip/2.0\r\n" +
+                    "User-Agent: NTRIP MissionPlanner/1.0\r\n"
+            }
             val request = "GET /${settings.mountpoint} HTTP/1.1\r\n" +
                 "Host: ${settings.host}:${settings.port}\r\n" +
-                "User-Agent: NTRIP MamaGCS/0.1\r\n" +
-                "Ntrip-Version: Ntrip/2.0\r\n" +
-                "Accept: application/octet-stream\r\n" + auth +
-                "Connection: keep-alive\r\n\r\n"
+                versionAndAgent + auth +
+                // Scope this authenticated request to one caster stream, for either profile.
+                "Connection: close\r\n\r\n"
             outgoing.write(request.toByteArray(Charsets.US_ASCII))
             outgoing.flush()
 

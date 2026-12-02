@@ -10,8 +10,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicBluetoothPeer
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicLinkState
 import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripRequestProfile
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
+import com.mamadrones.gcs.data.rtk.RtkLogEvent
+import com.mamadrones.gcs.data.rtk.RtkSessionLog
 import com.mamadrones.gcs.domain.model.*
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothScreen
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothUiState
@@ -66,15 +69,56 @@ class ClassicBluetoothScreenTest {
 
     @Test fun classicNtripPromptKeepsHttpAndGgaOffUntilOperatorSelectsThem() {
         var starts = 0
-        show(ClassicBluetoothUiState(), onNtripStart = { _, _, _ -> starts++; "No Cube heartbeat" })
+        show(ClassicBluetoothUiState(), onNtripStart = { _, _, _, _ -> starts++; "No Cube heartbeat" })
         compose.onNodeWithTag("classic-ntrip-start").performScrollTo().performClick()
         compose.onNodeWithText("NTRIP remote host").assertIsDisplayed()
         compose.onNodeWithTag("classic-ntrip-gga").assertIsOff()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").assertIsOff()
         compose.onNodeWithTag("classic-ntrip-url").performTextInput("http://example.test:2101/MOUNT")
         compose.onNodeWithTag("classic-ntrip-http-opt-in").assertIsOff()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(0, starts) }
         compose.onNodeWithTag("classic-ntrip-status").performScrollTo().assertTextEquals("NTRIP: Stopped")
+        compose.onNodeWithTag("classic-ntrip-start").performScrollTo().performClick()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").performScrollTo().assertIsOff()
+    }
+
+    @Test fun classicMissionPlannerProfileRequiresExplicitSelectionAndReachesCallbackOnly() {
+        var selected = false
+        show(ClassicBluetoothUiState(), onNtripStart = { _, _, _, profile ->
+            selected = profile
+            "No Cube heartbeat"
+        })
+        compose.onNodeWithTag("classic-ntrip-start").performScrollTo().performClick()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").performScrollTo().assertIsOff()
+        compose.onNodeWithText("For this session only.", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").performScrollTo()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").performClick()
+        compose.onNodeWithTag("classic-ntrip-gga").performScrollTo().assertIsOff()
+        compose.onNodeWithTag("classic-ntrip-mp-profile").performScrollTo().assertIsOn()
+        val profileScreenshot = requireNotNull(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+            File(directory, "phase259-profile-prompt-synthetic.png").outputStream().use { stream ->
+                assertTrue(profileScreenshot.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            }
+        } finally { profileScreenshot.recycle() }
+        compose.onNodeWithTag("classic-ntrip-confirm").performClick()
+        compose.runOnIdle { assertTrue(selected) }
+        compose.onNodeWithTag("classic-ntrip-prompt-error").performScrollTo()
+            .assertTextEquals("No Cube heartbeat")
+    }
+
+    @Test fun classicActiveSessionShowsSelectedRequestProfile() {
+        show(ClassicBluetoothUiState(ntrip = ClassicNtripState(active = true,
+            target = "https://caster.example:2101/MOUNT",
+            requestProfile = NtripRequestProfile.MISSION_PLANNER_1_3_83)))
+        compose.onNodeWithTag("classic-ntrip-request-profile").performScrollTo()
+            .assertTextEquals("Request profile: Mission Planner 1.3.83")
     }
 
     @Test fun syntheticRtkPanelShowsObservedTypesWithoutClaimingCubeAcceptance() {
@@ -83,9 +127,25 @@ class ClassicBluetoothScreenTest {
             stream = NtripStreamSnapshot(casterBitsPerSecond = 1868,
                 forwardedBitsPerSecond = 1700, validatedFrames = 70, forwardedFrames = 70,
                 typeCounts = mapOf(1005 to 1L, 1077 to 35L, 1087 to 34L),
-                baseStationId = 7))))
+                baseStationId = 7, casterBytesTotal = 2_345,
+                connectedAtElapsedMillis = 1_000, firstCasterByteDelayMillis = 1_200))))
         compose.onNodeWithTag("ntrip-input-rate").performScrollTo()
             .assertTextEquals("Caster input: 1868 bps")
+        compose.onNodeWithTag("ntrip-input-total").performScrollTo()
+            .assertTextEquals("Caster bytes this session: 2345")
+        compose.onNodeWithTag("ntrip-first-byte").performScrollTo()
+            .assertTextEquals("First caster data: 1.2 s after acceptance")
+        compose.onNodeWithTag("ntrip-session-timing").performScrollTo()
+            .assertTextEquals("Session: caster accepted; active")
+        val diagnosticsScreenshot = requireNotNull(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+            File(directory, "phase258-rtk-diagnostics-synthetic.png").outputStream().use { stream ->
+                assertTrue(diagnosticsScreenshot.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            }
+        } finally { diagnosticsScreenshot.recycle() }
         compose.onNodeWithTag("ntrip-output-rate").performScrollTo()
             .assertTextEquals("Validated RTCM forwarded: 1700 bps")
         compose.onNodeWithTag("ntrip-group-gps").performScrollTo()
@@ -110,9 +170,60 @@ class ClassicBluetoothScreenTest {
         } finally { screenshot.recycle() }
     }
 
+    @Test fun syntheticEndedRtkPanelRetainsZeroByteEvidence() {
+        show(ClassicBluetoothUiState(ntrip = ClassicNtripState(active = false,
+            status = "NTRIP caster closed the stream.",
+            stream = NtripStreamSnapshot(casterBytesTotal = 0,
+                connectedAtElapsedMillis = 1_000,
+                endedAfterConnectMillis = 4_000,
+                sessionEnded = true))))
+        compose.onNodeWithTag("ntrip-input-rate").performScrollTo()
+            .assertTextEquals("Caster input: 0 bps")
+        compose.onNodeWithTag("ntrip-input-total").performScrollTo()
+            .assertTextEquals("Caster bytes this session: 0")
+        compose.onNodeWithTag("ntrip-first-byte").performScrollTo()
+            .assertTextEquals("First caster data: none observed")
+        compose.onNodeWithTag("ntrip-session-timing").performScrollTo()
+            .assertTextEquals("Session: ended 4.0 s after acceptance")
+        compose.onNodeWithTag("classic-ntrip-status").performScrollTo()
+            .assertTextEquals("NTRIP: NTRIP caster closed the stream.")
+    }
+
+    @Test fun syntheticSessionLogShowsFixTransitionAndRatesWithoutPosition() {
+        val log = RtkSessionLog(1_000)
+        val stream = NtripStreamSnapshot(casterBitsPerSecond = 1_800,
+            forwardedBitsPerSecond = 1_600, casterBytesTotal = 4_000,
+            validatedFrames = 20, forwardedFrames = 18)
+        log.capture(RtkLogEvent.STARTED, stream, 0,
+            GpsState(fix = GpsFix.DGPS, satellites = 17, hdop = 0.8,
+                latitude = 20.123456, longitude = 75.654321,
+                lastUpdatedAtElapsedMillis = 1_000), 1_000, 1_700_000_000_000)
+        val rows = log.capture(RtkLogEvent.GGA_WRITTEN, stream, 0,
+            GpsState(fix = GpsFix.RTK_FLOAT, satellites = 18, hdop = 0.7,
+                latitude = 20.123456, longitude = 75.654321,
+                lastUpdatedAtElapsedMillis = 2_000), 2_000, 1_700_000_001_000)
+        show(ClassicBluetoothUiState(ntrip = ClassicNtripState(active = true,
+            logEntries = rows)))
+        compose.onNodeWithTag("rtk-session-log").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("rtk-log-entry-0").performScrollTo()
+            .assertTextContains("GPS fix changed", substring = true)
+        compose.onAllNodesWithText("Cube GPS RTK FLOAT", substring = true).onFirst().assertExists()
+        compose.onAllNodesWithText("Caster 1800 bps", substring = true).onFirst().assertExists()
+        compose.onAllNodesWithText("GGA writes 1", substring = true).onFirst().assertExists()
+        compose.onNodeWithText("20.123456", substring = true).assertDoesNotExist()
+        val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+            File(directory, "phase260-rtk-log-synthetic.png").outputStream().use { streamOut ->
+                assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, streamOut))
+            }
+        } finally { screenshot.recycle() }
+    }
+
     @Test fun classicNtripPromptExplainsInvalidPortWithoutOpeningAConnection() {
         var accepted = false
-        show(ClassicBluetoothUiState(), onNtripStart = { raw, _, _ ->
+        show(ClassicBluetoothUiState(), onNtripStart = { raw, _, _, _ ->
             try { NtripSettings.parse(raw); accepted = true; null }
             catch (error: NtripUrlFormatException) { error.message }
         })
@@ -142,7 +253,7 @@ class ClassicBluetoothScreenTest {
 
     @Test fun formatCheckDoesNotStartCasterOrBluetoothConnection() {
         var starts = 0
-        show(ClassicBluetoothUiState(), onNtripStart = { _, _, _ -> starts++; "No Cube heartbeat" })
+        show(ClassicBluetoothUiState(), onNtripStart = { _, _, _, _ -> starts++; "No Cube heartbeat" })
         compose.onNodeWithTag("classic-ntrip-start").performScrollTo().performClick()
         compose.onNodeWithTag("classic-ntrip-url")
             .performTextInput("http://operator.77:SAMPLE_SECRET@192.0.2.4:2105/MOUNT")
@@ -174,7 +285,7 @@ class ClassicBluetoothScreenTest {
     private fun show(state: ClassicBluetoothUiState, otherLinkOpen: Boolean = false,
         vehicleConnection: VehicleConnectionState = VehicleConnectionState.DISCONNECTED,
         onConnect: (ClassicBluetoothPeer) -> Unit = {}, onDisconnect: () -> Unit = {},
-        onNtripStart: (String, Boolean, Boolean) -> String? = { _, _, _ -> "No Cube heartbeat" }) {
+        onNtripStart: (String, Boolean, Boolean, Boolean) -> String? = { _, _, _, _ -> "No Cube heartbeat" }) {
         compose.setContent {
             MaterialTheme {
                 ClassicBluetoothScreen(state, {}, {}, onConnect, onDisconnect,

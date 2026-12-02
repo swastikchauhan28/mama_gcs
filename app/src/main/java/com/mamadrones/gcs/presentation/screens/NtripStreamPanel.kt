@@ -23,6 +23,16 @@ fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Mod
             Text("RTK stream status", style = MaterialTheme.typography.titleMedium)
             Text("Caster input: ${if (active) stream.casterBitsPerSecond else 0} bps",
                 modifier = Modifier.testTag("ntrip-input-rate"))
+            Text("Caster bytes this session: ${stream.casterBytesTotal}",
+                modifier = Modifier.testTag("ntrip-input-total"))
+            Text("First caster data: ${stream.firstCasterByteDelayMillis?.let { "${elapsedText(it)} after acceptance" }
+                ?: if (stream.sessionEnded) "none observed" else "waiting"}",
+                modifier = Modifier.testTag("ntrip-first-byte"))
+            Text("Session: ${stream.endedAfterConnectMillis?.let { "ended ${elapsedText(it)} after acceptance" }
+                ?: if (stream.sessionEnded) "ended before caster acceptance"
+                else if (stream.connectedAtElapsedMillis != null) "caster accepted; active"
+                else if (active) "connecting" else "not started"}",
+                modifier = Modifier.testTag("ntrip-session-timing"))
             Text("Validated RTCM forwarded: ${if (active) stream.forwardedBitsPerSecond else 0} bps",
                 modifier = Modifier.testTag("ntrip-output-rate"))
             Text("Validated messages seen: ${stream.validatedFrames} · Forwarded: ${stream.forwardedFrames}",
@@ -50,8 +60,13 @@ fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Mod
             val hidden = stream.typeCounts.size - topTypes.size
             if (hidden > 0 || stream.otherTypeFrames > 0)
                 Text("$hidden more types · ${stream.otherTypeFrames} frames beyond the 32-type limit")
-            Text("Rates average up to 5 seconds of RTCM bytes. Forwarded means written by this app; Cube acceptance and RTK fix remain unverified.",
+            Text("Rates average up to 5 seconds; the caster byte total counts all post-header data, including data that is not valid RTCM. Forwarded means written by this app; Cube acceptance and RTK fix remain unverified.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+private fun elapsedText(millis: Long): String {
+    val tenths = (millis + 50) / 100
+    return "${tenths / 10}.${tenths % 10} s"
 }

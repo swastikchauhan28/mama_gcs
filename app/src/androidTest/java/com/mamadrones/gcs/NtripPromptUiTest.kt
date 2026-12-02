@@ -32,6 +32,7 @@ class NtripPromptUiTest {
         compose.onNodeWithTag("ntrip-base-id").performScrollTo()
             .assertTextEquals("Reference station ID: Unavailable")
         compose.onNodeWithTag("ntrip-type-1077").assertDoesNotExist()
+        compose.onNodeWithTag("rtk-session-log").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun tcpFormatCheckStaysLocalWithoutALink() {
@@ -57,9 +58,15 @@ class NtripPromptUiTest {
         compose.onNodeWithText("HTTP is unencrypted.", substring = true).assertExists()
         compose.onNodeWithTag("ntrip-http-opt-in").assertIsOff()
         compose.onNodeWithTag("ntrip-gga").assertIsOff()
+        compose.onNodeWithText("For this session only.", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("ntrip-mp-profile").performScrollTo().assertIsOff()
+        compose.onNodeWithTag("ntrip-mp-profile").performClick()
         compose.onNodeWithText("Cancel").performClick()
 
         compose.onNodeWithText("NTRIP remote host").assertDoesNotExist()
         compose.onNodeWithTag("ntrip-status").performScrollTo().assertTextEquals("NTRIP: Stopped")
+        compose.onNodeWithTag("ntrip-start").performScrollTo().performClick()
+        compose.onNodeWithTag("ntrip-mp-profile").performScrollTo().assertIsOff()
     }
 }

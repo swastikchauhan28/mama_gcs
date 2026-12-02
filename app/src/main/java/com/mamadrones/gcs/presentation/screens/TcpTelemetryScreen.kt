@@ -26,10 +26,14 @@ import com.mamadrones.gcs.data.rtk.NmeaGga
 import com.mamadrones.gcs.data.rtk.NtripCasterClient
 import com.mamadrones.gcs.data.rtk.NtripScheme
 import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripRequestProfile
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
 import com.mamadrones.gcs.data.rtk.NtripStreamStatus
+import com.mamadrones.gcs.data.rtk.RtkLogEntry
+import com.mamadrones.gcs.data.rtk.RtkLogEvent
+import com.mamadrones.gcs.data.rtk.RtkSessionLog
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.tcp.TcpTransport
 import com.mamadrones.gcs.domain.model.ConnectionState
@@ -53,9 +57,11 @@ data class TcpUiState(
     val connection: ConnectionState = ConnectionState(), val error: String? = null,
     val socketTransitions: List<TcpSocketTransition> = emptyList(),
     val ntripTarget: String? = null, val ntripSendsGga: Boolean = false,
+    val ntripRequestProfile: NtripRequestProfile = NtripRequestProfile.MAMA_GCS,
     val ntripActive: Boolean = false, val ntripStatus: String = "Stopped",
     val correctionsSent: Long = 0, val correctionsRejected: Long = 0,
     val ntripStream: NtripStreamSnapshot = NtripStreamSnapshot(),
+    val ntripLogEntries: List<RtkLogEntry> = emptyList(),
 )
 
 internal fun TcpUiState.afterDisconnect(error: String?, atElapsedMillis: Long): TcpUiState {
@@ -84,6 +90,7 @@ class TcpTelemetryViewModel @Inject constructor(
     private var lease: TelemetryLinkGate.Lease? = null
     @Volatile private var ntripJob: Job? = null
     @Volatile private var caster: NtripCasterClient? = null
+    @Volatile private var activeNtripLog: RtkSessionLog? = null
 
     init { ProcessLifecycleOwner.get().lifecycle.addObserver(this) }
     fun host(value: String) { if (!state.value.active && value.length <= 64) mutableState.update { it.copy(host = value, error = null) } }
@@ -103,7 +110,8 @@ class TcpTelemetryViewModel @Inject constructor(
     }
 
     /** Returns a safe, credential-free validation message; the raw URL is never retained. */
-    fun startNtrip(remoteUrl: String, allowPlainHttp: Boolean, sendGga: Boolean): String? {
+    fun startNtrip(remoteUrl: String, allowPlainHttp: Boolean, sendGga: Boolean,
+        useMissionPlannerProfile: Boolean): String? {
         if (state.value.ntripActive) return "NTRIP is already active."
         // No caster socket or vehicle write is opened by local URL validation.
         val settings = try {
@@ -120,11 +128,20 @@ class TcpTelemetryViewModel @Inject constructor(
         val link = transport ?: return "TCP link unavailable."
         val token = generation
         val attempt = ++ntripAttempt
-        val client = NtripCasterClient(settings, allowPlainHttp)
+        val requestProfile = if (useMissionPlannerProfile) NtripRequestProfile.MISSION_PLANNER_1_3_83
+            else NtripRequestProfile.MAMA_GCS
+        val client = NtripCasterClient(settings, allowPlainHttp, requestProfile)
         caster = client
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val log = RtkSessionLog(startedAt)
+        activeNtripLog = log
+        val firstRows = log.capture(RtkLogEvent.STARTED, NtripStreamSnapshot(), 0,
+            vehicleRepository.vehicleState.value.gps, startedAt, System.currentTimeMillis())
         mutableState.update { it.copy(ntripActive = true, ntripStatus = "Connecting to NTRIP caster",
             ntripTarget = settings.displayTarget, ntripSendsGga = sendGga,
-            correctionsSent = 0, correctionsRejected = 0, ntripStream = NtripStreamSnapshot()) }
+            ntripRequestProfile = requestProfile,
+            correctionsSent = 0, correctionsRejected = 0, ntripStream = NtripStreamSnapshot(),
+            ntripLogEntries = firstRows) }
         val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = Rtcm3Framer()
             val encoder = MavlinkRtcmEncoder()
@@ -132,7 +149,16 @@ class TcpTelemetryViewModel @Inject constructor(
             try {
                 client.open(initialGga).use { input ->
                     if (token != generation || attempt != ntripAttempt) return@use
-                    updateNtripIfCurrent(token, attempt) { it.copy(ntripStatus = "Caster connected; waiting for validated RTCM") }
+                    val connectedAt = android.os.SystemClock.elapsedRealtime()
+                    stream.recordConnected(connectedAt)
+                    val connectedSnapshot = stream.snapshot(connectedAt)
+                    var rows = log.capture(RtkLogEvent.CASTER_ACCEPTED, connectedSnapshot, 0,
+                        vehicleRepository.vehicleState.value.gps, connectedAt, System.currentTimeMillis())
+                    if (sendGga) rows = log.capture(RtkLogEvent.GGA_WRITTEN, connectedSnapshot, 0,
+                        vehicleRepository.vehicleState.value.gps, connectedAt, System.currentTimeMillis())
+                    updateNtripIfCurrent(token, attempt) { it.copy(
+                        ntripStatus = "Caster connected; waiting for validated RTCM",
+                        ntripStream = connectedSnapshot, ntripLogEntries = rows) }
                     val buffer = ByteArray(2048)
                     var windowStarted = android.os.SystemClock.elapsedRealtime()
                     var windowBytes = 0
@@ -142,19 +168,34 @@ class TcpTelemetryViewModel @Inject constructor(
                         if (sendGga && ggaNow - lastGgaAt >= 10_000) {
                             client.sendGga(currentGga() ?: throw IOException("Fresh Cube GPS position unavailable for VRS GGA."))
                             lastGgaAt = ggaNow
+                            val ggaRows = log.capture(RtkLogEvent.GGA_WRITTEN, stream.snapshot(ggaNow),
+                                framer.rejectedFrames, vehicleRepository.vehicleState.value.gps,
+                                ggaNow, System.currentTimeMillis())
+                            updateNtripIfCurrent(token, attempt) { it.copy(ntripLogEntries = ggaRows) }
                         }
                         val count = try { input.read(buffer) } catch (_: SocketTimeoutException) {
                             val idleAt = android.os.SystemClock.elapsedRealtime()
-                            updateNtripIfCurrent(token, attempt) { it.copy(ntripStream = stream.snapshot(idleAt)) }
+                            val idleSnapshot = stream.snapshot(idleAt)
+                            val idleRows = log.capture(null, idleSnapshot, framer.rejectedFrames,
+                                vehicleRepository.vehicleState.value.gps, idleAt, System.currentTimeMillis())
+                            updateNtripIfCurrent(token, attempt) { it.copy(ntripStream = idleSnapshot,
+                                ntripLogEntries = idleRows) }
                             continue
                         }
                         if (count < 0) throw IOException("NTRIP caster closed the stream.")
                         val now = android.os.SystemClock.elapsedRealtime()
+                        val firstData = stream.snapshot(now).casterBytesTotal == 0L
+                        stream.recordInput(count, now)
+                        if (firstData && count > 0) {
+                            val firstDataRows = log.capture(RtkLogEvent.FIRST_CASTER_DATA,
+                                stream.snapshot(now), framer.rejectedFrames,
+                                vehicleRepository.vehicleState.value.gps, now, System.currentTimeMillis())
+                            updateNtripIfCurrent(token, attempt) { it.copy(ntripLogEntries = firstDataRows) }
+                        }
                         if (now - windowStarted >= 60_000) { windowStarted = now; windowBytes = 0 }
                         windowBytes += count
                         if (windowBytes > MAX_NTRIP_BYTES_PER_MINUTE)
                             throw IOException("NTRIP stream exceeded the 256 KiB/min safety limit.")
-                        stream.recordInput(count, now)
                         framer.feed(buffer.copyOf(count)).forEach { frame ->
                             stream.recordValidated(frame)
                             if (!hasFreshTcpHeartbeat() || token != generation || attempt != ntripAttempt)
@@ -163,24 +204,42 @@ class TcpTelemetryViewModel @Inject constructor(
                                 throw IOException("Fresh Cube GPS position unavailable for VRS GGA.")
                             link.sendCorrection(frame, encoder)
                             stream.recordForwarded(frame, android.os.SystemClock.elapsedRealtime())
+                            if (stream.snapshot(now).forwardedFrames == 1L) {
+                                val firstForwardRows = log.capture(RtkLogEvent.FIRST_RTCM_FORWARDED,
+                                    stream.snapshot(now), framer.rejectedFrames,
+                                    vehicleRepository.vehicleState.value.gps, now, System.currentTimeMillis())
+                                updateNtripIfCurrent(token, attempt) { it.copy(ntripLogEntries = firstForwardRows) }
+                            }
                             updateNtripIfCurrent(token, attempt) {
                                 it.copy(correctionsSent = it.correctionsSent + 1,
                                     ntripStatus = "Forwarding validated RTCM; Cube acceptance unverified") }
                         }
+                        val sampleAt = android.os.SystemClock.elapsedRealtime()
+                        val sample = stream.snapshot(sampleAt)
+                        val sampleRows = log.capture(null, sample, framer.rejectedFrames,
+                            vehicleRepository.vehicleState.value.gps, sampleAt, System.currentTimeMillis())
                         updateNtripIfCurrent(token, attempt) { it.copy(correctionsRejected = framer.rejectedFrames,
-                            ntripStream = stream.snapshot(android.os.SystemClock.elapsedRealtime())) }
+                            ntripStream = sample, ntripLogEntries = sampleRows) }
                     }
                     if (isActive) throw IOException("Cube heartbeat or TCP link lost.")
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
+                val failedAt = android.os.SystemClock.elapsedRealtime()
+                val failedRows = log.capture(RtkSessionLog.failureEvent(error), stream.snapshot(failedAt),
+                    framer.rejectedFrames, vehicleRepository.vehicleState.value.gps,
+                    failedAt, System.currentTimeMillis())
                 updateNtripIfCurrent(token, attempt) { it.copy(ntripStatus =
-                    if (error is IOException) error.message ?: "NTRIP stopped." else "NTRIP connection failed.") }
+                    if (error is IOException) error.message ?: "NTRIP stopped." else "NTRIP connection failed.",
+                    ntripLogEntries = failedRows) }
             } finally {
                 client.close()
                 if (caster === client) caster = null
+                if (activeNtripLog === log) activeNtripLog = null
                 if (token == generation && attempt == ntripAttempt) ntripJob = null
-                updateNtripIfCurrent(token, attempt) { it.copy(ntripActive = false) }
+                val endedAt = android.os.SystemClock.elapsedRealtime()
+                updateNtripIfCurrent(token, attempt) { it.copy(ntripActive = false,
+                    ntripStream = stream.snapshot(endedAt).ended(endedAt)) }
             }
         }
         ntripJob = job
@@ -194,11 +253,18 @@ class TcpTelemetryViewModel @Inject constructor(
     private companion object { const val MAX_NTRIP_BYTES_PER_MINUTE = 256 * 1024 }
 
     fun stopNtrip() {
+        val stoppedAt = android.os.SystemClock.elapsedRealtime()
         ++ntripAttempt // A finishing old worker must not overwrite a later connection attempt.
         ntripJob?.cancel(); ntripJob = null
         caster?.close(); caster = null
+        val log = activeNtripLog
+        activeNtripLog = null
         mutableState.update { it.copy(ntripActive = false, ntripStatus = "Stopped", ntripTarget = null,
-            ntripSendsGga = false) }
+            ntripSendsGga = false,
+            ntripStream = if (it.ntripActive) it.ntripStream.ended(stoppedAt) else it.ntripStream,
+            ntripLogEntries = if (it.ntripActive && log != null) log.capture(RtkLogEvent.STOPPED,
+                it.ntripStream, it.correctionsRejected, vehicleRepository.vehicleState.value.gps,
+                stoppedAt, System.currentTimeMillis()) else it.ntripLogEntries) }
     }
 
     fun connect() {
@@ -298,17 +364,22 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
         }
         state.ntripTarget?.let { Text("Caster: $it", modifier = Modifier.testTag("ntrip-target")) }
         if (state.ntripActive) Text(if (state.ntripSendsGga) "VRS GGA: on" else "VRS GGA: off")
+        if (state.ntripActive || state.ntripTarget != null || state.ntripStream.sessionEnded)
+            Text("Request profile: ${if (state.ntripRequestProfile == NtripRequestProfile.MISSION_PLANNER_1_3_83) "Mission Planner 1.3.83" else "Mama GCS"}",
+                modifier = Modifier.testTag("ntrip-request-profile"))
         Text("NTRIP: ${state.ntripStatus}", modifier = Modifier.testTag("ntrip-status"))
         Text("Validated RTCM sent: ${state.correctionsSent} · Rejected: ${state.correctionsRejected}",
             modifier = Modifier.testTag("ntrip-counters"))
         Text("Cube-reported GPS fix: ${vehicle.gps.fix.name.replace('_', ' ')}",
             modifier = Modifier.testTag("ntrip-gps-fix"))
         NtripStreamPanel(state.ntripStream, state.ntripActive)
+        RtkSessionLogPanel(state.ntripLogEntries)
     }
     if (showNtripPrompt) {
         var remoteUrl by remember { mutableStateOf("") }
         var allowHttp by remember { mutableStateOf(false) }
         var sendGga by remember { mutableStateOf(false) }
+        var useMissionPlannerProfile by remember { mutableStateOf(false) }
         var promptError by remember { mutableStateOf<String?>(null) }
         var formatMessage by remember { mutableStateOf<String?>(null) }
         var formatValid by remember { mutableStateOf(false) }
@@ -348,6 +419,10 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
                     Row { Checkbox(sendGga, { sendGga = it }, modifier = Modifier.testTag("ntrip-gga"))
                         Text("Send fresh Cube GPS position as VRS GGA") }
                     Text("GGA shares rover position with the caster. Requires a fresh 3D or better Cube GPS fix.")
+                    Text("For this session only. Changes the NTRIP v2 User-Agent and header order, so the caster sees a Mission Planner client identity. GGA stays separate.")
+                    Row { Checkbox(useMissionPlannerProfile, { useMissionPlannerProfile = it },
+                        modifier = Modifier.testTag("ntrip-mp-profile"))
+                        Text("Use Mission Planner 1.3.83 request profile") }
                     promptError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("ntrip-prompt-error")) }
                 }
             },
@@ -358,7 +433,7 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
                     focusManager.clearFocus()
                     keyboardController?.hide()
                     formatMessage = null
-                    val error = model.startNtrip(remoteUrl, allowHttp, sendGga)
+                    val error = model.startNtrip(remoteUrl, allowHttp, sendGga, useMissionPlannerProfile)
                     if (error == null) showNtripPrompt = false else promptError = error
                 }, modifier = Modifier.testTag("ntrip-confirm")) { Text("Connect") }
             },

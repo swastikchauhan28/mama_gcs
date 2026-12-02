@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.mamadrones.gcs.data.rtk.NtripSettings
+import com.mamadrones.gcs.data.rtk.NtripRequestProfile
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicBluetoothPeer
 import com.mamadrones.gcs.domain.model.*
@@ -53,7 +54,7 @@ fun ClassicBluetoothScreen(
     otherLinkOpen: Boolean,
     vehicle: VehicleState,
     evidenceControls: @Composable () -> Unit = {},
-    onNtripStart: (String, Boolean, Boolean) -> String? = { _, _, _ -> "NTRIP is unavailable." },
+    onNtripStart: (String, Boolean, Boolean, Boolean) -> String? = { _, _, _, _ -> "NTRIP is unavailable." },
     onNtripStop: () -> Unit = {},
 ) {
     val diagnostics = vehicle.mavlinkDiagnostics
@@ -135,12 +136,16 @@ fun ClassicBluetoothScreen(
         }
         state.ntrip.target?.let { Text("Caster: $it", modifier = Modifier.testTag("classic-ntrip-target")) }
         if (state.ntrip.active) Text(if (state.ntrip.sendsGga) "VRS GGA: on" else "VRS GGA: off")
+        if (state.ntrip.active || state.ntrip.target != null || state.ntrip.stream.sessionEnded)
+            Text("Request profile: ${if (state.ntrip.requestProfile == NtripRequestProfile.MISSION_PLANNER_1_3_83) "Mission Planner 1.3.83" else "Mama GCS"}",
+                modifier = Modifier.testTag("classic-ntrip-request-profile"))
         Text("NTRIP: ${state.ntrip.status}", modifier = Modifier.testTag("classic-ntrip-status"))
         Text("Validated RTCM sent: ${state.ntrip.sent} · Rejected: ${state.ntrip.rejected}",
             modifier = Modifier.testTag("classic-ntrip-counters"))
         Text("Cube-reported GPS fix: ${vehicle.gps.fix.name.replace('_', ' ')}",
             modifier = Modifier.testTag("classic-ntrip-gps-fix"))
         NtripStreamPanel(state.ntrip.stream, state.ntrip.active)
+        RtkSessionLogPanel(state.ntrip.logEntries)
         Notice("SESSION SAFETY", "A paired radio and heartbeat do not authenticate the Cube or prove a reverse radio path. Vehicle commands remain unavailable. NTRIP and Bluetooth close when the app goes into the background and do not reconnect automatically.")
     }
     selected?.let { peer ->
@@ -154,6 +159,7 @@ fun ClassicBluetoothScreen(
         var remoteUrl by remember { mutableStateOf("") }
         var allowHttp by remember { mutableStateOf(false) }
         var sendGga by remember { mutableStateOf(false) }
+        var useMissionPlannerProfile by remember { mutableStateOf(false) }
         var promptError by remember { mutableStateOf<String?>(null) }
         var formatMessage by remember { mutableStateOf<String?>(null) }
         var formatValid by remember { mutableStateOf(false) }
@@ -193,6 +199,10 @@ fun ClassicBluetoothScreen(
                     Row { Checkbox(sendGga, { sendGga = it }, modifier = Modifier.testTag("classic-ntrip-gga"))
                         Text("Send fresh Cube GPS position as VRS GGA") }
                     Text("GGA shares rover position with the caster. Requires a fresh 3D or better Cube GPS fix.")
+                    Text("For this session only. Changes the NTRIP v2 User-Agent and header order, so the caster sees a Mission Planner client identity. GGA stays separate.")
+                    Row { Checkbox(useMissionPlannerProfile, { useMissionPlannerProfile = it },
+                        modifier = Modifier.testTag("classic-ntrip-mp-profile"))
+                        Text("Use Mission Planner 1.3.83 request profile") }
                     promptError?.let { Text(it, color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.testTag("classic-ntrip-prompt-error")) }
                 }
@@ -204,7 +214,7 @@ fun ClassicBluetoothScreen(
                     focusManager.clearFocus()
                     keyboardController?.hide()
                     formatMessage = null
-                    val error = onNtripStart(remoteUrl, allowHttp, sendGga)
+                    val error = onNtripStart(remoteUrl, allowHttp, sendGga, useMissionPlannerProfile)
                     if (error == null) showNtripPrompt = false else promptError = error
                 }, modifier = Modifier.testTag("classic-ntrip-confirm")) { Text("Connect") }
             },

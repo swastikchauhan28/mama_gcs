@@ -53,6 +53,62 @@ class NtripStreamStatusTest {
         assertEquals(0, status.snapshot(6_000).forwardedBitsPerSecond)
     }
 
+    @Test fun cumulativeCasterBytesRemainAfterTheFiveSecondRateFallsToZero() {
+        val status = NtripStreamStatus(1_000)
+        status.recordConnected(1_500)
+        status.recordInput(120, 2_500)
+        status.recordInput(80, 3_000)
+
+        val live = status.snapshot(3_000)
+        assertEquals(200L, live.casterBytesTotal)
+        assertEquals(1_000L, live.firstCasterByteDelayMillis)
+        assertTrue(live.casterBitsPerSecond > 0L)
+
+        val quiet = status.snapshot(9_000)
+        assertEquals(0L, quiet.casterBitsPerSecond)
+        assertEquals(200L, quiet.casterBytesTotal)
+        assertEquals(1_000L, quiet.firstCasterByteDelayMillis)
+    }
+
+    @Test fun firstCasterByteTimingStartsAtAcceptedConnectionNotAttemptStart() {
+        val status = NtripStreamStatus(1_000)
+        status.recordConnected(4_000)
+        assertNull(status.snapshot(5_000).firstCasterByteDelayMillis)
+
+        status.recordInput(0, 5_000)
+        assertNull(status.snapshot(5_000).firstCasterByteDelayMillis)
+        status.recordInput(7, 6_500)
+
+        assertEquals(2_500L, status.snapshot(6_500).firstCasterByteDelayMillis)
+        assertEquals(7L, status.snapshot(6_500).casterBytesTotal)
+    }
+
+    @Test fun endedSessionPreservesZeroByteEvidenceAndConnectionDuration() {
+        val status = NtripStreamStatus(0)
+        status.recordConnected(1_000)
+        val ended = status.snapshot(31_000).ended(31_000)
+
+        assertTrue(ended.sessionEnded)
+        assertEquals(0L, ended.casterBytesTotal)
+        assertNull(ended.firstCasterByteDelayMillis)
+        assertEquals(30_000L, ended.endedAfterConnectMillis)
+    }
+
+    @Test fun newNtripSessionDoesNotInheritPriorCasterEvidence() {
+        val first = NtripStreamStatus(0)
+        first.recordConnected(100)
+        first.recordInput(9, 200)
+        val finished = first.snapshot(300).ended(300)
+        assertEquals(9L, finished.casterBytesTotal)
+        assertTrue(finished.sessionEnded)
+
+        val next = NtripStreamStatus(1_000).snapshot(1_000)
+        assertEquals(0L, next.casterBytesTotal)
+        assertNull(next.firstCasterByteDelayMillis)
+        assertNull(next.endedAfterConnectMillis)
+        assertFalse(next.sessionEnded)
+    }
+
     @Test fun truncatedBaseMessageDoesNotClaimAReferenceStation() {
         // Recalculate CRC on a genuinely short message rather than passing a truncated frame.
         val payload = byteArrayOf((1005 shr 4).toByte(), ((1005 and 15) shl 4).toByte(), 7)

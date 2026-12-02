@@ -10,9 +10,20 @@ data class NtripStreamSnapshot(
     val otherTypeFrames: Long = 0,
     val baseStationId: Int? = null,
     val observedGroups: Set<RtcmSignalGroup> = emptySet(),
+    val casterBytesTotal: Long = 0,
+    val connectedAtElapsedMillis: Long? = null,
+    val firstCasterByteDelayMillis: Long? = null,
+    val endedAfterConnectMillis: Long? = null,
+    val sessionEnded: Boolean = false,
 ) {
     fun observed(group: RtcmSignalGroup): Boolean = if (group == RtcmSignalGroup.BASE)
         baseStationId != null else group in observedGroups || typeCounts.keys.any(group::includes)
+
+    /** Preserve elapsed timing after a manual stop without retaining caster data or credentials. */
+    fun ended(nowMillis: Long): NtripStreamSnapshot = if (sessionEnded) this else copy(
+        sessionEnded = true,
+        endedAfterConnectMillis = connectedAtElapsedMillis?.let { (nowMillis - it).coerceAtLeast(0) },
+    )
 }
 
 /** A type group is evidence about message content, not Cube acceptance or GNSS lock. */
@@ -39,9 +50,22 @@ class NtripStreamStatus(private val startedAtMillis: Long) {
     private var otherTypes = 0L
     private var stationId: Int? = null
     private val groups = mutableSetOf<RtcmSignalGroup>()
+    private var connectedAtMillis: Long? = null
+    private var firstInputAtMillis: Long? = null
+    private var casterBytesTotal = 0L
+
+    /** Called only after the caster's success response has been accepted. */
+    fun recordConnected(nowMillis: Long) {
+        if (connectedAtMillis == null) connectedAtMillis = nowMillis.coerceAtLeast(startedAtMillis)
+    }
 
     fun recordInput(bytes: Int, nowMillis: Long) {
         require(bytes >= 0)
+        if (bytes > 0) {
+            if (firstInputAtMillis == null) firstInputAtMillis = nowMillis.coerceAtLeast(startedAtMillis)
+            casterBytesTotal = if (casterBytesTotal > Long.MAX_VALUE - bytes) Long.MAX_VALUE
+                else casterBytesTotal + bytes
+        }
         inputBytes[bucket(nowMillis)] += bytes
     }
 
@@ -73,8 +97,21 @@ class NtripStreamStatus(private val startedAtMillis: Long) {
                 outgoing += outputBytes[index]
             }
         }
-        return NtripStreamSnapshot(incoming * 8L / seconds, outgoing * 8L / seconds,
-            validated, forwarded, types.toSortedMap(), otherTypes, stationId, groups.toSet())
+        return NtripStreamSnapshot(
+            casterBitsPerSecond = incoming * 8L / seconds,
+            forwardedBitsPerSecond = outgoing * 8L / seconds,
+            validatedFrames = validated,
+            forwardedFrames = forwarded,
+            typeCounts = types.toSortedMap(),
+            otherTypeFrames = otherTypes,
+            baseStationId = stationId,
+            observedGroups = groups.toSet(),
+            casterBytesTotal = casterBytesTotal,
+            connectedAtElapsedMillis = connectedAtMillis,
+            firstCasterByteDelayMillis = firstInputAtMillis?.let { first ->
+                connectedAtMillis?.let { connected -> (first - connected).coerceAtLeast(0) }
+            },
+        )
     }
 
     private fun bucket(nowMillis: Long): Int {
