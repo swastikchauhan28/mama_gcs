@@ -61,6 +61,17 @@ sealed interface MavlinkMessage {
         val satellitesVisible: Int
     ) : MavlinkMessage
 
+    /** Deliberately omits baseline coordinates and ambiguous accuracy units. */
+    data class GpsRtk(
+        val systemId: Int,
+        val componentId: Int,
+        val secondary: Boolean,
+        val receiverId: Int,
+        val healthCode: Int,
+        val baselineRateHz: Int,
+        val satellitesUsed: Int
+    ) : MavlinkMessage
+
     data class GlobalPositionInt(
         val systemId: Int,
         val componentId: Int,
@@ -137,6 +148,8 @@ sealed interface MavlinkMessage {
         const val SERVO_OUTPUT_RAW_MESSAGE_ID = 36
         const val SYS_STATUS_MESSAGE_ID = 1
         const val GPS_RAW_INT_MESSAGE_ID = 24
+        const val GPS_RTK_MESSAGE_ID = 127
+        const val GPS2_RTK_MESSAGE_ID = 128
         const val ATTITUDE_MESSAGE_ID = 30
         const val VFR_HUD_MESSAGE_ID = 74
         const val GLOBAL_POSITION_INT_MESSAGE_ID = 33

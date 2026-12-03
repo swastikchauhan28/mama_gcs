@@ -32,6 +32,9 @@ class NtripPromptUiTest {
         compose.onNodeWithTag("ntrip-base-id").performScrollTo()
             .assertTextEquals("Reference station ID: Unavailable")
         compose.onNodeWithTag("ntrip-type-1077").assertDoesNotExist()
+        compose.onNodeWithTag("rtk-receiver-panel").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("rtk-receiver-empty").performScrollTo()
+            .assertTextEquals("Connect this Cube link to observe receiver RTK reports.")
         compose.onNodeWithTag("rtk-session-log").performScrollTo().assertIsDisplayed()
     }
 

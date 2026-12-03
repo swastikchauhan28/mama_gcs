@@ -27,6 +27,8 @@ data class VehicleState(
     val pwmOutputs: List<PwmOutputState> = emptyList(),
     val systemStatus: AutopilotSystemStatus = AutopilotSystemStatus(),
     val gps: GpsState = GpsState(),
+    val gpsRtk: ReceiverRtkState? = null,
+    val gps2Rtk: ReceiverRtkState? = null,
     val battery: BatteryState = BatteryState(),
     val batteries: List<BatteryState> = emptyList(),
     val statusTexts: List<VehicleStatusText> = emptyList(),

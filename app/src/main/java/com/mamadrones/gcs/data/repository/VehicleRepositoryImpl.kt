@@ -89,6 +89,16 @@ class VehicleRepositoryImpl @Inject constructor() : VehicleRepository {
         )
     }
 
+    fun onGpsRtk(message: MavlinkMessage.GpsRtk, receivedAtElapsedMillis: Long?) {
+        _vehicleState.update { current ->
+            val previous = if (message.secondary) current.gps2Rtk else current.gpsRtk
+            val count = previous?.reportsReceived?.let { if (it == Long.MAX_VALUE) it else it + 1 } ?: 1L
+            val report = ReceiverRtkState(message.receiverId, message.healthCode,
+                message.baselineRateHz, message.satellitesUsed, count, receivedAtElapsedMillis)
+            if (message.secondary) current.copy(gps2Rtk = report) else current.copy(gpsRtk = report)
+        }
+    }
+
     fun onGlobalPositionInt(message: MavlinkMessage.GlobalPositionInt, receivedAtEpochMillis: Long, receivedAtElapsedMillis: Long? = null) {
         val latitude = message.latitudeE7 / DEGREES_E7
         val longitude = message.longitudeE7 / DEGREES_E7
@@ -233,6 +243,7 @@ class VehicleRepositoryImpl @Inject constructor() : VehicleRepository {
 
     fun onSessionStopped() {
         _vehicleState.update { it.copy(connectionStatus = VehicleConnectionState.DISCONNECTED,
+            gpsRtk = null, gps2Rtk = null,
             mavlinkDiagnostics = it.mavlinkDiagnostics.copy(active = false)) }
     }
 

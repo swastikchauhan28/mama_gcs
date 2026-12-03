@@ -19,6 +19,24 @@ data class GpsState(
     val lastUpdatedAtElapsedMillis: Long? = null
 )
 
+/** Latest selected-autopilot RTK report in this volatile receive session. Raw health is not a verdict. */
+data class ReceiverRtkState(
+    val receiverId: Int,
+    val healthCode: Int,
+    val baselineRateHz: Int,
+    val satellitesUsed: Int,
+    val reportsReceived: Long,
+    val lastUpdatedAtElapsedMillis: Long?
+) {
+    fun ageMillis(nowElapsedMillis: Long): Long? =
+        lastUpdatedAtElapsedMillis?.let { nowElapsedMillis - it }?.takeIf { it >= 0 }
+
+    fun isFresh(nowElapsedMillis: Long): Boolean =
+        ageMillis(nowElapsedMillis)?.let { it <= FRESH_MILLIS } == true
+
+    companion object { const val FRESH_MILLIS = 5_000L }
+}
+
 data class BatteryState(
     val percentage: Int? = null,
     val voltage: Double? = null,

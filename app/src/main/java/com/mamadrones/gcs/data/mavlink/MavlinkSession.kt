@@ -155,6 +155,7 @@ class MavlinkSession(
         is MavlinkMessage.ServoOutputRaw -> systemId to componentId
         is MavlinkMessage.Heartbeat -> systemId to componentId
         is MavlinkMessage.GpsRawInt -> systemId to componentId
+        is MavlinkMessage.GpsRtk -> systemId to componentId
         is MavlinkMessage.GlobalPositionInt -> systemId to componentId
         is MavlinkMessage.Attitude -> systemId to componentId
         is MavlinkMessage.VfrHud -> systemId to componentId

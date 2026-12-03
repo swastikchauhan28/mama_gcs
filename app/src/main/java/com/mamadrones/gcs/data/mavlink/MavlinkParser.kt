@@ -222,6 +222,19 @@ class MavlinkParser {
                 satellitesVisible = uint8(frame.payload[29])
             )
         }
+        MavlinkMessage.GPS_RTK_MESSAGE_ID, MavlinkMessage.GPS2_RTK_MESSAGE_ID ->
+            withPayloadLength(frame, GPS_RTK_LENGTH, GPS_RTK_LENGTH) {
+                // Both MAVLink messages have the same wire layout. Never retain baseline coordinates.
+                MavlinkMessage.GpsRtk(
+                    systemId = frame.systemId,
+                    componentId = frame.componentId,
+                    secondary = frame.messageId == MavlinkMessage.GPS2_RTK_MESSAGE_ID,
+                    receiverId = uint8(frame.payload[30]),
+                    healthCode = uint8(frame.payload[31]),
+                    baselineRateHz = uint8(frame.payload[32]),
+                    satellitesUsed = uint8(frame.payload[33])
+                )
+            }
         MavlinkMessage.ATTITUDE_MESSAGE_ID -> withPayloadLength(frame, ATTITUDE_LENGTH, ATTITUDE_LENGTH) {
             MavlinkMessage.Attitude(
                 systemId = frame.systemId,
@@ -300,6 +313,7 @@ class MavlinkParser {
         MavlinkMessage.HEARTBEAT_MESSAGE_ID -> HEARTBEAT_PAYLOAD_SIZE..HEARTBEAT_PAYLOAD_SIZE
         MavlinkMessage.SYS_STATUS_MESSAGE_ID -> SYS_STATUS_LENGTH..SYS_STATUS_LENGTH
         MavlinkMessage.GPS_RAW_INT_MESSAGE_ID -> GPS_RAW_INT_MIN_LENGTH..GPS_RAW_INT_MAX_LENGTH
+        MavlinkMessage.GPS_RTK_MESSAGE_ID, MavlinkMessage.GPS2_RTK_MESSAGE_ID -> GPS_RTK_LENGTH..GPS_RTK_LENGTH
         MavlinkMessage.ATTITUDE_MESSAGE_ID -> ATTITUDE_LENGTH..ATTITUDE_LENGTH
         MavlinkMessage.VFR_HUD_MESSAGE_ID -> VFR_HUD_LENGTH..VFR_HUD_LENGTH
         MavlinkMessage.GLOBAL_POSITION_INT_MESSAGE_ID -> GLOBAL_POSITION_INT_LENGTH..GLOBAL_POSITION_INT_LENGTH
@@ -328,6 +342,8 @@ class MavlinkParser {
         MavlinkMessage.HEARTBEAT_MESSAGE_ID -> HEARTBEAT_CRC_EXTRA
         MavlinkMessage.SYS_STATUS_MESSAGE_ID -> SYS_STATUS_CRC_EXTRA
         MavlinkMessage.GPS_RAW_INT_MESSAGE_ID -> GPS_RAW_INT_CRC_EXTRA
+        MavlinkMessage.GPS_RTK_MESSAGE_ID -> GPS_RTK_CRC_EXTRA
+        MavlinkMessage.GPS2_RTK_MESSAGE_ID -> GPS2_RTK_CRC_EXTRA
         MavlinkMessage.ATTITUDE_MESSAGE_ID -> ATTITUDE_CRC_EXTRA
         MavlinkMessage.VFR_HUD_MESSAGE_ID -> VFR_HUD_CRC_EXTRA
         MavlinkMessage.GLOBAL_POSITION_INT_MESSAGE_ID -> GLOBAL_POSITION_INT_CRC_EXTRA
@@ -389,6 +405,9 @@ class MavlinkParser {
         const val GPS_RAW_INT_MIN_LENGTH = 30
         const val GPS_RAW_INT_MAX_LENGTH = 52
         const val GPS_RAW_INT_CRC_EXTRA = 24
+        const val GPS_RTK_LENGTH = 35
+        const val GPS_RTK_CRC_EXTRA = 25
+        const val GPS2_RTK_CRC_EXTRA = 226
         const val ATTITUDE_LENGTH = 28
         const val ATTITUDE_CRC_EXTRA = 39
         const val VFR_HUD_LENGTH = 20

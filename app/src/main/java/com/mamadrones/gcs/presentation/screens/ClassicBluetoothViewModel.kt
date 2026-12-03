@@ -13,7 +13,7 @@ import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
 import com.mamadrones.gcs.data.rtk.NtripStreamStatus
-import com.mamadrones.gcs.data.rtk.RtkLogEntry
+import com.mamadrones.gcs.data.rtk.RtkSessionSnapshot
 import com.mamadrones.gcs.data.rtk.RtkLogEvent
 import com.mamadrones.gcs.data.rtk.RtkSessionLog
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
@@ -40,7 +40,7 @@ data class ClassicNtripState(
     val sent: Long = 0,
     val rejected: Long = 0,
     val stream: NtripStreamSnapshot = NtripStreamSnapshot(),
-    val logEntries: List<RtkLogEntry> = emptyList(),
+    val logEntries: RtkSessionSnapshot = RtkSessionSnapshot(),
 )
 
 /** A receipt from an earlier socket or another active link cannot open correction forwarding. */

@@ -31,7 +31,7 @@ import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
 import com.mamadrones.gcs.data.rtk.NtripStreamStatus
-import com.mamadrones.gcs.data.rtk.RtkLogEntry
+import com.mamadrones.gcs.data.rtk.RtkSessionSnapshot
 import com.mamadrones.gcs.data.rtk.RtkLogEvent
 import com.mamadrones.gcs.data.rtk.RtkSessionLog
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
@@ -61,7 +61,7 @@ data class TcpUiState(
     val ntripActive: Boolean = false, val ntripStatus: String = "Stopped",
     val correctionsSent: Long = 0, val correctionsRejected: Long = 0,
     val ntripStream: NtripStreamSnapshot = NtripStreamSnapshot(),
-    val ntripLogEntries: List<RtkLogEntry> = emptyList(),
+    val ntripLogEntries: RtkSessionSnapshot = RtkSessionSnapshot(),
 )
 
 internal fun TcpUiState.afterDisconnect(error: String?, atElapsedMillis: Long): TcpUiState {
@@ -373,6 +373,7 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
         Text("Cube-reported GPS fix: ${vehicle.gps.fix.name.replace('_', ' ')}",
             modifier = Modifier.testTag("ntrip-gps-fix"))
         NtripStreamPanel(state.ntripStream, state.ntripActive)
+        ReceiverRtkPanel(vehicle, TelemetryLinkKind.TCP)
         RtkSessionLogPanel(state.ntripLogEntries)
     }
     if (showNtripPrompt) {

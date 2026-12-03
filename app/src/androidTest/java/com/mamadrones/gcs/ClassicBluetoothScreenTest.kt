@@ -205,6 +205,21 @@ class ClassicBluetoothScreenTest {
         show(ClassicBluetoothUiState(ntrip = ClassicNtripState(active = true,
             logEntries = rows)))
         compose.onNodeWithTag("rtk-session-log").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("rtk-summary-fix").performScrollTo()
+            .assertTextContains("RTK FLOAT", substring = true)
+        val summaryScreenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+            File(directory, "phase261-rtk-summary-synthetic.png").outputStream().use { streamOut ->
+                assertTrue(summaryScreenshot.compress(Bitmap.CompressFormat.PNG, 100, streamOut))
+            }
+        } finally { summaryScreenshot.recycle() }
+        compose.onNodeWithTag("rtk-event-count").performScrollTo()
+            .assertTextContains("Important events", substring = true)
+        compose.onNodeWithTag("rtk-sample-count").performScrollTo()
+            .assertTextContains("Trend", substring = true)
+        compose.onNodeWithTag("rtk-trend-entry-0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("rtk-log-entry-0").performScrollTo()
             .assertTextContains("GPS fix changed", substring = true)
         compose.onAllNodesWithText("Cube GPS RTK FLOAT", substring = true).onFirst().assertExists()
@@ -215,8 +230,35 @@ class ClassicBluetoothScreenTest {
         try {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
-            File(directory, "phase260-rtk-log-synthetic.png").outputStream().use { streamOut ->
+            File(directory, "phase261-rtk-log-synthetic.png").outputStream().use { streamOut ->
                 assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, streamOut))
+            }
+        } finally { screenshot.recycle() }
+    }
+
+    @Test fun syntheticSelectedCubeReceiverReportsShowAgeAndRawHealth() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val vehicle = VehicleState(connectionStatus = VehicleConnectionState.CONNECTED,
+            mavlinkDiagnostics = MavlinkDiagnostics(active = true, linkKind = TelemetryLinkKind.CLASSIC),
+            gpsRtk = ReceiverRtkState(1, 0, 2, 18, 4, now),
+            gps2Rtk = ReceiverRtkState(2, 7, 1, 12, 2, now - 7_000))
+        show(ClassicBluetoothUiState(), vehicle = vehicle)
+        compose.onNodeWithTag("rtk-receiver-panel").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("rtk-primary-status").performScrollTo()
+            .assertTextContains("GPS_RTK", substring = true)
+            .assertTextContains("fresh", substring = true)
+        compose.onNodeWithTag("rtk-primary-values").performScrollTo()
+            .assertTextContains("health code 0 (uninterpreted)", substring = true)
+            .assertTextContains("baseline rate 2 Hz", substring = true)
+        compose.onNodeWithTag("rtk-secondary-status").performScrollTo()
+            .assertTextContains("GPS2_RTK", substring = true)
+            .assertTextContains("stale", substring = true)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+        val screenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            File(directory, "phase262-rtk-receiver-synthetic.png").outputStream().use { stream ->
+                assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, stream))
             }
         } finally { screenshot.recycle() }
     }
@@ -284,12 +326,13 @@ class ClassicBluetoothScreenTest {
 
     private fun show(state: ClassicBluetoothUiState, otherLinkOpen: Boolean = false,
         vehicleConnection: VehicleConnectionState = VehicleConnectionState.DISCONNECTED,
+        vehicle: VehicleState? = null,
         onConnect: (ClassicBluetoothPeer) -> Unit = {}, onDisconnect: () -> Unit = {},
         onNtripStart: (String, Boolean, Boolean, Boolean) -> String? = { _, _, _, _ -> "No Cube heartbeat" }) {
         compose.setContent {
             MaterialTheme {
                 ClassicBluetoothScreen(state, {}, {}, onConnect, onDisconnect,
-                    otherLinkOpen, VehicleState(connectionStatus = vehicleConnection),
+                    otherLinkOpen, vehicle ?: VehicleState(connectionStatus = vehicleConnection),
                     onNtripStart = onNtripStart)
             }
         }

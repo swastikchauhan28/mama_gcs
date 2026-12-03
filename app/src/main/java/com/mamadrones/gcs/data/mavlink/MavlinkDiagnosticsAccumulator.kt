@@ -126,6 +126,7 @@ private fun MavlinkMessage.observedType(): ObservedMavlinkMessage = when (this) 
     is MavlinkMessage.Heartbeat -> ObservedMavlinkMessage.HEARTBEAT
     is MavlinkMessage.SystemStatus -> ObservedMavlinkMessage.SYS_STATUS
     is MavlinkMessage.GpsRawInt -> ObservedMavlinkMessage.GPS_RAW_INT
+    is MavlinkMessage.GpsRtk -> if (secondary) ObservedMavlinkMessage.GPS2_RTK else ObservedMavlinkMessage.GPS_RTK
     is MavlinkMessage.Attitude -> ObservedMavlinkMessage.ATTITUDE
     is MavlinkMessage.GlobalPositionInt -> ObservedMavlinkMessage.GLOBAL_POSITION_INT
     is MavlinkMessage.ServoOutputRaw -> ObservedMavlinkMessage.SERVO_OUTPUT_RAW

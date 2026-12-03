@@ -1,5 +1,42 @@
 # Current handover
 
+## 2026-12-03 — Phase 262 receiver RTK telemetry
+
+- Done: owner-approved passive GPS_RTK/GPS2_RTK decoding now shows selected-Cube receiver ID, raw health code, baseline rate, satellites, report count and monotonic age on Classic Bluetooth and TCP. The state is session-only; it excludes baseline coordinates and clears on disconnect. No NTRIP, GGA, correction sender, message request, Cube configuration or command changed. See D-262-01 and phase-262-report.md.
+- Verification: full offline gate passed 593 JVM tests in 97 suites, both APK assemblies and lint with 0 errors/19 warnings. Both existing AVDs booted but failed the required Android preflight on System UI ANRs before app install; synthetic Android UI tests compiled but did not run. Evidence under app/build/phase262-*-preflight-20261203.
+- In progress: final-source visual UI acceptance on a healthy approved device and later physical selected-Cube message-availability assessment.
+- Broken or risky: the actual Cube may not emit either RTK message; missing data is not receiver failure. Raw health is not an accuracy verdict. Emulator ANRs block current visual acceptance. Older demo, recovery and output edits remain outside the RTK commit.
+- Next: run the two synthetic Android panel methods and inspect the screenshot once an existing emulator is healthy, or arrange a separately approved data-preserving device check. Do not treat this phase as physical RTK validation.
+- Do not touch: private caster URL/credentials, current phone session, Cube/radio settings, motor outputs, saved routes or unrelated dirty work.
+
+## 2026-12-03 — Phase 261 synthetic UI acceptance
+
+- Done: the owner chose the existing Swastik_phone AVD. It passed a no-wipe 30-second Android health preflight; final APKs were installed with adb install -r. Two focused final-source synthetic RTK UI methods passed, and Android stayed healthy afterward. Final summary and event/trend screenshots were visually inspected. Evidence: app/build/acceptance-20261203-104253-23adf7cd and app/build/phase261-final-rtk-*-synthetic.png. The AVD was stopped.
+- In progress: no implementation work remains for the approved session-only log organization. A later operator-started real-session review may evaluate whether the layout helps diagnose FLOAT.
+- Broken or risky: the app shows Cube-reported fix and app-side correction writes, not receiver-side RTK health or surveyed accuracy. A real Cube/caster session was not run for this phase.
+- Next: review the scoped Phase 261 diff and, if desired, request a separate receiver-message availability assessment. Do not add GPS_RTK parsing or change correction gates under this phase.
+- Do not touch: private caster credentials, active phone session, Cube/radio settings, motor outputs, saved routes, and unrelated dirty work. Phase 261 is uncommitted and unpushed.
+
+## 2026-12-03 — Phase 261 final-source Android retry
+
+- Done: tried the existing Pixel 3a without wipe or snapshot restore. Android completed boot, but the required preflight found a System UI ANR dialog and multiple Android/Google service ANRs before APK installation. The host had about 0.8 GB free RAM during boot. Saved window, ANR and crash evidence under ignored app/build/phase261-final-pixel-retry-20261203, then stopped the AVD. No source changed or test gate was bypassed.
+- In progress: final-source synthetic Android UI acceptance after the Phase 261 model refinement. The prior healthy 2/2 AVD UI run and inspected screenshots predate that refinement.
+- Broken or risky: both existing AVDs have failed recent final-source health checks. A clean preflight is required before installing or running the Android tests. No real Cube or caster test was performed for this phase.
+- Next: free host memory or use an approved synthetic USB-phone check, then run the same focused UI methods and inspect final-source screenshots. Preserve unrelated dirty work; Phase 261 remains uncommitted and unpushed.
+- Do not touch: active phone NTRIP or radio session, private credentials, Cube settings, motor outputs, saved routes, or unrelated work.
+
+## 2026-12-02 — Phase 261 RTK log organization
+
+- Done: organized the current-session-only RTK log into a live summary, separate 60-event history and 120-sample trend. Ten-second sampling continues during frequent GGA writes; routine GGA is a count after its first event. The UI shows dropped-entry counts and neutral 15-second caster/app-output idle-resume events. Both Bluetooth Classic and TCP use the same model and panel. See D-261-01 and phase-261-report.md.
+- Verification: the full offline gate passed 588 JVM tests in 95 suites, both APK builds, and lint with 0 errors/19 warnings. The first existing Pixel 3a AVD failed Android health with a System UI ANR before testing. The existing Swastik_phone AVD passed health, and two focused synthetic UI methods passed twice with healthy Android; summary and event/trend screenshots were inspected. A later internal cache/accepted-flag refinement passed focused JVM and both APK builds but had no additional emulator rerun. No live caster or phone test in this phase.
+- Final model follow-up: a concurrent 15-second idle threshold could obscure a caster-close event; terminal events now stay last. A sixth focused JVM regression test and both APK builds passed on final source. No Android UI run followed this final model-only adjustment.
+- Final-source UI retry: the same existing Swastik_phone AVD did not reach completed boot after an offline/online ADB transition, with about 2.2 GB host RAM free. It was stopped without an install or test; final-source emulator acceptance remains open.
+- 2026-12-03 retry: the final-source existing Swastik_phone AVD reached completed boot, but the required 30-second health preflight recorded a new Google Play services ANR before app installation. Evidence is in app/build/phase261-final-avd-retry-20261203; the AVD was stopped. Final-source emulator acceptance is still open, and no source changed in this retry.
+- In progress: assess whether the selected Cube emits GPS_RTK or GPS2_RTK before proposing receiver-side read-only diagnostics. The current parser uses GPS_RAW_INT and does not decode those RTK messages.
+- Broken or risky: app-side forwarding does not prove receiver acceptance or the cause of FLOAT. The fixed 15-second idle marker is an observation, not a fault diagnosis. Rings drop older entries and process death ends the log; counters disclose the dropped entries. A real-session visual check of this layout remains open.
+- Next: review the scoped diff and, if needed, run an operator-started secured session later with the app's live panel visible. Keep caster credentials and coordinates private. Do not add receiver parsing or change correction gates without a separate review.
+- Do not touch: active operator NTRIP session, Cube/radio settings, motor outputs, saved routes, credentials or unrelated dirty work. Phase 260 was committed and pushed as f2975f4; Phase 261 is uncommitted and unpushed.
+
 ## 2026-12-02 — Phase 260 session-only RTK diagnostic timeline
 
 - Done: the owner selected a **current-session-only** timestamped RTK/GPS log. A bounded 120-entry in-memory timeline now appears on Bluetooth Classic and TCP NTRIP panels, with fixed event labels, ten-second samples, caster/RTCM rates and totals, successful app-side GGA write count, and fresh Cube-reported GPS fix/satellites/HDOP. No URL, credentials, raw packets or coordinates enter the log; no new destination, permission, dependency, persistence or vehicle command path was added. See [D-260-01](DECISIONS.md#d-260-01-keep-rtk-diagnosis-in-a-bounded-session-timeline) and [Phase 260](phase-260-report.md).

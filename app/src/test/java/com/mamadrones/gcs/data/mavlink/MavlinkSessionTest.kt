@@ -279,6 +279,47 @@ class MavlinkSessionTest {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `receiver RTK reports require the selected autopilot and reset with session`() = runTest {
+        val transport = FakeTransport(TelemetryLinkKind.CLASSIC)
+        val repository = VehicleRepositoryImpl()
+        val session = MavlinkSession(transport, MavlinkParser(), MavlinkMessageRouter(repository), repository,
+            scope = this, elapsedClock = { testScheduler.currentTime }, epochClock = { 1_000_000L })
+        fun rtk(id: Int, system: Int, component: Int = 1): ByteArray {
+            val payload = ByteArray(35).apply {
+                this[30] = 1
+                this[31] = 9
+                this[32] = 2
+                this[33] = 18
+            }
+            return if (id == 127) mavlinkTestFrame(id, payload, 25, system, component)
+                else mavlink1TestFrame(id, payload, 226, system, component)
+        }
+        try {
+            session.start()
+            transport.emit(rtk(127, 42) + heartbeatFrame(systemId = 42) +
+                rtk(127, 42) + rtk(128, 42) + rtk(127, 99) + rtk(128, 42, 2))
+            runCurrent()
+            val first = repository.vehicleState.value
+            assertEquals(1L, first.gpsRtk?.reportsReceived)
+            assertEquals(1L, first.gps2Rtk?.reportsReceived)
+            assertEquals(0L, first.gpsRtk?.lastUpdatedAtElapsedMillis)
+            assertEquals(2, first.gps2Rtk?.baselineRateHz)
+            val observed = first.mavlinkDiagnostics.messageObservations.associateBy { it.type.messageId }
+            assertEquals(1L, observed.getValue(127).beforeHeartbeat)
+            assertEquals(1L, observed.getValue(127).otherSource)
+            assertEquals(1L, observed.getValue(128).otherSource)
+            assertEquals(1L, observed.getValue(127).accepted)
+            assertEquals(1L, observed.getValue(128).accepted)
+            session.stop()
+            assertNull(repository.vehicleState.value.gpsRtk)
+            assertNull(repository.vehicleState.value.gps2Rtk)
+            session.start()
+            assertNull(repository.vehicleState.value.gpsRtk)
+            assertNull(repository.vehicleState.value.gps2Rtk)
+        } finally { session.stop(); session.close() }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun `hud elapsed receipt belongs to selected source and clears on reconnect`() = runTest {
         val transport = FakeTransport()
         val repository = VehicleRepositoryImpl()

@@ -145,6 +145,7 @@ fun ClassicBluetoothScreen(
         Text("Cube-reported GPS fix: ${vehicle.gps.fix.name.replace('_', ' ')}",
             modifier = Modifier.testTag("classic-ntrip-gps-fix"))
         NtripStreamPanel(state.ntrip.stream, state.ntrip.active)
+        ReceiverRtkPanel(vehicle, TelemetryLinkKind.CLASSIC)
         RtkSessionLogPanel(state.ntrip.logEntries)
         Notice("SESSION SAFETY", "A paired radio and heartbeat do not authenticate the Cube or prove a reverse radio path. Vehicle commands remain unavailable. NTRIP and Bluetooth close when the app goes into the background and do not reconnect automatically.")
     }

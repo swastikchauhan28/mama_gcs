@@ -20,59 +20,130 @@ import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.data.rtk.RtkLogEntry
 import com.mamadrones.gcs.data.rtk.RtkLogEvent
 import com.mamadrones.gcs.data.rtk.RtkSessionLog
+import com.mamadrones.gcs.data.rtk.RtkSessionSnapshot
+import com.mamadrones.gcs.domain.model.GpsFix
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Current-session observations only; this panel never reads a caster URL or packet payload. */
+/** Session observations only; no URL, coordinate or raw packet reaches this panel. */
 @Composable
-fun RtkSessionLogPanel(entries: List<RtkLogEntry>, modifier: Modifier = Modifier) {
-    var expanded by remember { mutableStateOf(false) }
+fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
+    var showAllEvents by remember { mutableStateOf(false) }
+    var showAllSamples by remember { mutableStateOf(false) }
     OutlinedCard(modifier.fillMaxWidth().testTag("rtk-session-log")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("RTK diagnostic log", style = MaterialTheme.typography.titleMedium)
-            Text("Device-local time · current NTRIP session only · newest first · ${entries.size}/${RtkSessionLog.MAX_ENTRIES} entries",
-                style = MaterialTheme.typography.bodySmall)
-            if (entries.isEmpty()) Text("Start NTRIP to collect timestamped diagnostics.")
-            else {
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("rtk-log-expand")) {
-                    Text(if (expanded) "Show recent entries" else "Show all entries")
+            Text("RTK diagnosis · current session", style = MaterialTheme.typography.titleMedium)
+            val latest = log.latest
+            if (latest == null) {
+                Text("Start NTRIP to collect timestamped diagnostics.")
+            } else {
+                Text("Live summary", style = MaterialTheme.typography.titleSmall)
+                Text("Cube GPS ${fixLabel(latest.gpsFix)} for ${duration(log.currentFixDurationMillis)}" +
+                    if (latest.gpsFresh) "" else " · stale/unavailable",
+                    modifier = Modifier.testTag("rtk-summary-fix"))
+                Text("Caster ${latest.casterBitsPerSecond} bps · ${latest.casterBytesTotal} B total" +
+                    " · RTCM output ${latest.forwardedBitsPerSecond} bps",
+                    modifier = Modifier.testTag("rtk-summary-stream"))
+                Text("${latest.validatedFrames} validated · ${latest.forwardedFrames} forwarded" +
+                    " · ${latest.rejectedFrames} rejected · GGA writes ${latest.ggaWrites}",
+                    modifier = Modifier.testTag("rtk-summary-counts"))
+                Text("Satellites ${latest.satellites ?: "?"} · HDOP ${hdop(latest)}" +
+                    " · GPS age ${latest.gpsAgeMillis?.let(::duration) ?: "?"}",
+                    modifier = Modifier.testTag("rtk-summary-gps"))
+                Text(guidance(log), style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("rtk-summary-guidance"))
+
+                HorizontalDivider()
+                Text("Important events · ${log.events.size}/${RtkSessionLog.MAX_EVENTS}" +
+                    droppedText(log.droppedEvents), style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.testTag("rtk-event-count"))
+                if (log.events.isEmpty()) Text("No events yet.")
+                else {
+                    TextButton(onClick = { showAllEvents = !showAllEvents },
+                        modifier = Modifier.testTag("rtk-log-expand")) {
+                        Text(if (showAllEvents) "Show recent events" else "Show all events")
+                    }
+                    (if (showAllEvents) log.events else log.events.takeLast(RECENT_ENTRIES))
+                        .asReversed().forEachIndexed { index, entry ->
+                            Text("${localTime(entry.atEpochMillis)} · +${duration(entry.elapsedMillis)}" +
+                                " · ${entry.event.label()}",
+                                modifier = Modifier.testTag("rtk-log-entry-$index"))
+                            Text("Cube ${fixLabel(entry.gpsFix)} · caster ${entry.casterBitsPerSecond} bps" +
+                                " · RTCM output ${entry.forwardedBitsPerSecond} bps",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                 }
-                val visible = if (expanded) entries else entries.takeLast(RECENT_ENTRIES)
-                visible.asReversed().forEachIndexed { index, entry ->
-                    if (index > 0) HorizontalDivider()
-                    Text("${localTime(entry.atEpochMillis)} · +${entry.elapsedMillis / 1_000}s · ${entry.event.label()}",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.testTag("rtk-log-entry-$index"))
-                    Text("Caster ${entry.casterBitsPerSecond} bps / ${entry.casterBytesTotal} B · RTCM ${entry.validatedFrames} validated, ${entry.forwardedFrames} forwarded, ${entry.rejectedFrames} rejected · output ${entry.forwardedBitsPerSecond} bps",
-                        style = MaterialTheme.typography.bodySmall)
-                    Text("Cube GPS ${entry.gpsFix.name.replace('_', ' ')}${if (entry.gpsFresh) "" else " (stale/unavailable)"} · satellites ${entry.satellites ?: "?"} · HDOP ${entry.hdop?.let { String.format(Locale.US, "%.2f", it) } ?: "?"} · GPS age ${entry.gpsAgeMillis?.let { "${it / 1_000}s" } ?: "?"} · GGA writes ${entry.ggaWrites}",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (entry.observedGroups.isNotEmpty()) Text("RTCM groups: ${entry.observedGroups.joinToString { it.label }}",
-                        style = MaterialTheme.typography.bodySmall)
+
+                HorizontalDivider()
+                Text("Trend · ${log.samples.size}/${RtkSessionLog.MAX_SAMPLES}" +
+                    droppedText(log.droppedSamples), style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.testTag("rtk-sample-count"))
+                Text("One sample every 10 seconds, even when GGA writes occur.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (log.samples.isNotEmpty()) {
+                    TextButton(onClick = { showAllSamples = !showAllSamples },
+                        modifier = Modifier.testTag("rtk-trend-expand")) {
+                        Text(if (showAllSamples) "Show recent trend" else "Show all samples")
+                    }
+                    (if (showAllSamples) log.samples else log.samples.takeLast(RECENT_ENTRIES))
+                        .asReversed().forEachIndexed { index, entry ->
+                            Text("+${duration(entry.elapsedMillis)} · ${fixLabel(entry.gpsFix)}" +
+                                " · caster ${entry.casterBitsPerSecond} bps" +
+                                " · output ${entry.forwardedBitsPerSecond} bps",
+                                modifier = Modifier.testTag("rtk-trend-entry-$index"))
+                            Text("Sat ${entry.satellites ?: "?"} · HDOP ${hdop(entry)}" +
+                                " · GGA writes ${entry.ggaWrites}",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                 }
             }
-            Text("Rates average up to five seconds. GGA and RTCM writes are app-side observations. Fix quality is reported by the Cube; this log cannot prove why FLOAT persists or measure field accuracy.",
+            Text("Rates average up to five seconds. Idle/resume events describe what the app observed." +
+                " RTCM writes are app-side, not Cube acknowledgments. FLOAT/FIXED is Cube-reported;" +
+                " this log cannot prove the cause or field accuracy.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
-private const val RECENT_ENTRIES = 6
-private val localFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-
+private const val RECENT_ENTRIES = 5
+private val localFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 private fun localTime(epochMillis: Long): String =
     Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(localFormatter)
+private fun duration(millis: Long): String {
+    val seconds = millis.coerceAtLeast(0) / 1_000
+    return if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+}
+private fun droppedText(count: Long) = if (count == 0L) "" else " · $count older dropped"
+private fun fixLabel(fix: GpsFix) = fix.name.replace('_', ' ')
+private fun hdop(entry: RtkLogEntry) = entry.hdop?.let { String.format(Locale.US, "%.2f", it) } ?: "?"
+
+private fun guidance(log: RtkSessionSnapshot): String {
+    val latest = log.latest ?: return ""
+    return when {
+        !latest.gpsFresh -> "Observed: Cube GPS telemetry is stale or unavailable."
+        log.casterAccepted && latest.casterBytesTotal == 0L -> "Observed: caster accepted; no correction bytes yet."
+        latest.casterBytesTotal > 0 && latest.validatedFrames == 0L ->
+            "Observed: caster bytes arrived; no validated RTCM yet."
+        latest.forwardedFrames > 0 && latest.gpsFix == GpsFix.RTK_FLOAT ->
+            "Observed: app forwarded RTCM while Cube reports FLOAT. Receiver-side RTK health is needed to explain it."
+        else -> "Compare event times with the trend; no receiver-side cause is established."
+    }
+}
 
 private fun RtkLogEvent.label(): String = when (this) {
     RtkLogEvent.STARTED -> "NTRIP started"
     RtkLogEvent.CASTER_ACCEPTED -> "Caster accepted"
-    RtkLogEvent.GGA_WRITTEN -> "GGA written"
+    RtkLogEvent.GGA_WRITTEN -> "First GGA written"
     RtkLogEvent.FIRST_CASTER_DATA -> "First caster data"
     RtkLogEvent.FIRST_RTCM_FORWARDED -> "First RTCM forwarded"
     RtkLogEvent.GPS_FIX_CHANGED -> "GPS fix changed"
     RtkLogEvent.SAMPLE -> "Periodic sample"
+    RtkLogEvent.CASTER_IDLE -> "No caster bytes for 15 s"
+    RtkLogEvent.CASTER_RESUMED -> "Caster bytes resumed"
+    RtkLogEvent.RTCM_OUTPUT_IDLE -> "No app RTCM output for 15 s"
+    RtkLogEvent.RTCM_OUTPUT_RESUMED -> "App RTCM output resumed"
     RtkLogEvent.CASTER_CLOSED -> "Caster closed stream"
     RtkLogEvent.GPS_UNAVAILABLE -> "Fresh GPS unavailable"
     RtkLogEvent.LINK_LOST -> "Cube link/heartbeat lost"
