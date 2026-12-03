@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-03 — Phase 262 USB phone acceptance and clean-build correction
+
+- Done: an isolated build of RTK commit 73af0b3 exposed a three-versus-four-argument Classic NTRIP callback mismatch hidden by unrelated local edits. The one-line correction was committed and pushed as a7c342d. The isolated source passed 593 JVM tests in 97 suites, both APK builds and lint with 0 errors/9 warnings. On USB phone A059, both APKs installed with adb install -r, two synthetic RTK panel methods passed and the screenshot was visually inspected. No Android error dialog followed. See phase-262-report.md and ignored app/build/phase262-phone-acceptance-20261203.
+- In progress: determine whether the actual selected Cube emits GPS_RTK or GPS2_RTK in a separately secured, operator-started read-only session.
+- Broken or risky: a synthetic fresh/stale panel does not prove physical message availability, correction acceptance, why FLOAT persists or field accuracy. The existing AVDs still have historical System UI ANR preflight failures. Unrelated demo, recovery and output edits remain local.
+- Next: when hardware is available and separately approved, observe only report presence and age on the selected Cube link; keep credentials, raw packets and coordinates private. No NTRIP or Cube parameter change is needed for that observation.
+- Do not touch: private caster credentials, current phone data, Cube/radio settings, motor outputs, saved routes or unrelated dirty work.
+
 ## 2026-12-03 — Phase 262 receiver RTK telemetry
 
 - Done: owner-approved passive GPS_RTK/GPS2_RTK decoding now shows selected-Cube receiver ID, raw health code, baseline rate, satellites, report count and monotonic age on Classic Bluetooth and TCP. The state is session-only; it excludes baseline coordinates and clears on disconnect. No NTRIP, GGA, correction sender, message request, Cube configuration or command changed. See D-262-01 and phase-262-report.md.
