@@ -73,7 +73,7 @@ fun MamaGcsApp(
     onClassicPermissionDenied: () -> Unit = {},
     onClassicConnect: (ClassicBluetoothPeer) -> Unit = {},
     onClassicDisconnect: () -> Unit = {},
-    onClassicNtripStart: (String, Boolean, Boolean) -> String? = { _, _, _ -> "NTRIP is unavailable." },
+    onClassicNtripStart: (String, Boolean, Boolean, Boolean) -> String? = { _, _, _, _ -> "NTRIP is unavailable." },
     onClassicNtripStop: () -> Unit = {},
     onBasemapSelected: (BasemapStyle) -> Unit = {},
 ) {
