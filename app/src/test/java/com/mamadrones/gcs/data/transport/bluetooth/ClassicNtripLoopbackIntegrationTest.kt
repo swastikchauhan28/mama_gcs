@@ -25,13 +25,20 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.time.LocalTime
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -97,6 +104,141 @@ class ClassicNtripLoopbackIntegrationTest {
         }
     }
 
+    @Test fun repeatedGgaAtTenSecondsReleasesCorrection() = runBlocking {
+        val frame = rtcm(1075, 40)
+        withClassic(this) { socket, controller, repository ->
+            val gps = syntheticGps()
+            val gga = gga(gps)
+            val accepted = AtomicBoolean(false)
+            val readsAfterAccept = AtomicInteger()
+            // The first post-accept clock read starts the cadence window; the next is its first check.
+            val clock = {
+                val now = elapsedNow()
+                if (accepted.get() && readsAfterAccept.incrementAndGet() >= 2) now + 10_000 else now
+            }
+            withScriptedCaster({ caster ->
+                val input = caster.getInputStream()
+                val initial = readUntil(input, "\r\n", 160)
+                val repeated = readUntil(input, "\r\n", 160)
+                caster.getOutputStream().write(frame)
+                caster.getOutputStream().flush()
+                initial to repeated
+            }) { client, observed ->
+                val updates = runWorker(client, controller, repository, gps, gga, clock = clock,
+                    onUpdate = {
+                        if (it.status == "Caster connected; waiting for validated RTCM")
+                            accepted.set(true)
+                    })
+                val sentGga = observed.get(5, TimeUnit.SECONDS)
+                assertEquals(gga, sentGga.first)
+                assertEquals(gga, sentGga.second)
+                assertEquals(2, updates.mapNotNull { it.logEntries?.latest }.last().ggaWrites)
+                assertEquals(1L, updates.sumOf { it.sentIncrement })
+                assertEquals(RtkLogEvent.CASTER_CLOSED, updates.mapNotNull { it.logEntries?.latest }.last().event)
+            }
+            val packets = synchronized(socket.writes) { socket.writes.map { it.copyOf() } }
+            assertEquals(1, packets.size)
+            assertOnlyRtcmDataPackets(packets)
+            assertArrayEquals(frame, payload(packets))
+        }
+    }
+
+    @Test fun staleGgaPositionStopsBeforeSecondCorrection() = runBlocking {
+        val first = rtcm(1075, 40)
+        val second = rtcm(1085, 40)
+        withClassic(this) { socket, controller, repository ->
+            val gps = syntheticGps()
+            val gga = gga(gps)
+            val positionAvailable = AtomicBoolean(true)
+            withGgaCaster(listOf(first + second)) { client, receivedGga ->
+                val updates = runWorker(client, controller, repository, gps, gga,
+                    currentGga = { if (positionAvailable.get()) gga else null },
+                    onUpdate = { if (it.sentIncrement == 1L) positionAvailable.set(false) })
+                assertEquals(gga, receivedGga.get(5, TimeUnit.SECONDS))
+                assertEquals(1L, updates.sumOf { it.sentIncrement })
+                assertEquals("Fresh Cube GPS position unavailable for VRS GGA.",
+                    updates.mapNotNull { it.status }.last())
+                assertEquals(RtkLogEvent.GPS_UNAVAILABLE,
+                    updates.mapNotNull { it.logEntries?.latest }.last().event)
+                assertEquals(2L, updates.mapNotNull { it.stream }.last().validatedFrames)
+                assertEquals(1L, updates.mapNotNull { it.stream }.last().forwardedFrames)
+            }
+            val packets = synchronized(socket.writes) { socket.writes.map { it.copyOf() } }
+            assertEquals(1, packets.size)
+            assertOnlyRtcmDataPackets(packets)
+            assertArrayEquals(first, payload(packets))
+        }
+    }
+
+    @Test fun casterInputOverBudgetStopsBeforeViolatingFrame() = runBlocking {
+        val frame = rtcm(1075, 40)
+        withClassic(this) { socket, controller, repository ->
+            val gps = syntheticGps()
+            val gga = gga(gps)
+            withGgaCaster(listOf(ByteArray(256 * 1024), frame)) { client, receivedGga ->
+                val updates = runWorker(client, controller, repository, gps, gga)
+                assertEquals(gga, receivedGga.get(5, TimeUnit.SECONDS))
+                assertEquals("NTRIP stream exceeded the 256 KiB/min safety limit.",
+                    updates.mapNotNull { it.status }.last())
+                assertEquals(RtkLogEvent.INPUT_LIMIT,
+                    updates.mapNotNull { it.logEntries?.latest }.last().event)
+                assertTrue(updates.mapNotNull { it.stream }.last().casterBytesTotal > 256L * 1024)
+                assertEquals(0L, updates.mapNotNull { it.stream }.last().forwardedFrames)
+                assertEquals(0L, updates.sumOf { it.sentIncrement })
+            }
+            assertTrue(synchronized(socket.writes) { socket.writes.isEmpty() })
+        }
+    }
+
+    @Test fun cancellationClosesCasterBeforeAnyCorrectionWrite() = runBlocking {
+        withClassic(this) { socket, controller, repository ->
+            val gps = syntheticGps()
+            val gga = gga(gps)
+            withScriptedCaster({ caster ->
+                val input = caster.getInputStream()
+                val initial = readUntil(input, "\r\n", 160)
+                initial to (input.read() == -1)
+            }) { client, observed ->
+                val accepted = CountDownLatch(1)
+                val cleanupComplete = AtomicBoolean(false)
+                val updates = mutableListOf<ClassicNtripWorkerUpdate>()
+                val started = elapsedNow()
+                val log = RtkSessionLog(started)
+                log.capture(RtkLogEvent.STARTED, NtripStreamSnapshot(), 0, gps,
+                    started, System.currentTimeMillis())
+                val worker = ClassicNtripWorker(
+                    client = client, link = controller.currentCorrectionLink()!!,
+                    initialGga = gga, sendGga = true, log = log,
+                    currentAttempt = { true },
+                    freshHeartbeat = {
+                        freshClassicCorrectionSource(controller.state.value.active,
+                            controller.state.value.connection, repository.vehicleState.value, elapsedNow())
+                    },
+                    currentGga = { gga },
+                    gps = { gps },
+                    elapsedNow = ::elapsedNow,
+                    epochNow = { System.currentTimeMillis() },
+                    publish = {
+                        if (it.active == false)
+                            assertTrue("Cleanup must precede terminal status", cleanupComplete.get())
+                        updates += it
+                        if (it.status == "Caster connected; waiting for validated RTCM") accepted.countDown()
+                    },
+                    beforeFinished = { cleanupComplete.set(true) },
+                )
+                val job = launch(Dispatchers.IO) { worker.run() }
+                assertTrue("Caster was not accepted", accepted.await(5, TimeUnit.SECONDS))
+                withTimeout(6_000) { job.cancelAndJoin() }
+                assertTrue(cleanupComplete.get())
+                assertEquals(false, updates.last().active)
+                assertEquals(0L, updates.sumOf { it.sentIncrement })
+                assertEquals(gga, observed.get(5, TimeUnit.SECONDS).first)
+                assertTrue("Caster did not see socket close", observed.get(5, TimeUnit.SECONDS).second)
+            }
+            assertTrue(synchronized(socket.writes) { socket.writes.isEmpty() })
+        }
+    }
+
     private suspend fun withClassic(scope: CoroutineScope,
         check: suspend (FakeClassicSocket, ClassicTelemetryController, VehicleRepositoryImpl) -> Unit) {
         val socket = FakeClassicSocket()
@@ -122,29 +264,34 @@ class ClassicNtripLoopbackIntegrationTest {
 
     private suspend fun withGgaCaster(body: List<ByteArray>,
         check: suspend (NtripCasterClient, Future<String>) -> Unit) {
+        withScriptedCaster({ socket ->
+            val received = readUntil(socket.getInputStream(), "\r\n", 160)
+            body.forEach(socket.getOutputStream()::write)
+            socket.getOutputStream().flush()
+            received
+        }, check)
+    }
+
+    private suspend fun <T> withScriptedCaster(script: (Socket) -> T,
+        check: suspend (NtripCasterClient, Future<T>) -> Unit) {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
             val executor = Executors.newSingleThreadExecutor()
             try {
-                val observedGga = executor.submit<String> {
+                val observed = executor.submit<T> {
                     listener.accept().use { socket ->
-                        socket.soTimeout = 3_000
-                        val input = socket.getInputStream()
-                        val request = readUntil(input, "\r\n\r\n", 8_192)
+                        socket.soTimeout = 8_000
+                        val request = readUntil(socket.getInputStream(), "\r\n\r\n", 8_192)
                         if (!request.startsWith("GET /MOUNT HTTP/1.1\r\n"))
                             throw IOException("Unexpected synthetic caster request")
                         val output = socket.getOutputStream()
                         output.write("HTTP/1.1 200 OK\r\nContent-Type: gnss/data\r\n\r\n".toByteArray())
                         output.flush()
-                        // The caster withholds all correction bytes until the worker sends GGA.
-                        val received = readUntil(input, "\r\n", 160)
-                        body.forEach(output::write)
-                        output.flush()
-                        received
+                        script(socket)
                     }
                 }
                 val settings = NtripSettings(NtripScheme.HTTP, "127.0.0.1",
                     listener.localPort, "MOUNT", "demo", "sample")
-                NtripCasterClient(settings, true).use { client -> check(client, observedGga) }
+                NtripCasterClient(settings, true).use { client -> check(client, observed) }
             } finally { executor.shutdownNow() }
         }
     }
@@ -152,6 +299,8 @@ class ClassicNtripLoopbackIntegrationTest {
     private suspend fun runWorker(client: NtripCasterClient, controller: ClassicTelemetryController,
         repository: VehicleRepositoryImpl, gps: GpsState, gga: String,
         fresh: () -> Boolean = { true },
+        currentGga: () -> String? = { gga },
+        clock: () -> Long = ::elapsedNow,
         onUpdate: (ClassicNtripWorkerUpdate) -> Unit = {}): List<ClassicNtripWorkerUpdate> {
         val started = elapsedNow()
         val log = RtkSessionLog(started)
@@ -166,9 +315,9 @@ class ClassicNtripLoopbackIntegrationTest {
                 fresh() && freshClassicCorrectionSource(controller.state.value.active,
                     controller.state.value.connection, repository.vehicleState.value, elapsedNow())
             },
-            currentGga = { gga },
+            currentGga = currentGga,
             gps = { gps },
-            elapsedNow = ::elapsedNow,
+            elapsedNow = clock,
             epochNow = { System.currentTimeMillis() },
             publish = { update ->
                 if (update.active == false) assertTrue("Cleanup must precede terminal status", cleanupComplete.get())

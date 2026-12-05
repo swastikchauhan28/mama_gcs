@@ -8,6 +8,15 @@
 - Next: when hardware is available, separately authorize the secured passive Stage A with NTRIP stopped. Review its evidence before any separately authorized active Stage B.
 - Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes, Phase 265 or unrelated dirty work. Check Git history for Phase 266 delivery status.
 
+## 2026-12-05 — Phase 265 Bluetooth NTRIP failure-path regression
+
+- Done: with owner approval, extended the production Classic worker's localhost/fake-radio JVM fixture to test ten-second repeated GGA, per-frame stale GGA stop, 256 KiB/min caster input limit, and coroutine cancellation/cleanup. Production code and UI were unchanged. See phase-265-report.md.
+- Verification: focused class passed 6/6. Full offline gate passed 599 JVM tests in 98 suites with 0 failures/errors/skips, both APK assemblies and lint with 0 errors/9 warnings. The Android test APK was up-to-date but was not run. Saved focused XML under ignored app/build/phase265-evidence-20261205.
+- In progress: physical selected-Cube GPS_RTK/GPS2_RTK availability and receiver correction acceptance remain unverified.
+- Broken or risky: fake clock/caster/radio tests cannot prove phone background behavior, T12/R12 reverse delivery, RTK FIX, FLOAT cause or accuracy. Unrelated demo/recovery/output edits remain local and dirty.
+- Next: when the Cube is available, separately authorize a secured, read-only observation of receiver-report presence and age with NTRIP stopped. Keep physical RTK acceptance open until independently measured.
+- Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes or unrelated dirty work. Check Git history for Phase 265 delivery status.
+
 ## 2026-12-05 — Phase 264 production Classic NTRIP worker regression
 
 - Done: extracted the existing Bluetooth Classic NTRIP loop into an internal JVM-callable worker; the ViewModel retains operator, selected-link and lifecycle controls. The Phase 263 fixture now exercises the production worker for GGA-triggered valid/corrupt RTCM, caster close, heartbeat loss and cleanup order. No intended protocol or vehicle-command change. See phase-264-report.md.
