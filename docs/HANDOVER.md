@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-05 — Phase 267 synthetic Classic NTRIP shutdown path
+
+- Done: added a localhost/fake-radio regression that closes the selected Classic controller after the first correction; the production worker forwarded only one MAVLink 233 packet and recorded link loss/session end. No production or UI code changed. See [Phase 267](phase-267-report.md).
+- Verification: focused JVM class passed 7/7. Full offline dirty-tree gate passed 600 tests in 98 suites before the Android-test-only addition. The final Android-test APK assembled, final-source lint passed with 0 errors/9 warnings, and the existing Pixel 3a passed no-wipe health preflights. The final synthetic lifecycle method passed `OK (1 test)` with post-test Android health. Earlier harness attempts failed and remain in the Phase 267 record.
+- In progress: physical phone background behavior, T12/R12 reverse delivery and selected-Cube receiver acceptance remain unverified.
+- Broken or risky: the Android method injects synthetic private state by reflection and creates no real socket; the host fixture proves only app-side controller/worker shutdown. Neither proves physical correction delivery or RTK accuracy.
+- Next: when the Cube returns, separately authorize passive Stage A in the RTK bench checklist. A physical phone lifecycle check needs its own secured plan and private caster handling.
+- Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes, Phase 247/demo/recovery/output or other dirty work. Phase 267 delivery status is tracked in Git history.
+
 ## 2026-12-05 — Phase 266 RTK bench observation checklist
 
 - Done: drafted a staged, privacy-safe [RTK bench checklist](rtk-bench-checklist.md) and [Phase 266 decision](phase-266-report.md) using the app's existing caster, GGA, RTCM, GPS fix and passive GPS_RTK/GPS2_RTK readings. No app code or hardware was changed.

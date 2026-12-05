@@ -239,6 +239,45 @@ class ClassicNtripLoopbackIntegrationTest {
         }
     }
 
+    @Test fun selectedLinkShutdownPreventsFurtherCorrectionWrites() = runBlocking {
+        val first = rtcm(1075, 40)
+        val second = rtcm(1085, 40)
+        withClassic(this) { socket, controller, repository ->
+            val gps = syntheticGps()
+            val gga = gga(gps)
+            val allowSecond = CountDownLatch(1)
+            withScriptedCaster({ caster ->
+                val initial = readUntil(caster.getInputStream(), "\r\n", 160)
+                val output = caster.getOutputStream()
+                output.write(first)
+                output.flush()
+                check(allowSecond.await(5, TimeUnit.SECONDS))
+                // The client may have closed already; the second frame must never reach the radio.
+                try { output.write(second); output.flush() } catch (_: IOException) { }
+                initial
+            }) { client, observed ->
+                val updates = runWorker(client, controller, repository, gps, gga,
+                    onUpdate = { update ->
+                        if (update.sentIncrement == 1L) {
+                            controller.disconnect()
+                            allowSecond.countDown()
+                        }
+                    })
+                assertEquals(gga, observed.get(5, TimeUnit.SECONDS))
+                assertEquals(1L, updates.sumOf { it.sentIncrement })
+                assertEquals(RtkLogEvent.LINK_LOST,
+                    updates.mapNotNull { it.logEntries?.latest }.last().event)
+                assertTrue(updates.mapNotNull { it.stream }.last().sessionEnded)
+            }
+            val packets = synchronized(socket.writes) { socket.writes.map { it.copyOf() } }
+            assertEquals(1, packets.size)
+            assertOnlyRtcmDataPackets(packets)
+            assertArrayEquals(first, payload(packets))
+            assertFalse(controller.state.value.active)
+            assertEquals(1, socket.connects.get())
+        }
+    }
+
     private suspend fun withClassic(scope: CoroutineScope,
         check: suspend (FakeClassicSocket, ClassicTelemetryController, VehicleRepositoryImpl) -> Unit) {
         val socket = FakeClassicSocket()
