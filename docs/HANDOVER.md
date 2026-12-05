@@ -1,5 +1,23 @@
 # Current handover
 
+## 2026-12-05 — Phase 264 production Classic NTRIP worker regression
+
+- Done: extracted the existing Bluetooth Classic NTRIP loop into an internal JVM-callable worker; the ViewModel retains operator, selected-link and lifecycle controls. The Phase 263 fixture now exercises the production worker for GGA-triggered valid/corrupt RTCM, caster close, heartbeat loss and cleanup order. No intended protocol or vehicle-command change. See phase-264-report.md.
+- Verification: final focused suite passed 2/2. Full dirty-tree offline gate passed 595 JVM tests in 98 suites, both APK assemblies and lint with 0 errors/9 warnings. Isolated baseline with only the three Phase 264 code/test files passed focused tests and both APK builds with 88/88 tasks executed. Saved JUnit evidence under ignored app/build/phase264-evidence-20261205; disposable checkout removed.
+- In progress: no physical Cube acceptance check was possible while the Cube was unavailable.
+- Broken or risky: synthetic MAVLink 233 writes do not prove T12/R12 reverse delivery, receiver acceptance, RTK FIX or field accuracy. Existing unrelated demo/recovery/output edits remain local and dirty.
+- Next: when the Cube is available, separately authorize a secured, read-only observation of GPS_RTK/GPS2_RTK report presence and age with NTRIP stopped. Do not infer a receiver fault from absent messages.
+- Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes or unrelated dirty work. Git revision and push status are tracked in repository history.
+
+## 2026-12-03 — Phase 263 Cube-free RTK loopback regression
+
+- Done: a localhost fake caster withheld RTCM until synthetic GGA, then sent two valid frames, one corrupt frame and closed. The existing fake Classic socket received four MAVLink 233 packets for only the valid frames; stream counters and the bounded session log recorded the rejection and caster close. See phase-263-report.md. No production code, app install, private caster, Cube or radio was used.
+- Verification: the focused JVM method passed. The full offline gate passed 594 JVM tests in 98 suites with 0 failures/errors/skips, both APK assemblies up-to-date and lint 0 errors/19 warnings. This was a dirty-tree source gate; the new test does not run the Android ViewModel loop.
+- In progress: the selected physical Cube's GPS_RTK/GPS2_RTK message availability remains unverified.
+- Broken or risky: synthetic correction writes do not prove the reverse T12/R12 path, receiver acceptance, RTK FIX or accuracy. Existing unrelated demo/recovery/output edits remain local.
+- Next: when the Cube is available, separately observe receiver report presence and age with NTRIP stopped on a secured link. Do not infer a receiver fault from absent messages.
+- Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes or unrelated dirty work. The Phase 263 test is superseded by the production-worker regression in Phase 264.
+
 ## 2026-12-03 — Phase 262 USB phone acceptance and clean-build correction
 
 - Done: an isolated build of RTK commit 73af0b3 exposed a three-versus-four-argument Classic NTRIP callback mismatch hidden by unrelated local edits. The one-line correction was committed and pushed as a7c342d. The isolated source passed 593 JVM tests in 97 suites, both APK builds and lint with 0 errors/9 warnings. On USB phone A059, both APKs installed with adb install -r, two synthetic RTK panel methods passed and the screenshot was visually inspected. No Android error dialog followed. See phase-262-report.md and ignored app/build/phase262-phone-acceptance-20261203.

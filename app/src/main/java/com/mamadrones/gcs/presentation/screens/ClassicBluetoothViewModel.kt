@@ -3,16 +3,13 @@ package com.mamadrones.gcs.presentation.screens
 import androidx.lifecycle.*
 import com.mamadrones.gcs.data.mavlink.MavlinkSessionFactory
 import com.mamadrones.gcs.data.repository.VehicleRepositoryImpl
-import com.mamadrones.gcs.data.rtk.MavlinkRtcmEncoder
 import com.mamadrones.gcs.data.rtk.NmeaGga
 import com.mamadrones.gcs.data.rtk.NtripCasterClient
 import com.mamadrones.gcs.data.rtk.NtripScheme
 import com.mamadrones.gcs.data.rtk.NtripSettings
 import com.mamadrones.gcs.data.rtk.NtripRequestProfile
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
-import com.mamadrones.gcs.data.rtk.Rtcm3Framer
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
-import com.mamadrones.gcs.data.rtk.NtripStreamStatus
 import com.mamadrones.gcs.data.rtk.RtkSessionSnapshot
 import com.mamadrones.gcs.data.rtk.RtkLogEvent
 import com.mamadrones.gcs.data.rtk.RtkSessionLog
@@ -24,8 +21,6 @@ import com.mamadrones.gcs.domain.model.ConnectionState
 import com.mamadrones.gcs.domain.model.VehicleState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import java.io.IOException
-import java.net.SocketTimeoutException
 import java.time.LocalTime
 import java.time.ZoneOffset
 import kotlinx.coroutines.*
@@ -152,104 +147,33 @@ class ClassicBluetoothViewModel @Inject constructor(
             target = settings.displayTarget, sendsGga = sendGga, requestProfile = requestProfile,
             logEntries = firstRows)
         val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            val framer = Rtcm3Framer()
-            val encoder = MavlinkRtcmEncoder()
-            val stream = NtripStreamStatus(android.os.SystemClock.elapsedRealtime())
-            try {
-                client.open(initialGga).use { input ->
-                    if (attempt != ntripAttempt) return@use
-                    val connectedAt = android.os.SystemClock.elapsedRealtime()
-                    stream.recordConnected(connectedAt)
-                    val connectedSnapshot = stream.snapshot(connectedAt)
-                    var rows = log.capture(RtkLogEvent.CASTER_ACCEPTED, connectedSnapshot, 0,
-                        vehicleRepository.vehicleState.value.gps, connectedAt, System.currentTimeMillis())
-                    if (sendGga) rows = log.capture(RtkLogEvent.GGA_WRITTEN, connectedSnapshot, 0,
-                        vehicleRepository.vehicleState.value.gps, connectedAt, System.currentTimeMillis())
-                    ntrip.update { if (attempt == ntripAttempt) it.copy(
-                        status = "Caster connected; waiting for validated RTCM",
-                        stream = connectedSnapshot, logEntries = rows) else it }
-                    val buffer = ByteArray(2048)
-                    var windowStarted = android.os.SystemClock.elapsedRealtime()
-                    var windowBytes = 0
-                    var lastGgaAt = windowStarted
-                    while (isActive && attempt == ntripAttempt && hasFreshClassicHeartbeat(link)) {
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (sendGga && now - lastGgaAt >= 10_000) {
-                            client.sendGga(currentGga(link)
-                                ?: throw IOException("Fresh Cube GPS position unavailable for VRS GGA."))
-                            lastGgaAt = now
-                            val ggaRows = log.capture(RtkLogEvent.GGA_WRITTEN, stream.snapshot(now),
-                                framer.rejectedFrames, vehicleRepository.vehicleState.value.gps,
-                                now, System.currentTimeMillis())
-                            ntrip.update { if (attempt == ntripAttempt) it.copy(logEntries = ggaRows) else it }
-                        }
-                        val count = try { input.read(buffer) } catch (_: SocketTimeoutException) {
-                            val idleAt = android.os.SystemClock.elapsedRealtime()
-                            val idleSnapshot = stream.snapshot(idleAt)
-                            val idleRows = log.capture(null, idleSnapshot, framer.rejectedFrames,
-                                vehicleRepository.vehicleState.value.gps, idleAt, System.currentTimeMillis())
-                            ntrip.update { if (attempt == ntripAttempt) it.copy(stream = idleSnapshot,
-                                logEntries = idleRows) else it }
-                            continue
-                        }
-                        if (count < 0) throw IOException("NTRIP caster closed the stream.")
-                        val receivedAt = android.os.SystemClock.elapsedRealtime()
-                        val firstData = stream.snapshot(receivedAt).casterBytesTotal == 0L
-                        stream.recordInput(count, receivedAt)
-                        if (firstData && count > 0) {
-                            val firstDataRows = log.capture(RtkLogEvent.FIRST_CASTER_DATA,
-                                stream.snapshot(receivedAt), framer.rejectedFrames,
-                                vehicleRepository.vehicleState.value.gps, receivedAt, System.currentTimeMillis())
-                            ntrip.update { if (attempt == ntripAttempt) it.copy(logEntries = firstDataRows) else it }
-                        }
-                        if (receivedAt - windowStarted >= 60_000) { windowStarted = receivedAt; windowBytes = 0 }
-                        windowBytes += count
-                        if (windowBytes > MAX_NTRIP_BYTES_PER_MINUTE)
-                            throw IOException("NTRIP stream exceeded the 256 KiB/min safety limit.")
-                        framer.feed(buffer.copyOf(count)).forEach { frame ->
-                            stream.recordValidated(frame)
-                            if (attempt != ntripAttempt || !hasFreshClassicHeartbeat(link))
-                                throw IOException("Cube heartbeat or Bluetooth link lost.")
-                            if (sendGga && currentGga(link) == null)
-                                throw IOException("Fresh Cube GPS position unavailable for VRS GGA.")
-                            link.sendCorrection(frame, encoder)
-                            stream.recordForwarded(frame, android.os.SystemClock.elapsedRealtime())
-                            if (stream.snapshot(receivedAt).forwardedFrames == 1L) {
-                                val firstForwardRows = log.capture(RtkLogEvent.FIRST_RTCM_FORWARDED,
-                                    stream.snapshot(receivedAt), framer.rejectedFrames,
-                                    vehicleRepository.vehicleState.value.gps, receivedAt, System.currentTimeMillis())
-                                ntrip.update { if (attempt == ntripAttempt) it.copy(logEntries = firstForwardRows) else it }
-                            }
-                            ntrip.update { if (attempt == ntripAttempt) it.copy(sent = it.sent + 1,
-                                status = "Forwarding validated RTCM; Cube acceptance unverified") else it }
-                        }
-                        val sampleAt = android.os.SystemClock.elapsedRealtime()
-                        val sample = stream.snapshot(sampleAt)
-                        val sampleRows = log.capture(null, sample, framer.rejectedFrames,
-                            vehicleRepository.vehicleState.value.gps, sampleAt, System.currentTimeMillis())
-                        ntrip.update { if (attempt == ntripAttempt) it.copy(rejected = framer.rejectedFrames,
-                            stream = sample, logEntries = sampleRows) else it }
+            ClassicNtripWorker(
+                client = client, link = link, initialGga = initialGga, sendGga = sendGga,
+                log = log,
+                currentAttempt = { attempt == ntripAttempt },
+                freshHeartbeat = { hasFreshClassicHeartbeat(link) },
+                currentGga = { currentGga(link) },
+                gps = { vehicleRepository.vehicleState.value.gps },
+                elapsedNow = { android.os.SystemClock.elapsedRealtime() },
+                epochNow = { System.currentTimeMillis() },
+                publish = { delta ->
+                    ntrip.update { state ->
+                        if (attempt == ntripAttempt) state.copy(
+                            status = delta.status ?: state.status,
+                            stream = delta.stream ?: state.stream,
+                            logEntries = delta.logEntries ?: state.logEntries,
+                            rejected = delta.rejected ?: state.rejected,
+                            sent = state.sent + delta.sentIncrement,
+                            active = delta.active ?: state.active,
+                        ) else state
                     }
-                    if (isActive) throw IOException("Cube heartbeat or Bluetooth link lost.")
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                val failedAt = android.os.SystemClock.elapsedRealtime()
-                val failedRows = log.capture(RtkSessionLog.failureEvent(error), stream.snapshot(failedAt),
-                    framer.rejectedFrames, vehicleRepository.vehicleState.value.gps,
-                    failedAt, System.currentTimeMillis())
-                ntrip.update { if (attempt == ntripAttempt) it.copy(status =
-                    if (error is IOException) error.message ?: "NTRIP stopped." else "NTRIP connection failed.",
-                    logEntries = failedRows) else it }
-            } finally {
-                client.close()
-                if (caster === client) caster = null
-                if (activeNtripLog === log) activeNtripLog = null
-                if (attempt == ntripAttempt) ntripJob = null
-                val endedAt = android.os.SystemClock.elapsedRealtime()
-                ntrip.update { if (attempt == ntripAttempt) it.copy(active = false,
-                    stream = stream.snapshot(endedAt).ended(endedAt)) else it }
-            }
+                },
+                beforeFinished = {
+                    if (caster === client) caster = null
+                    if (activeNtripLog === log) activeNtripLog = null
+                    if (attempt == ntripAttempt) ntripJob = null
+                },
+            ).run()
         }
         ntripJob = job
         job.start()
@@ -277,5 +201,4 @@ class ClassicBluetoothViewModel @Inject constructor(
         disconnect()
     }
 
-    private companion object { const val MAX_NTRIP_BYTES_PER_MINUTE = 256 * 1024 }
 }
