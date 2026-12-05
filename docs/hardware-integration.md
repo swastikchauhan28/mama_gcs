@@ -1,5 +1,7 @@
 # Hardware integration gates
 
+The [RTK bench observation checklist](rtk-bench-checklist.md) prepared on 5 December 2026 separates a future passive selected-Cube report check from any later NTRIP/GGA correction trial. It is a plan only: no live receiver acceptance or field accuracy has been established by the checklist.
+
 ## 27 November 2026 — Bluetooth RTK reverse path remains unverified
 
 The operator clarified that the intended Cube telemetry link for RTK is phone → paired T12 Bluetooth Classic remote → R12 → Cube TELEM1, rather than the app's direct TCP link. Phase 240 adds software-only MAVLink `GPS_RTCM_DATA` (233) forwarding over the selected Classic socket. The Cube/bridge was unavailable for the current check. Prior phone-side T12 heartbeats show a receive path for those sessions, but do not prove that outbound RTCM passes from T12 through R12 UART to Cube TELEM1 or reaches the RTK-capable GPS. A separate secured bench check must compare phone sent counts with Cube-reported GPS fix and, if needed, isolate the reverse hop without changing parameters or motor outputs. See [Phase 240](phase-240-report.md).

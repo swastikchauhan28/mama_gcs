@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-05 — Phase 266 RTK bench observation checklist
+
+- Done: drafted a staged, privacy-safe [RTK bench checklist](rtk-bench-checklist.md) and [Phase 266 decision](phase-266-report.md) using the app's existing caster, GGA, RTCM, GPS fix and passive GPS_RTK/GPS2_RTK readings. No app code or hardware was changed.
+- In progress: the selected physical Cube's receiver-report availability, T12/R12 reverse delivery, correction acceptance and RTK FLOAT cause remain unverified.
+- Broken or risky: a connected caster or app-side forwarded count does not prove Cube/GPS acceptance; absent receiver reports and uninterpreted health codes cannot establish a receiver fault. Session-only logs vanish on process death.
+- Next: when hardware is available, separately authorize the secured passive Stage A with NTRIP stopped. Review its evidence before any separately authorized active Stage B.
+- Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes, Phase 265 or unrelated dirty work. Check Git history for Phase 266 delivery status.
+
 ## 2026-12-05 — Phase 264 production Classic NTRIP worker regression
 
 - Done: extracted the existing Bluetooth Classic NTRIP loop into an internal JVM-callable worker; the ViewModel retains operator, selected-link and lifecycle controls. The Phase 263 fixture now exercises the production worker for GGA-triggered valid/corrupt RTCM, caster close, heartbeat loss and cleanup order. No intended protocol or vehicle-command change. See phase-264-report.md.
