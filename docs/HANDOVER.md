@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-07 — Phase 270 fixed demo sample marker
+
+- Done: placed a compact `DEMO · SAMPLE DATA` label outside the guided demo's scroll area while retaining its full warning and four in-memory panels inside. Added a focused Android UI regression for lower details in each tab. See [Phase 270](phase-270-report.md) and D-270-01.
+- Verification: after two recorded compile corrections, the final offline Gradle gate passed in 6m 24s, with 13 executed/84 up-to-date tasks. Retained XML shows 600 JVM tests in 98 suites with zero failures/errors/skips; both APKs assembled and lint reported 0 errors/9 warnings. The final focused USB-phone UI run passed `OK (1 test)` after correcting an offscreen test gesture. Bounds-based portrait and landscape captures show the marker at lower details in all four steps, with the full warning at the top. Ignored evidence is under `app/build/phase270-phone-20261207/`; original phone rotation `1,0` was restored. Final read-only boot/focus and sampled crash/ANR checks were clear.
+- In progress: real tablet and physical Cube/RTK acceptance remain separate. The owner-approved data-preserving app update used `adb install -r`; no live link was opened.
+- Broken or risky: the fixed marker reduces the short landscape viewport but the checked step details remain scrollable and readable. Earlier test/navigation attempts failed for the reasons in Phase 270 and are not acceptance evidence. Existing unrelated local edits and `output/` remain untouched.
+- Next: review the scoped demo diff and phone captures; a real tablet check remains open. The owner subsequently requested a scoped commit and push.
+- Do not touch: operator saved routes/app data, Cube/radio/caster settings, motor outputs, unrelated Phase 250/253/recovery changes or untracked output artifacts.
+
 ## 2026-12-07 — Phase 247 landscape phone follow-up
 
 - Done: inspected all four guided-demo steps on the owner-approved USB phone at 2392×1080 landscape and a separate top-of-page warning view. Diagrams, captions and lower values fit horizontally; scrolling exposes lower details. The app stayed disconnected. See [Phase 247](phase-247-report.md).

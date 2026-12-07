@@ -1,5 +1,13 @@
 # Decisions and alternatives
 
+## D-270-01: Keep a compact sample marker visible in the guided demo
+
+- Date: 2026-12-07. Owner approved a Cube-free follow-up to keep `DEMO · SAMPLE DATA` visible while scrolling. Baseline HEAD `7e058febe9e7e9de7bb68b3c9b1035d99d5822bc`; existing Phase 250/253, recovery and output changes are unrelated and remain local. AI model: GPT-6 family; exact build unavailable.
+- Context: `ScreenBody` scrolls the full guided demo. Portrait and landscape phone captures showed the detailed warning leaving the viewport at lower sample details, where fixed-looking telemetry could be mistaken for live data.
+- Choice: keep one compact sample marker outside a demo-local vertical scroll area, while retaining the full warning and all four step panels inside it. The marker uses the existing theme and has no state or callback. Do not change the shared station shell, route editor, transport or persistence paths.
+- Alternatives: rely on each panel's copy (less visible when scrolling); make the large full warning fixed (takes too much landscape height); put a marker in the shared station header (broadens the change to other routes).
+- Risk and revisit: the fixed marker consumes vertical space on a short landscape phone. Verify that it remains visible after scrolling to lower details in all four steps, tabs stay usable, and the full warning is still readable at the top in portrait and landscape. Build/test/lint offline and inspect phone screenshots with no Cube or caster. A real tablet remains a separate visual check. Rollback is a scoped inverse of this demo-only layout and its focused test; no app data migration or network behavior is involved.
+
 ## D-262-01: Show selected-Cube receiver RTK reports without requesting them
 
 - Date: 2026-12-03. The owner approved read-only GPS_RTK/GPS2_RTK receiver diagnostics, synthetic verification and an existing-emulator visual check. Baseline HEAD f2975f4db4f82e891480e2a450a0e62874c6f797; Phase 261 and unrelated demo/recovery/output files are already dirty. AI model/version unavailable.

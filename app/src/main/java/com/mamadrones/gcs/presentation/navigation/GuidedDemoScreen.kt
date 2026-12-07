@@ -2,10 +2,13 @@ package com.mamadrones.gcs.presentation.navigation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,8 +32,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.presentation.components.Notice
-import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
+import com.mamadrones.gcs.presentation.theme.MamaSpacing
 
 private data class DemoStep(val title: String, val label: String)
 
@@ -45,21 +48,39 @@ private val demoSteps = listOf(
 @Composable
 fun GuidedDemoScreen() {
     var selected by remember { mutableIntStateOf(0) }
-    ScreenBody(Modifier.testTag("guided-demo")) {
-        ScreenHeader("Guided demo", "A short tour of Mama GCS features")
-        DemoBanner()
-        ScrollableTabRow(selectedTabIndex = selected, modifier = Modifier.testTag("demo-tabs"), edgePadding = 0.dp) {
-            demoSteps.forEachIndexed { index, step ->
-                Tab(
-                    selected = selected == index,
-                    onClick = { selected = index },
-                    modifier = Modifier.testTag("demo-tab-${step.title.lowercase().replace(' ', '-')}")
-                        .height(48.dp),
-                    text = { Text(step.title) },
-                )
-            }
+    Column(Modifier.fillMaxSize().testTag("guided-demo")) {
+        // The detailed warning scrolls, but this short marker stays beside every sample reading.
+        Surface(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = MamaSpacing.medium, vertical = 4.dp)
+                .testTag("demo-fixed-label"),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text("DEMO · SAMPLE DATA", Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer)
         }
-        DemoStepContent(selected)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(MamaSpacing.medium)
+                .testTag("demo-scroll"),
+            verticalArrangement = Arrangement.spacedBy(MamaSpacing.medium),
+        ) {
+            ScreenHeader("Guided demo", "A short tour of Mama GCS features")
+            DemoBanner()
+            ScrollableTabRow(selectedTabIndex = selected, modifier = Modifier.testTag("demo-tabs"), edgePadding = 0.dp) {
+                demoSteps.forEachIndexed { index, step ->
+                    Tab(
+                        selected = selected == index,
+                        onClick = { selected = index },
+                        modifier = Modifier.testTag("demo-tab-${step.title.lowercase().replace(' ', '-')}")
+                            .height(48.dp),
+                        text = { Text(step.title) },
+                    )
+                }
+            }
+            DemoStepContent(selected)
+        }
     }
 }
 
