@@ -4,6 +4,8 @@ Native Android ground-control-station foundation for a Mama agricultural UGV: Ar
 
 For a software-only practice route, field outline, coverage preview and GeoJSON exchange, see the [mission-planning walkthrough](docs/mission-planning-walkthrough.md).
 
+Systems → Guided demo presents an offline, read-only tour with visibly labeled example route, coverage, map and telemetry data. It does not open a vehicle link or edit a saved plan.
+
 For the latest delivered work and open validation, start with the [current handover](docs/HANDOVER.md). In the app, Systems → Capabilities & limits summarizes software features separately from live rover proof.
 
 For hardware discussions, consult the [current hardware record](docs/hardware-integration.md) first. The operator now reports TELEM1 for the R12 telemetry lead, with separate SBUS to RCIN; the older TELEM2 photo and readback remain historical. The record retains the parameter-file baseline, T12/R12 route, 8 km/h maximum and undecoded telemetry evidence. Do not repeat already answered questions from historical phase reports.

@@ -1,5 +1,23 @@
 # Current handover
 
+## 2026-12-07 — Phase 247 landscape phone follow-up
+
+- Done: inspected all four guided-demo steps on the owner-approved USB phone at 2392×1080 landscape and a separate top-of-page warning view. Diagrams, captions and lower values fit horizontally; scrolling exposes lower details. The app stayed disconnected. See [Phase 247](phase-247-report.md).
+- Verification: ignored `app/build/phase247-landscape-20261207/` holds nine screenshots and the orientation record. Android auto-rotate and manual rotation were restored to their original `1,0` settings and confirmed by a final ADB read; boot completed and Mama GCS remained in focus. No source was changed or build rerun for this follow-up.
+- In progress: a real tablet layout, independent saved-route byte preservation, and physical Cube/RTK acceptance remain unverified. Unrelated dirty work remains local; demo delivery status is tracked in Git history.
+- Broken or risky: the fixed header/footer reduce landscape phone vertical space; headings can be partly hidden at intermediate scroll positions, though the content is scrollable. The first Plan screenshot had an unrelated notification overlay.
+- Next: retain the scoped demo diff and phone captures for owner review. Continue tablet and physical checks only when those setups are available and separately authorized.
+- Do not touch: operator app data/routes, Cube/radio/RTK settings, motor outputs, caster credentials, older Phase 250/253/recovery edits or untracked `output/` artifacts.
+
+## 2026-12-07 — Phase 247 guided demo USB-phone verification follow-up
+
+- Done: inspected the existing uncommitted guided demo source/navigation path and all four sample tabs on the owner-approved USB phone. The phone already had the matching debug APK, so no reinstall, data clear, route edit, map download or vehicle command was needed. See [Phase 247](phase-247-report.md).
+- Verification: dirty-tree offline gate succeeded with 3 executed/94 up-to-date tasks; retained XML had 600 JVM tests in 98 suites, zero failures/errors/skips; lint reported 0 errors/9 warnings. The 1080×2392 phone screenshots show Plan, Coverage, Offline map and Telemetry top/lower content, sample labels, and no horizontal clipping. Corrected post-check showed no Android error window or sampled app/System UI crash/ANR.
+- In progress: tablet-width visual acceptance and independent saved-route byte preservation remain unverified. The demo and unrelated source/docs/output changes remain uncommitted/unpushed.
+- Broken or risky: JVM/APK tasks were up-to-date, not freshly executed for this follow-up; phone browsing does not validate live telemetry or hardware. The sample banner scrolls with the content and is not sticky. The phone's notification shade became focused after the demo check, so no further navigation was attempted.
+- Next: review the scoped Phase 247 source diff and phone screenshots. If the demo is accepted for delivery, request a focused commit/push separately; keep physical RTK acceptance open until the Cube is available.
+- Do not touch: operator app data/routes, Cube/radio/RTK settings, motor outputs, caster credentials, older Phase 250/253/recovery edits or untracked `output/` artifacts.
+
 ## 2026-12-07 — Phase 269 clean committed-source software gate
 
 - Done: owner-approved Cube-free verification of committed `a937985` in an attached detached worktree outside the dirty main checkout, followed by an owner-requested USB-phone synthetic run. The phone app and test APKs were temporarily updated with `adb install -r` and the previous configured pair restored with `adb install -r`; no app data was cleared. No app code, local keys, real radio, Cube or caster was changed. See [Phase 269](phase-269-report.md).
@@ -248,6 +266,14 @@
 - Broken or risky: uninstall/key loss can strand encrypted routes, and an older APK cannot read encrypted envelopes. This does not protect a rooted device or plaintext route exchange exports. Phase 247 demo changes and old untracked `output/` files predate this phase and remain untouched.
 - Next: rerun `MissionStorageKeystoreTest` only after the retained emulator passes Android health checks; require a tested route export/recovery and compatible rollback path before production release.
 - Do not touch: `output/`, operator phone/app data, Cube/radio/RTK settings, motor outputs, mission commands, caster credentials or map keys.
+
+## 2026-11-28 — Phase 247 guided hardware-free demo
+
+- Done: Systems → Guided demo now presents four in-memory sample panels for local route planning, illustrative coverage strips, a schematic saved-map view and sample telemetry. A persistent `DEMO · SAMPLE DATA` banner labels the data, and text states that it is illustrative, not a live link, saved plan, map source or vehicle command. The screen has no production editor, map-provider, transport or persistence callbacks. README points operators to the demo. See [Phase 247](phase-247-report.md) and D-247-01.
+- In progress: source review and requested implementation handoff. Phase 247 is uncommitted and unpushed; older untracked `output/` artifacts remain preserved.
+- Broken or risky: build, lint and emulator checks have not been run in this phase. Static sample copy can become stale; route/coverage illustrations are schematic and telemetry values are fictional. Do not present them as evidence of rover behavior.
+- Next: request a software build and focused visual test on an existing healthy disposable emulator; inspect the demo at phone and tablet widths before treating it as presentation-ready.
+- Do not touch: operator phone/data, Cube/radio/RTK settings, motor outputs, mission commands, caster credentials, Google key or unrelated `output/` artifacts.
 
 ## 2026-11-28 — Phase 246 capability guide and README correction
 

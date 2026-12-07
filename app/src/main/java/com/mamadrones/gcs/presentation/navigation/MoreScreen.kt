@@ -50,6 +50,7 @@ fun MoreScreen(vehicle: VehicleState, onNavigate: (String) -> Unit, modifier: Mo
     )
     val setup = listOf(
         SystemsDestination("capabilities", "Capabilities & limits", "Available software and remaining validation", "READ-ONLY GUIDE"),
+        SystemsDestination("demo", "Guided demo", "Show planning, coverage, offline maps and sample telemetry", "SAMPLE DATA ONLY"),
         SystemsDestination("admin", "Accounts & audit", "Local sign-in, roles, passwords and activity records", "LOCAL ACCESS"),
         SystemsDestination("general", "Application settings", "Display appearance, communication links and maps", "LOCAL SETTINGS"),
     )

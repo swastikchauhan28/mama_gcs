@@ -23,6 +23,7 @@ import com.mamadrones.gcs.presentation.components.MamaIcon
 private data class WorkspacePage(val route: String, val title: String)
 private val vehiclePages = listOf(
     WorkspacePage("more", "Summary"), WorkspacePage("capabilities", "Capabilities"),
+    WorkspacePage("demo", "Guided demo"),
     WorkspacePage("control", "Drive & safety"),
     WorkspacePage("health", "Health"), WorkspacePage("motors", "Drive motors"),
     WorkspacePage("parameter-review", "Parameter file"),
