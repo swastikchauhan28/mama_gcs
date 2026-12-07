@@ -59,7 +59,7 @@ data class ClassicBluetoothUiState(
 
 @HiltViewModel
 class ClassicBluetoothViewModel @Inject constructor(
-    private val devices: ClassicBluetoothDevices,
+    private val devices: ClassicBluetoothDeviceSource,
     sessionFactory: MavlinkSessionFactory,
     gate: TelemetryLinkGate,
     private val vehicleRepository: VehicleRepositoryImpl,

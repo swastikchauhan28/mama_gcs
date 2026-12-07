@@ -14,8 +14,14 @@ import javax.inject.Inject
 
 data class ClassicBluetoothPeer(val address: String, val name: String)
 
+/** Allows a controlled fake serial source in lifecycle tests; production still checks pairing and permission. */
+interface ClassicBluetoothDeviceSource {
+    fun pairedDevices(): List<ClassicBluetoothPeer>
+    fun createTransport(peer: ClassicBluetoothPeer): BluetoothTransport
+}
+
 /** Only lists already paired devices; never scans, guesses a PIN, or auto-selects by name. */
-class ClassicBluetoothDevices @Inject constructor(@ApplicationContext private val context: Context) {
+class ClassicBluetoothDevices @Inject constructor(@ApplicationContext private val context: Context) : ClassicBluetoothDeviceSource {
     private fun adapter() = context.getSystemService(BluetoothManager::class.java)?.adapter
         ?: throw IllegalStateException("Bluetooth is not available on this device.")
 
@@ -26,7 +32,7 @@ class ClassicBluetoothDevices @Inject constructor(@ApplicationContext private va
     }
 
     @SuppressLint("MissingPermission") // Checked above; revocation is surfaced to the UI.
-    fun pairedDevices(): List<ClassicBluetoothPeer> {
+    override fun pairedDevices(): List<ClassicBluetoothPeer> {
         requirePermission()
         val adapter = adapter()
         check(adapter.isEnabled) { "Turn Bluetooth on in Android settings, then refresh paired devices." }
@@ -37,7 +43,7 @@ class ClassicBluetoothDevices @Inject constructor(@ApplicationContext private va
     }
 
     @SuppressLint("MissingPermission") // Re-check pairing and permission at connection time.
-    fun createTransport(peer: ClassicBluetoothPeer): BluetoothTransport = BluetoothTransport({
+    override fun createTransport(peer: ClassicBluetoothPeer): BluetoothTransport = BluetoothTransport({
         requirePermission()
         val adapter = adapter()
         check(adapter.isEnabled) { "Bluetooth is off. Turn it on and reconnect." }

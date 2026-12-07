@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-07 — Phase 268 integrated synthetic NTRIP shutdown test
+
+- Done: added a narrow Classic device-source interface and production Hilt binding so an Android test can use a fake serial socket with the real ViewModel, MAVLink session, localhost caster and lifecycle callback. No production send gate, GGA option, destination or command type changed. See [Phase 268](phase-268-report.md).
+- Verification: the full offline dirty-tree gate passed 600 JVM tests in 98 suites, both APK builds and lint with 0 errors/9 warnings. The new instrumentation method compiled but did not run. Pixel 3a failed preflight on a Google Play services ANR; Swastik_phone first passed, then after the necessary matching APK build failed its second preflight on System UI and Google Play services ANRs. Both AVDs were stopped without wipe, snapshot or APK install.
+- In progress: integrated Android background closure/no-reconnect acceptance and physical T12/R12/Cube receiver acceptance remain open.
+- Broken or risky: the new source interface changes Hilt wiring and the Android method is unexecuted; compilation and JVM tests do not prove its runtime behavior. A later import-only rebuild failed when Gradle found a OneDrive reparse point in generated test classes; that edit was reverted to the source of the passing full gate. Do not treat an unhealthy emulator run as acceptance or app failure.
+- Next: after a genuine AVD/host health change, rerun a no-wipe preflight, install the matching APKs with `-r`, run only the synthetic Phase 268 method and require healthy post-run Android state. Physical RTK bench stages still need separate authorization.
+- Do not touch: private caster credentials, phone data, Cube/radio settings, motor outputs, saved routes, Phase 247/demo/recovery/output or unrelated dirty work. Phase 268 delivery status is tracked in Git history.
+
 ## 2026-12-05 — Phase 267 synthetic Classic NTRIP shutdown path
 
 - Done: added a localhost/fake-radio regression that closes the selected Classic controller after the first correction; the production worker forwarded only one MAVLink 233 packet and recorded link loss/session end. No production or UI code changed. See [Phase 267](phase-267-report.md).
