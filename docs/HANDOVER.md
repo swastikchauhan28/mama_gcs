@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-07 — Phase 269 clean committed-source software gate
+
+- Done: owner-approved Cube-free verification of committed `a937985` in an attached detached worktree outside the dirty main checkout, followed by an owner-requested USB-phone synthetic run. The phone app and test APKs were temporarily updated with `adb install -r` and the previous configured pair restored with `adb install -r`; no app data was cleared. No app code, local keys, real radio, Cube or caster was changed. See [Phase 269](phase-269-report.md).
+- Verification: offline Gradle gate passed in 11m 22s with 97/97 actionable tasks executed; fresh JUnit XML had 600 tests in 98 suites, zero failures/errors/skips; both debug APKs built; lint reported 0 errors/9 warnings. The isolated Git checkout remained clean. The focused localhost/fake-radio phone method passed `OK (1 test)` in 3.773 seconds; post-test boot/window and sampled crash/ANR checks were clear, and both restoration installs succeeded.
+- In progress: physical T12/R12 reverse delivery and Cube/GPS receiver acceptance still require a separately authorized secured bench check when hardware is available.
+- Broken or risky: the isolated APKs were built without local map keys and are not configured release artifacts. The synthetic phone method and sampled post-test logs do not prove physical RTK behavior or long-duration stability. The original working tree still contains unrelated local edits.
+- Next: retain the clean-gate and phone-test evidence. When the Cube is available, separately authorize passive Stage A of the RTK bench checklist.
+- Do not touch: private caster credentials, phone/operator data, Cube/radio settings, motor outputs, saved routes, unrelated demo/recovery/output work or the detached worktree's ignored evidence. Phase 269 delivery status is tracked in Git history.
+
 ## 2026-12-07 — Phase 268 integrated synthetic NTRIP shutdown test
 
 - Done: added a narrow Classic device-source interface and production Hilt binding so an Android test can use a fake serial socket with the real ViewModel, MAVLink session, localhost caster and lifecycle callback. No production send gate, GGA option, destination or command type changed. See [Phase 268](phase-268-report.md).
