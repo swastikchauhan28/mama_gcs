@@ -391,6 +391,27 @@ fun MissionScreen(
                         plan.dirty -> "Unsaved changes · saving recovery copy…"
                         else -> "No unsaved changes"
                     }, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mission-save-status"))
+                    if (!wide && editorTab == "Route" && waypointCount == 0 && plan.editable) {
+                        // The mobile map precedes route controls; expose the first useful action before it.
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth().testTag("mission-empty-route"),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Start a local route", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Add the first waypoint by coordinates, or long-press the map below. No vehicle connection is needed.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Button(
+                                    onClick = { openEditor(null, null, null) },
+                                    enabled = canAdd,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("mission-add-first"),
+                                ) { Text("Add first waypoint") }
+                            }
+                        }
+                    }
                     if (showFileActions && !shortLandscape) {
                     Text("LOCAL FILES & LIBRARY", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -457,7 +478,10 @@ fun MissionScreen(
                 if (editorTab == "Route") item {
                     Text("${plan.draft.waypoints.size} / ${MissionDraft.MAX_WAYPOINTS} waypoints · ${String.format(Locale.US, "%.0f", plan.draft.distanceMeters)} m",
                         style = MaterialTheme.typography.titleSmall)
-                    Text("Orange points and line are the local draft. Tap a numbered point to edit it; long-press the map to add one, or enter coordinates below. Distance is straight-line; terrain and obstacles are not checked.",
+                    Text(if (waypointCount == 0)
+                        "Long-press the map or enter coordinates to add a waypoint. Distance is straight-line; terrain and obstacles are not checked."
+                    else
+                        "Orange points and line are the local draft. Tap a numbered point to edit it; long-press the map to add one, or enter coordinates below. Distance is straight-line; terrain and obstacles are not checked.",
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { openEditor(null, null, null) }, enabled = canAdd,
                         modifier = Modifier.testTag("mission-add")) { Text("Add coordinates") }
@@ -672,7 +696,7 @@ fun MissionScreen(
                 }
                 }
                 if (editorTab == "Route") {
-                if (plan.draft.waypoints.isEmpty()) item {
+                if (wide && plan.draft.waypoints.isEmpty()) item {
                     Text("No waypoints yet. This draft can be prepared without a vehicle connection.")
                 }
                 itemsIndexed(plan.draft.waypoints, key = { _, point -> point.id }) { index, point ->

@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-08 — Phase 271 Plan empty state usability
+
+- Done: added a compact `Start a local route` card before the mobile Plan map for an editable empty Route tab. Its first-waypoint button opens the existing coordinate editor; the established route action remains after the map. The empty route copy below the map is shorter. See [Phase 271](phase-271-report.md) and D-271-01.
+- Verification: the final offline gate passed in 12m 59s with 25 executed/72 up-to-date tasks; retained XML has 600 JVM tests in 98 suites with zero failures/errors/skips, both APKs assembled, and lint had 0 errors/9 warnings. A later test-only assertion recompiled in a passing `assembleDebugAndroidTest` run. The focused Android UI method did not run: ADB listed no USB phone and the PC had about 0.2 GB free RAM, so visual acceptance on a healthy device remains open. The initial test-import compile failure and correction are recorded in Phase 271.
+- In progress: inspect portrait, landscape and large text on a connected phone or healthy existing emulator without changing saved operator routes. Physical planning accuracy and Cube/RTK acceptance remain separate.
+- Broken or risky: the new card temporarily duplicates the existing add action on an empty mobile route; it consumes some vertical space. Build success alone cannot establish layout quality.
+- Next: run the focused in-memory Android UI test and inspect portrait, landscape and large text on a healthy device; review the scoped source diff before considering delivery.
+- Do not touch: operator routes/app data, Cube/radio/caster settings, motor outputs, unrelated Phase 250/253/recovery edits or untracked output assets.
+
 ## 2026-12-07 — Phase 270 fixed demo sample marker
 
 - Done: placed a compact `DEMO · SAMPLE DATA` label outside the guided demo's scroll area while retaining its full warning and four in-memory panels inside. Added a focused Android UI regression for lower details in each tab. See [Phase 270](phase-270-report.md) and D-270-01.

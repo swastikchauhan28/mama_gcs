@@ -1,5 +1,13 @@
 # Decisions and alternatives
 
+## D-271-01: Put the empty route's first action before the mobile map
+
+- Date: 2026-12-08. The owner approved a bounded Plan UI and usability phase. Baseline HEAD `90a29673942e0575f90c26687cae2327f0ee75eb`; unrelated Phase 250/253, recovery test and output edits remain untouched. AI model: GPT-6 family; exact build unavailable.
+- Context: on a narrow phone, `MissionScreen` puts a 280 dp map before the route's `Add coordinates` action. With no waypoints the map has no draft to fit, and the first useful action requires scrolling. The existing editor and map remain useful once a route has points.
+- Choice: show a compact empty-route card with an `Add first waypoint` action in the existing editor header before the mobile map. It opens the same local waypoint editor as `Add coordinates`. Keep the existing route action after the map for continuity and existing accessibility/test flows. Hide the card on wide layouts, nonempty routes and unavailable drafts.
+- Alternatives: reduce the map height (hurts map use); reorder all route sections (broad lazy-list index and focus risk); remove the existing action (breaks familiar paths and tests). The chosen duplicate entry point has no new data structure, persistence, network or vehicle command.
+- Risk and revisit: the card uses some short landscape height and duplicates the route action until the first waypoint is added. Verify a narrow empty draft shows the first action before the map, opens the same editor, and disappears after a waypoint exists. Check large text, portrait and landscape where feasible. Rollback is a scoped UI inverse; no data migration is needed. Physical planning accuracy remains unverified.
+
 ## D-270-01: Keep a compact sample marker visible in the guided demo
 
 - Date: 2026-12-07. Owner approved a Cube-free follow-up to keep `DEMO · SAMPLE DATA` visible while scrolling. Baseline HEAD `7e058febe9e7e9de7bb68b3c9b1035d99d5822bc`; existing Phase 250/253, recovery and output changes are unrelated and remain local. AI model: GPT-6 family; exact build unavailable.
