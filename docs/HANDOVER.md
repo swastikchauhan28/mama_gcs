@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-08 — Phase 273 full Plan shell check
+
+- Done: inspected the actual Mama GCS Plan screen on the connected A059 phone with the loaded map in portrait, landscape and 2x text. The installed APK SHA-256 matched the Phase 272 debug APK. Route and Field outline first actions were visible above the portrait map; both existing side-panel actions were reachable in landscape. Both first actions opened their coordinate editors and were cancelled without entering points. See [Phase 273](phase-273-report.md).
+- Verification: ignored `app/build/phase273-phone-20261208/` holds the full-shell screenshots and accessibility dumps. The UI reported 0 points and no unsaved changes after the cancel-only checks. Original font scale and rotation settings were restored/read back; app focus, boot and final window health were clear. No source changed or Gradle gate reran in this visual-only follow-up.
+- In progress: tablet-width layout, independent saved-route byte preservation, real field accuracy and physical Cube/RTK acceptance remain separate.
+- Broken or risky: a trailing landscape tab is partly visible because the tab row scrolls horizontally; the checked Route and Field outline actions were not hidden. A single phone and UI status cannot establish all devices or physical planning accuracy.
+- Next: review a real tablet layout when available. If a specific clipped control is reproduced, make a narrow UI correction and rerun its software and visual checks. The owner subsequently requested a scoped commit and push.
+- Do not touch: operator routes/app data, Cube/radio/caster settings, motor outputs, unrelated Phase 250/253/recovery edits or untracked output assets.
+
 ## 2026-12-08 — Phase 272 Field outline first action
 
 - Done: on a mobile Plan → Field outline tab with an editable empty outline, a `Start a field outline` card now puts `Add first outline point` before the map. It opens the existing local coordinate editor and disappears after a vertex appears; the established add action and wide side panel remain. See [Phase 272](phase-272-report.md) and D-272-01.
