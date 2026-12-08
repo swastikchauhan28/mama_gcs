@@ -50,6 +50,7 @@ class ImmersiveWindowTest {
     @Test fun connectionSettingsRemainAccessibleInFullscreen() {
         assertImmersive()
         compose.onNodeWithTag("connection-shortcut").performClick()
+        compose.onNodeWithTag("connection-link-settings").performClick()
         compose.onNodeWithTag("exit-workspace").assertIsDisplayed().performClick()
         try {
             compose.waitUntil(10_000) { compose.onNodeWithTag("operation-map").isDisplayed() }

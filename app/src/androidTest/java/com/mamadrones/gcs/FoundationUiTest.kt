@@ -300,6 +300,8 @@ class FoundationUiTest {
     @Test fun transportSettingsDoNotOpenWithoutASavedEndpoint() {
         launch()
         compose.onNodeWithTag("connection-shortcut").performClick()
+        compose.onNodeWithText("CHOOSE LINK SETUP").assertIsDisplayed()
+        compose.onNodeWithTag("connection-link-settings").performClick()
         compose.onNodeWithText("UDP + MAVLINK SESSION").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("udp-open-socket").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("MAVLINK SECURITY").performScrollTo().assertIsDisplayed()

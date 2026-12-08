@@ -39,16 +39,35 @@ private val settingsPages = listOf(
     WorkspacePage("admin", "Accounts & audit"),
 )
 
+private val connectionPages = listOf(
+    WorkspacePage("classic-bluetooth", "Bluetooth / HC-05"),
+    WorkspacePage("tcp", "TCP / Wi-Fi"),
+    WorkspacePage("settings", "UDP link"),
+    WorkspacePage("vesc-discovery", "Bluetooth / BLE"),
+)
+
 @Composable
-private fun ConnectionShortcut(status: VehicleConnectionState, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag("connection-shortcut")) {
-        Text(when (status) {
-            VehicleConnectionState.CONNECTED -> "● Connected"
-            VehicleConnectionState.CONNECTING -> "Connecting…"
-            VehicleConnectionState.DEGRADED -> "Link lost · Setup"
-            VehicleConnectionState.ERROR -> "Link error · Setup"
-            else -> "Disconnected · Connect"
-        }, style = MaterialTheme.typography.labelMedium)
+private fun ConnectionShortcut(status: VehicleConnectionState, onNavigate: (String) -> Unit) {
+    var linksOpen by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { linksOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("connection-shortcut")) {
+            Text(when (status) {
+                VehicleConnectionState.CONNECTED -> "● Connected"
+                VehicleConnectionState.CONNECTING -> "Connecting…"
+                VehicleConnectionState.DEGRADED -> "Link lost · Setup"
+                VehicleConnectionState.ERROR -> "Link error · Setup"
+                else -> "Disconnected · Connect"
+            }, style = MaterialTheme.typography.labelMedium)
+        }
+        DropdownMenu(expanded = linksOpen, onDismissRequest = { linksOpen = false }) {
+            Text("CHOOSE LINK SETUP", Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
+            connectionPages.forEach { page ->
+                DropdownMenuItem(text = { Text(page.title) }, onClick = {
+                    linksOpen = false
+                    onNavigate(page.route)
+                }, modifier = Modifier.testTag("connection-link-${page.route}"))
+            }
+        }
     }
 }
 
@@ -124,11 +143,11 @@ fun StationShell(
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis)
-                        if (wide) ConnectionShortcut(live.connectionStatus) { onNavigate("settings") }
+                        if (wide) ConnectionShortcut(live.connectionStatus, onNavigate)
                     }
                     if (!wide) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.End) {
-                        ConnectionShortcut(live.connectionStatus) { onNavigate("settings") }
+                        ConnectionShortcut(live.connectionStatus, onNavigate)
                     }
                 }
             }

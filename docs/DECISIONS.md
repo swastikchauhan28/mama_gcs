@@ -1,5 +1,13 @@
 # Decisions and alternatives
 
+## D-274-01: Let operators choose the connection setup page
+
+- Date: 2026-12-08. The owner requested a senior UI/UX audit and edits for a field rover app, then clarified landscape is the normal operating orientation. Baseline HEAD `daaca15ba5602926dfa5219c7b87f89e5f0016ae`; pre-existing Phase 250/253/recovery and output edits remain unrelated. AI model: GPT-6 family; exact build unavailable.
+- Context: the prominent header `Disconnected · Connect` opens the UDP-only `settings` route in both layouts. The owner's usual T12/Cube path is Bluetooth Classic, while TCP and BLE are also available in the app. A landscape operator reaches the wrong setup page from the primary shortcut.
+- Choice: use a compact menu anchored to the existing shortcut with the four existing link pages: Bluetooth / HC-05, TCP / Wi-Fi, UDP link, and Bluetooth / BLE. The menu changes only navigation; selecting a page does not open a socket, pair a device, send a command, or remember a preference. Keep the header's current status text and persistent safety footer.
+- Alternatives: default straight to Classic (would misdirect other operators); remember the last link (adds persistence and stale-state risk); infer transport from telemetry state (may be ambiguous after disconnect); leave UDP direct (retains the observed mismatch). The chooser costs one extra tap and must fit a short landscape screen and large text.
+- Verify: the shortcut opens choices without navigating, dismiss leaves the route unchanged, each choice reaches its existing page, no link starts automatically, and the menu is readable in landscape at normal and enlarged text. Run the focused UI test, offline JVM/APK/lint gate, and visual inspection. Rollback is a scoped navigation UI/test inverse without data migration; HEAD is a baseline, not a qualified release.
+
 ## D-272-01: Expose the first outline point before the mobile map
 
 - Date: 2026-12-08. The owner approved a bounded Field outline usability phase after Phase 271. Baseline HEAD `42d25230c84afdcb192d9aef9d30c6f139b717ae`; older Phase 250/253, recovery and output edits are unrelated and remain local. AI model: GPT-6 family; exact build unavailable.

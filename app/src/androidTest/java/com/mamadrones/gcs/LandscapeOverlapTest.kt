@@ -69,6 +69,8 @@ class LandscapeOverlapTest {
             compose.onNodeWithTag("menu-general").performClick()
             assertHeader("Application settings")
             compose.onNodeWithTag("connection-shortcut").performClick()
+            compose.onNodeWithText("CHOOSE LINK SETUP").assertIsDisplayed()
+            compose.onNodeWithTag("connection-link-classic-bluetooth").performClick()
             compose.onNodeWithTag("workspace-title").assertTextEquals("Application settings")
         } finally { scenario.onActivity { it.requestedOrientation = previous } }
     }

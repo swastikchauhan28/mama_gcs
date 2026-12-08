@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-08 — Phase 274 landscape operator UX audit and link chooser
+
+- Done: audited the core field workflow on the A059 phone in landscape, including Operate, Drive, Systems, a Phase 273 Plan capture, and the code path into RTK setup. The header `Connect` shortcut now offers the four existing Bluetooth Classic, TCP, UDP and BLE setup pages, with Bluetooth Classic first; choosing a page does not initiate a link. See [Phase 274](phase-274-report.md) and D-274-01.
+- Verification: offline JVM/APK/lint gate passed in 6m 50s with 28 executed/69 up-to-date tasks; retained XML has 600 tests in 98 suites, zero failures/errors/skips; lint has 0 errors/9 warnings. A test-only follow-up rebuilt the test APK. The USB A059 data-preserving installs succeeded, the final synthetic landscape chooser class passed `OK (2 tests)`, and three affected legacy UI methods passed. A fourth initially failed its 1.8× system-font precondition at 1.0, then passed `OK (1 test)` at 2.0. Actual app screenshots at normal and 2× landscape text show all four choices visible; font scale was restored to 1.0. Boot, focused window and sampled crash/ANR checks were clear. Evidence is under ignored `app/build/ui-audit-20261208/`.
+- In progress: the actual 2× landscape Operate screen leaves a shallow map and initially shows only Plan and part of Drive in its scrollable rail. Plan's Review tab is partly clipped in the existing landscape capture; Classic/TCP RTK status placement needs a field-focused review. Tablet width, nonempty operator plan, and physical Cube/RTK acceptance remain open.
+- Broken or risky: the chooser adds one tap. Synthetic navigation and a disconnected phone cannot prove Bluetooth/Cube operation or physical safety. This phase does not change Android orientation policy. The initial large-font fixture failure is retained in the report rather than counted as app acceptance.
+- Next: propose and verify a compact 2× landscape operator layout that keeps Plan, Drive, Systems and safety status discoverable. Owner review of the audit and physical checks remain separate from the requested scoped commit/push.
+- Do not touch: operator routes/app data, Cube/radio/caster settings, motor outputs, unrelated Phase 250/253/recovery edits or untracked output assets.
+
 ## 2026-12-08 — Phase 273 full Plan shell check
 
 - Done: inspected the actual Mama GCS Plan screen on the connected A059 phone with the loaded map in portrait, landscape and 2x text. The installed APK SHA-256 matched the Phase 272 debug APK. Route and Field outline first actions were visible above the portrait map; both existing side-panel actions were reachable in landscape. Both first actions opened their coordinate editors and were cancelled without entering points. See [Phase 273](phase-273-report.md).

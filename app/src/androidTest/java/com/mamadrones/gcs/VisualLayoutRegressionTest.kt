@@ -231,7 +231,10 @@ class VisualLayoutRegressionTest {
 
         assertReadableTitle("Analyze telemetry")
         compose.onNodeWithTag("connection-shortcut").performClick()
-        compose.runOnIdle { assertEquals("settings", route.value) }
+        compose.runOnIdle { assertEquals("diagnostics", route.value) }
+        compose.onNodeWithText("CHOOSE LINK SETUP").assertIsDisplayed()
+        compose.onNodeWithTag("connection-link-classic-bluetooth").performClick()
+        compose.runOnIdle { assertEquals("classic-bluetooth", route.value) }
         assertReadableTitle("Application settings")
 
         compose.runOnIdle { fontScale.value = 2f }
