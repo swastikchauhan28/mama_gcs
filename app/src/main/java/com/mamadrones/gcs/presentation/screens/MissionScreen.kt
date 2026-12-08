@@ -412,6 +412,27 @@ fun MissionScreen(
                             }
                         }
                     }
+                    if (!wide && editorTab == "Field outline" && fenceVertexCount == 0 && plan.editable) {
+                        // The map also precedes outline controls on mobile; keep the first vertex action visible.
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth().testTag("mission-empty-outline"),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Start a field outline", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Add at least 3 distinct points for a local planning reference. It is not sent to the rover.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Button(
+                                    onClick = { openFenceEditor() },
+                                    enabled = canAddFenceVertex,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("mission-add-first-outline"),
+                                ) { Text("Add first outline point") }
+                            }
+                        }
+                    }
                     if (showFileActions && !shortLandscape) {
                     Text("LOCAL FILES & LIBRARY", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

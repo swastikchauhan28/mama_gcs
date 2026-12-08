@@ -1,5 +1,13 @@
 # Decisions and alternatives
 
+## D-272-01: Expose the first outline point before the mobile map
+
+- Date: 2026-12-08. The owner approved a bounded Field outline usability phase after Phase 271. Baseline HEAD `42d25230c84afdcb192d9aef9d30c6f139b717ae`; older Phase 250/253, recovery and output edits are unrelated and remain local. AI model: GPT-6 family; exact build unavailable.
+- Context: on narrow Plan screens, `MissionScreen` renders the map before the Field outline tab's `Add outline coordinate` action. An empty outline cannot yet produce a polygon, so the first useful action requires scrolling.
+- Choice: place a compact empty-outline card in the existing editor header before the mobile map. `Add first outline point` calls the same `openFenceEditor()` as the existing action; the card disappears after any vertex is present. Retain the existing action for continuity and tests, and keep the card absent on wide layouts or when the draft is unavailable.
+- Alternatives: shrink the map (less usable), move the full Field outline section above the map (changes lazy-list structure and focus), or remove the existing action (breaks familiar navigation). The extra action uses only existing in-memory UI state and adds no route format, command, credential or network behavior.
+- Risk and revisit: the card adds height and duplicates one action until a point is entered. Check portrait, landscape and large text on a healthy device; verify the dialog opens, cancel dispatches no action, and the card hides when a vertex appears. The prior Phase 271 visual check can run in the same device session. Rollback is a scoped UI inverse with no data migration. Physical outline accuracy remains unverified.
+
 ## D-271-01: Put the empty route's first action before the mobile map
 
 - Date: 2026-12-08. The owner approved a bounded Plan UI and usability phase. Baseline HEAD `90a29673942e0575f90c26687cae2327f0ee75eb`; unrelated Phase 250/253, recovery test and output edits remain untouched. AI model: GPT-6 family; exact build unavailable.

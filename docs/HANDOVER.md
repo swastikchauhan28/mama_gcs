@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-08 — Phase 272 Field outline first action
+
+- Done: on a mobile Plan → Field outline tab with an editable empty outline, a `Start a field outline` card now puts `Add first outline point` before the map. It opens the existing local coordinate editor and disappears after a vertex appears; the established add action and wide side panel remain. See [Phase 272](phase-272-report.md) and D-272-01.
+- Verification: the offline gate passed with 600 JVM tests in 98 suites, zero failures/errors/skips, both APKs and lint at 0 errors/9 warnings. A final test-only addition passed APK rebuild/lint. On the data-preserved USB phone, the first two focused synthetic methods passed. One later class-wide run failed on missing Compose hierarchy/orientation timeout despite shell exit 0; each method then passed individually and the final class-wide retry passed `OK (3 tests)`. Portrait route/outline, wide landscape and 2× text screenshots were inspected under ignored `app/build/phase272-phone-20261208/`. The fixture omits map provider and full product shell/insets; post-test app error checks were clear.
+- In progress: real field outline accuracy, physical Cube/RTK acceptance and full product-shell visual review remain separate. The Phase 271 action itself now has a synthetic phone screenshot, but no operator draft was edited.
+- Broken or risky: the mobile empty-outline card duplicates the established add action until a vertex exists and uses vertical space. The failed class-wide run's transient cause is unproven; it remains recorded in Phase 272.
+- Next: review the scoped UI diff and optional normal-app screen on a healthy device, then check a real field outline only when coordinates and a safe setup are available. The owner subsequently requested a scoped commit and push.
+- Do not touch: operator routes/app data, Cube/radio/caster settings, motor outputs, unrelated Phase 250/253/recovery edits or untracked output assets.
+
 ## 2026-12-08 — Phase 271 Plan empty state usability
 
 - Done: added a compact `Start a local route` card before the mobile Plan map for an editable empty Route tab. Its first-waypoint button opens the existing coordinate editor; the established route action remains after the map. The empty route copy below the map is shorter. See [Phase 271](phase-271-report.md) and D-271-01.
