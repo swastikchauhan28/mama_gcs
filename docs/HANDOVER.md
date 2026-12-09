@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-09 — Phase 275 landscape Operate refinement
+
+- Done: at 1.8× or larger text on a wide landscape screen, the map now has a named Actions menu for Plan, Drive, Systems and Browse planned areas; the mode card leaves room for right-side zoom controls; the speed card keeps its status and value while using a shorter repeated note. The enlarged instrument strip keeps speed and GPS with heading on the fixed compass, and More retains battery and all readings. Normal-text navigation and the station safety footer remain. See [Phase 275](phase-275-report.md) and D-275-01.
+- Verification: final offline gate passed in 22m 40s with 600 JVM tests in 98 suites, zero failures/errors/skips, both APKs and lint at 0 errors/9 warnings. `Swastik_phone` passed pre/post 30-second Android health checks, data-preserving installs and the focused synthetic `OK (2 tests)`. Final full-app 2× and normal landscape screenshots and the open Actions menu were inspected under ignored `app/build/phase275-emulator-20261209/`. An earlier full-shell capture exposed zoom overlap and a later geometry test exposed GPS clipping; those failures and fixes remain in the phase report. Emulator display settings were restored.
+- In progress: a physical phone/tablet, populated route and Cube/RTK field checks remain separate; the owner chose existing-emulator verification only for this phase.
+- Broken or risky: the Actions menu adds one tap at large text, and battery moves into More on that layout. The synthetic fixture omits the map provider and hardware. Do not count the failed intermediate geometry test as acceptance; the final `OK (2 tests)` and full-app capture are the accepted software result.
+- Next: review the final landscape evidence and scoped diff, then address the separate Plan tab and RTK status hierarchy findings from Phase 274 in later bounded UI work.
+- Do not touch: operator plans, Cube/radio/caster settings, motor outputs, credentials, older Phase 250/253/recovery edits or untracked output assets. Phase 275 delivery is tracked in Git history.
+
 ## 2026-12-08 — Phase 274 landscape operator UX audit and link chooser
 
 - Done: audited the core field workflow on the A059 phone in landscape, including Operate, Drive, Systems, a Phase 273 Plan capture, and the code path into RTK setup. The header `Connect` shortcut now offers the four existing Bluetooth Classic, TCP, UDP and BLE setup pages, with Bluetooth Classic first; choosing a page does not initiate a link. See [Phase 274](phase-274-report.md) and D-274-01.

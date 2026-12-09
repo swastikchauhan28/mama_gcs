@@ -12,18 +12,18 @@ import java.util.Locale
 
 /** Timer expires old readings even when no new vehicle message causes recomposition. */
 @Composable
-fun RoverSpeedMonitorPanel(state: VehicleState, compact: Boolean = false) {
+fun RoverSpeedMonitorPanel(state: VehicleState, compact: Boolean = false, dense: Boolean = false) {
     val nowElapsed by produceState(android.os.SystemClock.elapsedRealtime()) {
         while (true) { delay(1_000L); value = android.os.SystemClock.elapsedRealtime() }
     }
     // Packet receipt can follow the last timer tick; sample again on state recomposition.
     RoverSpeedPanel(RoverSpeedMonitor.assess(state, remember(state, nowElapsed) {
         android.os.SystemClock.elapsedRealtime()
-    }), compact)
+    }), compact, dense)
 }
 
 @Composable
-fun RoverSpeedPanel(assessment: RoverSpeedAssessment, compact: Boolean = false) {
+fun RoverSpeedPanel(assessment: RoverSpeedAssessment, compact: Boolean = false, dense: Boolean = false) {
     val exceeded = assessment.observation == SpeedObservation.ABOVE_LIMIT
     val status = when (assessment.observation) {
         SpeedObservation.UNAVAILABLE -> "SPEED UNAVAILABLE"
@@ -32,7 +32,9 @@ fun RoverSpeedPanel(assessment: RoverSpeedAssessment, compact: Boolean = false) 
         SpeedObservation.ABOVE_LIMIT -> "ABOVE 8 km/h · WARNING"
     }
     Surface(
-        modifier = (if (compact) Modifier.width(220.dp) else Modifier.fillMaxWidth()).testTag("rover-speed-monitor"),
+        // At enlarged landscape text, leave enough width for the safety state to stay on one line.
+        modifier = (if (compact) Modifier.width(if (dense) 340.dp else 220.dp) else Modifier.fillMaxWidth())
+            .testTag("rover-speed-monitor"),
         color = if (exceeded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
         contentColor = if (exceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.small,
@@ -53,7 +55,10 @@ fun RoverSpeedPanel(assessment: RoverSpeedAssessment, compact: Boolean = false) 
                 Text("Receive age shows when data reached the app. Packets may arrive while the heartbeat link is lost; receipt does not measure speed accuracy.",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Text(if (compact) "Display only · no speed control" else "Warning only · no automatic braking or speed limiting",
+            // The station footer states the full physical-safety boundary. Keep this short in
+            // enlarged landscape so the speed warning stays visible without consuming the map.
+            Text(if (compact && dense) "No speed control" else if (compact) "Display only · no speed control"
+                else "Warning only · no automatic braking or speed limiting",
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall)
             if (!compact) Text("Operator maximum: 8 km/h. Source: GLOBAL_POSITION_INT horizontal velocity. " +
                 "Heartbeat and speed must each be no older than 5 seconds by receive time; checked about once per second while this screen is open. " +

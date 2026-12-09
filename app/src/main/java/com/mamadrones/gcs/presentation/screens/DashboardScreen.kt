@@ -137,13 +137,20 @@ internal fun RoverInstrumentBar(state: VehicleState, onShowInstruments: () -> Un
                     }
                 }
             } else {
+                val enlargedWideText = LocalDensity.current.fontScale >= 1.8f
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RoverSpeedMonitorPanel(state, compact = true)
-                        Instrument("HEADING", live.headingDegrees.reading("°"), Modifier.testTag("rover-heading-reading"))
-                        Instrument("BATTERY (SYS)", aggregateBatteryText(state, batteryClock))
-                        Instrument("GPS", live.gps.fix.name.replace('_', ' '))
-                        Instrument("DIRECTION", live.direction.name)
+                        RoverSpeedMonitorPanel(state, compact = true, dense = enlargedWideText)
+                        if (enlargedWideText) {
+                            // The fixed compass carries heading. GPS remains visible next to speed;
+                            // battery and other full readings stay in More instead of clipping.
+                            Instrument("GPS", live.gps.fix.name.replace('_', ' '), Modifier.testTag("rover-gps-reading"))
+                        } else {
+                            Instrument("HEADING", live.headingDegrees.reading("°"), Modifier.testTag("rover-heading-reading"))
+                            Instrument("BATTERY (SYS)", aggregateBatteryText(state, batteryClock))
+                            Instrument("GPS", live.gps.fix.name.replace('_', ' '))
+                            Instrument("DIRECTION", live.direction.name)
+                        }
                     }
                     HeadingInstrument(live.headingDegrees)
                     MoreInstrumentsButton(onShowInstruments)
@@ -218,10 +225,27 @@ fun MapWorkspace(
     }
     val positionStatus = remember(clockTick, live) { MapPositionEvidence.status(live, android.os.SystemClock.elapsedRealtime()) }
     BoxWithConstraints(modifier.testTag("operation-map")) {
-        val largeTextOnPhone = showOperatorTools && maxWidth < 600.dp && LocalDensity.current.fontScale >= 1.8f
+        val enlargedText = LocalDensity.current.fontScale >= 1.8f
+        val largeTextOnPhone = showOperatorTools && maxWidth < 600.dp && enlargedText
+        val largeTextWide = showOperatorTools && maxWidth >= 600.dp && enlargedText
         val toolbarWidth = if (largeTextOnPhone) 120.dp else 72.dp
         VehicleMap(live, Modifier.fillMaxSize().testTag("operation-map-viewport"), styleUrl = mapStyleUrl)
-        if (showOperatorTools) Surface(
+        if (largeTextWide) {
+            var actionsOpen by remember { mutableStateOf(false) }
+            Box(Modifier.align(Alignment.TopStart).padding(8.dp).testTag("operation-toolbar")) {
+                FilledTonalButton(onClick = { actionsOpen = true }, modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("operation-actions")) { Text("Actions") }
+                DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                    listOf("Plan" to "mission", "Drive" to "control", "Systems" to "more",
+                        "Browse planned areas" to "map/browse").forEach { (label, route) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            actionsOpen = false
+                            onNavigate(route)
+                        }, modifier = Modifier.testTag("operation-action-$route"))
+                    }
+                }
+            }
+        } else if (showOperatorTools) Surface(
             Modifier.align(Alignment.TopStart).padding(8.dp).width(toolbarWidth).testTag("operation-toolbar"),
             shape = MaterialTheme.shapes.small, shadowElevation = 2.dp,
         ) {
@@ -233,8 +257,9 @@ fun MapWorkspace(
         }
         Surface(
             Modifier.align(Alignment.TopCenter).padding(
-                start = if (showOperatorTools) toolbarWidth + 16.dp else 8.dp,
-                end = if (largeTextOnPhone) 8.dp else 88.dp,
+                start = if (largeTextWide) 168.dp else if (showOperatorTools) toolbarWidth + 16.dp else 8.dp,
+                // Leave the map's right-side zoom controls reachable at enlarged landscape text.
+                end = if (largeTextWide) 208.dp else if (largeTextOnPhone) 8.dp else 88.dp,
                 top = 8.dp,
             ).testTag("operation-status"),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
@@ -242,8 +267,11 @@ fun MapWorkspace(
             shape = MaterialTheme.shapes.small,
         ) {
             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text("${live.mode ?: "MODE UNKNOWN"} · ${live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"}",
-                    style = MaterialTheme.typography.labelMedium)
+                val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
+                if (largeTextWide) {
+                    Text("MODE ${live.mode ?: "UNKNOWN"}", style = MaterialTheme.typography.labelMedium)
+                    Text(arming, style = MaterialTheme.typography.labelMedium)
+                } else Text("${live.mode ?: "MODE UNKNOWN"} · $arming", style = MaterialTheme.typography.labelMedium)
                 Text(when (positionStatus) {
                     MapPositionStatus.FRESH -> String.format(Locale.US, "%.7f, %.7f", position.latitude, position.longitude)
                     MapPositionStatus.STALE -> "Position stale · no update within 5 s"
@@ -251,7 +279,7 @@ fun MapWorkspace(
                         "GPS no fix · rover position unavailable" else "Position unavailable"
                 }, modifier = Modifier.testTag("operation-position-status"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (showOperatorTools) TextButton(onClick = { onNavigate("map/browse") },
+                if (showOperatorTools && !largeTextWide) TextButton(onClick = { onNavigate("map/browse") },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("operation-browse-areas")) {
                     Text("Browse planned areas")
                 }
