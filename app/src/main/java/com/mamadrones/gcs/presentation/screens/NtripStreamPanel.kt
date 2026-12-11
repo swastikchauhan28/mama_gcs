@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.widthIn
@@ -41,6 +44,10 @@ fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Mod
                 StreamMetric("Caster bytes this session: ${stream.casterBytesTotal}",
                     Modifier.weight(1f).widthIn(min = 152.dp), "ntrip-input-total")
             }
+            Column(Modifier.fillMaxWidth()
+                .heightIn(max = if (LocalDensity.current.fontScale >= 1.5f) 180.dp else 240.dp)
+                .verticalScroll(rememberScrollState()).testTag("ntrip-details-scroll"),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Stream timing", style = MaterialTheme.typography.titleSmall)
             Text("First caster data: ${stream.firstCasterByteDelayMillis?.let { "${elapsedText(it)} after acceptance" }
                 ?: if (stream.sessionEnded) "none observed" else "waiting"}",
@@ -75,6 +82,7 @@ fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Mod
                 Text("$hidden more types · ${stream.otherTypeFrames} frames beyond the 32-type limit")
             Text("Rates average up to 5 seconds; the caster byte total counts all post-header data, including data that is not valid RTCM. Forwarded means written by this app; Cube acceptance and RTK fix remain unverified.",
                 style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -66,6 +69,10 @@ fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
                 Text(guidance(log), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("rtk-summary-guidance"))
 
+                Column(Modifier.fillMaxWidth()
+                    .heightIn(max = if (LocalDensity.current.fontScale >= 1.5f) 180.dp else 240.dp)
+                    .verticalScroll(rememberScrollState()).testTag("rtk-details-scroll"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HorizontalDivider()
                 Text("Important events · ${log.events.size}/${RtkSessionLog.MAX_EVENTS}" +
                     droppedText(log.droppedEvents), style = MaterialTheme.typography.titleSmall,
@@ -108,6 +115,7 @@ fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
                                 " · GGA writes ${entry.ggaWrites}",
                                 style = MaterialTheme.typography.bodySmall)
                         }
+                }
                 }
             }
             Text("Rates average up to five seconds. Idle/resume events describe what the app observed." +

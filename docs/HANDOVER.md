@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-11 — Phase 283 pinned RTK summary
+
+- Done: NTRIP and receiver/session summary rows remain above bounded internal scroll regions for their detailed timings, RTCM messages, events and trends. Added synthetic assertions that scrolling the detail does not hide primary readings. See [Phase 283](phase-283-report.md) and D-283-01.
+- Verification: app and Android test APKs built successfully offline. Existing Pixel 3a booted, but the 30-second health gate detected one new ANR; tests and visual captures were not run. Read-only evidence is in ignored `app/build/phase283-rtk-pinned-summary-pixel3a/`. No data was wiped; no connected ADB devices remained after shutdown was requested.
+- In progress: runtime and visual acceptance at normal and 2× text on a healthy existing Pixel 3a.
+- Broken or risky: nested vertical scrolling may need touch usability adjustment; emulator ANR unresolved. Compilation does not prove the scrolling interaction.
+- Next: when the AVD passes its health gate, run focused synthetic tests at both text scales and inspect captures. No commit or push requested.
+- Do not touch: routes, credentials, app data, Cube/radio settings, motors, preserved ANR evidence or unrelated dirty work/assets.
 ## 2026-12-11 — Phase 282 RTK enlarged-text layout
 
 - Done: both RTK summary flows now use two columns at system font scale 1.5× or larger and retain the prior adaptive flow at normal text. Added synthetic assertions and landscape screenshots for the correction-flow and RTK session summaries. See [Phase 282](phase-282-report.md) and D-282-01.
