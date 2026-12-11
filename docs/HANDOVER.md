@@ -1,5 +1,22 @@
 # Current handover
 
+## 2026-12-11 — Phase 282 RTK enlarged-text layout
+
+- Done: both RTK summary flows now use two columns at system font scale 1.5× or larger and retain the prior adaptive flow at normal text. Added synthetic assertions and landscape screenshots for the correction-flow and RTK session summaries. See [Phase 282](phase-282-report.md) and D-282-01.
+- Verification: final app/test APK build passed (`:app:assembleDebug :app:assembleDebugAndroidTest --offline --no-daemon --max-workers=1 --console=plain`; 79 tasks, 15 executed). The same two synthetic Android tests passed at 2× and 1× (`OK (2 tests)` each), with the repository post-run health gate passing. All four screenshots were visually inspected. Evidence is under ignored `app/build/acceptance-20261211-160301-ae5d7b92/`, `app/build/acceptance-20261211-160508-6be9a3ff/`, and `app/build/phase282-rtk-large-text-pixel3a/{1x,2x}/`. `git diff --check` passed for the Phase 282 tracked files; only existing LF-to-CRLF warnings appeared. The new report has no trailing whitespace.
+- In progress: none. Final review passed, and the AVD is stopped with no connected ADB devices or emulator process.
+- Broken or risky: the initial emulator boot preflight failed before boot completed; a fresh boot later passed. Failed test/screenshot iterations remain documented in the Phase 282 report. At 2× the summaries are readable but details need scroll. No physical Cube/caster/receiver check was performed.
+- Next: leave the change uncommitted unless the owner asks to commit/push.
+- Do not touch: saved routes, API/caster credentials, app user data, Cube/radio settings, motor outputs, failed emulator evidence, or unrelated dirty files and customer assets.
+## 2026-12-11 — Phase 281 Pixel 3a RTK visual check
+
+- Done: the first `Swastik_phone` attempt hit a System UI ANR before Mama GCS opened; that failed health-gated attempt and its evidence remain recorded. At the owner's direction, the existing Pixel 3a API 34 AVD then passed a fresh health preflight. Two synthetic RTK panels passed at 1× and 2× font scale. The screenshot fixture was aligned with the product's forest dark theme and background surface; no product RTK behavior changed. See [Phase 281](phase-281-report.md) and D-281-01/02.
+- Verification: updated `:app:assembleDebugAndroidTest --offline --no-daemon --max-workers=1 --console=plain` passed after a missing-import correction. Each scale passed `OK (2 tests)` and Android post-test health checks. Inspected captures are under ignored `app/build/phase281-rtk-visual-20261211-pixel3a/normal-product-theme/` and `large-product-theme/`; acceptance logs are under `app/build/acceptance-20261211-143120-c7eb4cb6/` and `app/build/acceptance-20261211-143245-f227170b/`. Pixel 3a display settings were restored and the AVD stopped. No Cube, caster, rover or physical phone was used.
+- In progress: physical phone and live Cube/RTK acceptance remain separate. At 2×, summary values are readable but supporting detail needs vertical scrolling.
+- Broken or risky: this synthetic focused composable does not exercise full navigation or receiver hardware. The earlier `Swastik_phone` ANR remains an unresolved emulator issue, not erased by the Pixel result.
+- Next: review the Phase 281 fixture/docs diff; keep physical RTK validation separate and do not infer live receiver health from synthetic UI.
+- Do not touch: saved routes, API/caster credentials, app user data, Cube/radio settings, motor outputs, failed AVD evidence, or unrelated dirty files and output assets. No commit or push requested.
+
 ## 2026-12-11 — Phase 280 landscape RTK status hierarchy
 
 - Done: grouped caster input, app-forwarded RTCM rate, correction counts, Cube-reported GPS fix, and GPS quality into responsive summary tiles on the existing RTK panels. Detailed caster timing, RTCM groups/types, and timestamped session events/trends remain below. Data flow and all send/network behavior remain unchanged. See [Phase 280](phase-280-report.md) and D-280-01.

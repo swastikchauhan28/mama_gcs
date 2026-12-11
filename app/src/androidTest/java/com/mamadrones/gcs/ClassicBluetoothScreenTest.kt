@@ -1,7 +1,10 @@
 package com.mamadrones.gcs
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.ViewCompat
@@ -19,6 +22,7 @@ import com.mamadrones.gcs.domain.model.*
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothScreen
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothUiState
 import com.mamadrones.gcs.presentation.screens.ClassicNtripState
+import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -129,8 +133,21 @@ class ClassicBluetoothScreenTest {
                 typeCounts = mapOf(1005 to 1L, 1077 to 35L, 1087 to 34L),
                 baseStationId = 7, casterBytesTotal = 2_345,
                 connectedAtElapsedMillis = 1_000, firstCasterByteDelayMillis = 1_200))))
-        compose.onNodeWithTag("ntrip-input-rate").performScrollTo()
+        compose.onNodeWithTag("ntrip-stream-panel").performScrollTo()
+        val flowSummaryScreenshot = requireNotNull(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
+            File(directory, "phase282-rtk-flow-summary-synthetic.png").outputStream().use { stream ->
+                assertTrue(flowSummaryScreenshot.compress(Bitmap.CompressFormat.PNG, 100, stream))
+            }
+        } finally { flowSummaryScreenshot.recycle() }
+        compose.onNodeWithTag("ntrip-input-rate")
             .assertTextEquals("Caster input: 1868 bps")
+        compose.onNodeWithTag("ntrip-output-rate").assertIsDisplayed()
+        compose.onNodeWithTag("ntrip-message-totals").assertIsDisplayed()
+        compose.onNodeWithTag("ntrip-input-total").assertIsDisplayed()
         compose.onNodeWithTag("ntrip-input-total").performScrollTo()
             .assertTextEquals("Caster bytes this session: 2345")
         compose.onNodeWithTag("ntrip-first-byte").performScrollTo()
@@ -207,6 +224,10 @@ class ClassicBluetoothScreenTest {
         compose.onNodeWithTag("rtk-session-log").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("rtk-summary-fix").performScrollTo()
             .assertTextContains("RTK FLOAT", substring = true)
+        compose.onNodeWithTag("rtk-summary-stream").assertIsDisplayed()
+        compose.onNodeWithTag("rtk-summary-counts").assertIsDisplayed()
+        compose.onNodeWithTag("rtk-summary-gps").assertIsDisplayed()
+        compose.onNodeWithTag("rtk-summary-guidance").assertIsDisplayed()
         val summaryScreenshot = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         try {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -330,10 +351,12 @@ class ClassicBluetoothScreenTest {
         onConnect: (ClassicBluetoothPeer) -> Unit = {}, onDisconnect: () -> Unit = {},
         onNtripStart: (String, Boolean, Boolean, Boolean) -> String? = { _, _, _, _ -> "No Cube heartbeat" }) {
         compose.setContent {
-            MaterialTheme {
-                ClassicBluetoothScreen(state, {}, {}, onConnect, onDisconnect,
-                    otherLinkOpen, vehicle ?: VehicleState(connectionStatus = vehicleConnection),
-                    onNtripStart = onNtripStart)
+            MamaGcsTheme(ThemeMode.DARK) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    ClassicBluetoothScreen(state, {}, {}, onConnect, onDisconnect,
+                        otherLinkOpen, vehicle ?: VehicleState(connectionStatus = vehicleConnection),
+                        onNtripStart = onNtripStart)
+                }
             }
         }
     }

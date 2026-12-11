@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
@@ -23,11 +24,14 @@ import com.mamadrones.gcs.data.rtk.RtcmSignalGroup
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Modifier = Modifier) {
+    val maxSummaryItems = if (LocalDensity.current.fontScale >= 1.5f) 2 else 4
     OutlinedCard(modifier.fillMaxWidth().testTag("ntrip-stream-panel")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Correction flow", style = MaterialTheme.typography.titleMedium)
+            Text("Correction flow", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag("ntrip-flow-heading"))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = maxSummaryItems) {
                 StreamMetric("Caster input: ${if (active) stream.casterBitsPerSecond else 0} bps",
                     Modifier.weight(1f).widthIn(min = 152.dp), "ntrip-input-rate")
                 StreamMetric("Validated RTCM forwarded: ${if (active) stream.forwardedBitsPerSecond else 0} bps",

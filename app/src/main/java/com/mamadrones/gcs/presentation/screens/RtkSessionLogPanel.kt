@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.data.rtk.RtkLogEntry
@@ -37,6 +38,7 @@ import java.util.Locale
 fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
     var showAllEvents by remember { mutableStateOf(false) }
     var showAllSamples by remember { mutableStateOf(false) }
+    val maxSummaryItems = if (LocalDensity.current.fontScale >= 1.5f) 2 else 4
     OutlinedCard(modifier.fillMaxWidth().testTag("rtk-session-log")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("RTK diagnosis · current session", style = MaterialTheme.typography.titleMedium)
@@ -46,7 +48,8 @@ fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
             } else {
                 Text("Live receiver and stream", style = MaterialTheme.typography.titleSmall)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = maxSummaryItems) {
                     SummaryMetric("Cube GPS ${fixLabel(latest.gpsFix)} for ${duration(log.currentFixDurationMillis)}" +
                         if (latest.gpsFresh) "" else " · stale/unavailable",
                         Modifier.weight(1f).widthIn(min = 152.dp), "rtk-summary-fix")
