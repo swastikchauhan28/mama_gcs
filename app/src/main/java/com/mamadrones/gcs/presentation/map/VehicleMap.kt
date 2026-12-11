@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -138,6 +141,7 @@ fun VehicleMap(
     focusSavedPackId: Long? = null,
     initialFitDraft: Boolean = false,
     readOnlyPlan: Boolean = false,
+    hideUnavailablePlanningControls: Boolean = false,
 ) {
     if (focusSavedPackId == null && LocalBasemapStyle.current.isGoogle) {
         GoogleVehicleMap(state, modifier, draftWaypoints, draftFence, planningMode,
@@ -495,11 +499,17 @@ fun VehicleMap(
             Text(coverageLegend, modifier = Modifier.padding(8.dp).testTag("coverage-map-legend"), style = MaterialTheme.typography.labelMedium)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        AndroidView(
-            factory = { mapView },
-            modifier = Modifier.fillMaxSize().onSizeChanged { mapSize = it }
-                .testTag("coverage-map-canvas"),
-        )
+        if (styleUrl == null) {
+            // The SDK's unconfigured canvas is beige; show a themed empty surface instead.
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)
+                .onSizeChanged { mapSize = it }.testTag("coverage-map-canvas"))
+        } else {
+            AndroidView(
+                factory = { mapView },
+                modifier = Modifier.fillMaxSize().onSizeChanged { mapSize = it }
+                    .testTag("coverage-map-canvas"),
+            )
+        }
 
         if (focusSavedPackId != null && !savedFieldMaps.loading && focusedPackBounds == null) {
             MapMessage(title = "SAVED MAP UNAVAILABLE",
@@ -548,17 +558,24 @@ fun VehicleMap(
             }
         }
 
+        // Full-size planning controls occupy the right edge of a shallow map.
+        // Keep status text in the remaining lane so disabled controls cannot cover it.
+        val statusMessageModifier = if (planningMode && !compactPlanningControls && !collapseForLargeText &&
+            !(hideUnavailablePlanningControls && style == null))
+            Modifier.align(Alignment.CenterStart).padding(end = 136.dp)
+        else Modifier.align(Alignment.Center)
         when {
             styleUrl == null -> MapMessage(
-                title = "MAP SOURCE NOT CONFIGURED",
-                detail = "Configure a map provider before field use. Telemetry can still be inspected.",
-                modifier = Modifier.align(Alignment.Center),
+                title = if (collapseForLargeText) "Map unavailable" else "Map not configured",
+                detail = if (collapseForLargeText) "Open Maps" else "Choose a map source in Maps settings. Telemetry is still available.",
+                modifier = statusMessageModifier,
+                compact = collapseForLargeText,
             )
 
             loadFailed -> MapMessage(
                 title = "MAP LOAD FAILED",
                 detail = "Check network access and map-provider configuration.",
-                modifier = Modifier.align(Alignment.Center),
+                modifier = statusMessageModifier,
                 onRetry = { loadAttempt++ },
             )
 
@@ -567,7 +584,7 @@ fun VehicleMap(
                 detail = if (styleUrl == MapStyleConfig.OFFLINE_FIELD_STYLE_URL)
                     "Opening the saved OpenFreeMap field map. Outside downloaded bounds, internet may be needed."
                 else "Connecting to the configured MapTiler map style.",
-                modifier = Modifier.align(Alignment.Center),
+                modifier = statusMessageModifier,
             )
         }
 
@@ -596,7 +613,7 @@ fun VehicleMap(
             }
         }
 
-        Column(
+        if (!hideUnavailablePlanningControls || style != null) Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(start = 8.dp, end = 8.dp, bottom = 32.dp)
@@ -640,7 +657,7 @@ fun VehicleMap(
             }
         }
         }
-        if (compactPlanningControls || collapseForLargeText) FilledTonalButton(
+        if ((!hideUnavailablePlanningControls || style != null) && (compactPlanningControls || collapseForLargeText)) FilledTonalButton(
             onClick = { controlsExpanded = !controlsExpanded }, colors = mapButtonColors,
             modifier = Modifier.heightIn(min = 48.dp).testTag("coverage-map-controls"),
         ) { Text(if (controlsExpanded) "Hide controls" else "Map controls") }
@@ -652,21 +669,35 @@ private fun MapMessage(
     title: String,
     detail: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onRetry: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = modifier.padding(24.dp),
+        modifier = modifier.padding(8.dp).testTag("map-message"),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 6.dp,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
+        if (compact) Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                modifier = Modifier.testTag("map-message-title"))
+            Text("·", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(detail, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("map-message-detail").semantics {
+                    contentDescription = "Choose a map source in Maps settings. Telemetry is still available."
+                })
+        } else Column(
+            // A landscape planning map can be shallow at large text. Keep its status
+            // readable and let the explanation/retry scroll rather than clip the whole card.
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(title, style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("map-message-title"))
             Text(
                 detail,
+                modifier = Modifier.testTag("map-message-detail"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

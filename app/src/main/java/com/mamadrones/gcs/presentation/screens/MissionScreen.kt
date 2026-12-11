@@ -203,6 +203,7 @@ fun MissionScreen(
     var libraryOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var libraryDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var editorTab by rememberSaveable { mutableStateOf("Route") }
+    var planningHelpOpen by remember { mutableStateOf(false) }
     var showFileActions by rememberSaveable { mutableStateOf(false) }
     var planningSpeedInput by rememberSaveable { mutableStateOf("") }
     var jumpWaypointInput by rememberSaveable { mutableStateOf("") }
@@ -258,6 +259,7 @@ fun MissionScreen(
             coverageLines = coverage.mapLines,
             coverageGapSamples = coverage.mapGapSamples,
             compactPlanningControls = compactControls,
+            hideUnavailablePlanningControls = true,
             styleUrl = mapStyleUrl,
             onWaypointRequested = if (canAdd) { lat, lon -> openEditor(null, lat, lon) } else null,
             onWaypointSelected = if (plan.editable) { id ->
@@ -312,20 +314,20 @@ fun MissionScreen(
         // Leave room for the local file toolbar and editor padding in a short landscape window.
         val coverageDiagramHeight = (maxHeight - 72.dp).coerceIn(80.dp, 260.dp)
         Column(Modifier.fillMaxSize()) {
-            if (!inlineLargeTextHeader) Surface(color = MaterialTheme.colorScheme.surface) {
+            if (!inlineLargeTextHeader) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 if (enlargedMobileHeader) {
                     val draftSummary = "${plan.draft.waypoints.size} points · ${String.format(Locale.US, "%.0f", plan.draft.distanceMeters)} m · Local only"
                     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { showFileActions = !showFileActions },
+                            OutlinedButton(onClick = { showFileActions = !showFileActions },
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("mission-file-menu")) {
                                 Text(if (showFileActions) "Close files" else "File / Library")
                             }
-                            Button(onClick = { onAction(MissionPlanAction.Save) },
-                                enabled = plan.editable && (plan.dirty || plan.recoveryCleanupFailed),
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("mission-save")) { Text("Save draft") }
+                            PlanSaveButton(plan.editable && (plan.dirty || plan.recoveryCleanupFailed)) {
+                                onAction(MissionPlanAction.Save)
+                            }
                         }
                         Column(Modifier.fillMaxWidth()) {
                             Text(plan.draft.name, style = MaterialTheme.typography.titleSmall)
@@ -335,16 +337,17 @@ fun MissionScreen(
                 } else {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { showFileActions = !showFileActions }, modifier = Modifier.heightIn(min = 48.dp).testTag("mission-file-menu")) {
+                        OutlinedButton(onClick = { showFileActions = !showFileActions }, modifier = Modifier.heightIn(min = 48.dp).testTag("mission-file-menu")) {
                             Text(if (showFileActions) "Close files" else "File / Library")
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(plan.draft.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                            Text(plan.draft.name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
                             Text("${plan.draft.waypoints.size} points · ${String.format(Locale.US, "%.0f", plan.draft.distanceMeters)} m · Local only",
                                 style = MaterialTheme.typography.labelSmall)
                         }
-                        Button(onClick = { onAction(MissionPlanAction.Save) }, enabled = plan.editable && (plan.dirty || plan.recoveryCleanupFailed),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("mission-save")) { Text("Save draft") }
+                        PlanSaveButton(plan.editable && (plan.dirty || plan.recoveryCleanupFailed)) {
+                            onAction(MissionPlanAction.Save)
+                        }
                     }
                 }
             }
@@ -363,23 +366,35 @@ fun MissionScreen(
                     if (inlineLargeTextHeader) {
                         // Keep the route controls reachable without consuming the entire short viewport.
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { showFileActions = !showFileActions },
+                            OutlinedButton(onClick = { showFileActions = !showFileActions },
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("mission-file-menu")) {
                                 Text(if (showFileActions) "Close files" else "File / Library")
                             }
-                            Button(onClick = { onAction(MissionPlanAction.Save) },
-                                enabled = plan.editable && (plan.dirty || plan.recoveryCleanupFailed),
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("mission-save")) { Text("Save draft") }
+                            PlanSaveButton(plan.editable && (plan.dirty || plan.recoveryCleanupFailed)) {
+                                onAction(MissionPlanAction.Save)
+                            }
                         }
                         Text(plan.draft.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleSmall)
                         Text("${plan.draft.waypoints.size} points · ${String.format(Locale.US, "%.0f", plan.draft.distanceMeters)} m · Local only",
                             maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                     }
-                    if (!shortLandscape) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Route", "Field outline", "Coverage", "Review").forEach { tab ->
-                            FilterChip(selected = editorTab == tab, onClick = { editorTab = tab }, label = { Text(tab) },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("mission-tab-$tab"))
+                    if (!shortLandscape) {
+                        if (wide) {
+                            // The fixed-width editor needs every destination visible at large text.
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                maxItemsInEachRow = 2,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Route", "Field outline", "Coverage", "Review").forEach { tab ->
+                                    FilterChip(selected = editorTab == tab, onClick = { editorTab = tab }, label = { Text(tab) },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("mission-tab-$tab"))
+                                }
+                            }
+                        } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Route", "Field outline", "Coverage", "Review").forEach { tab ->
+                                FilterChip(selected = editorTab == tab, onClick = { editorTab = tab }, label = { Text(tab) },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("mission-tab-$tab"))
+                            }
                         }
                     }
                     Text(when {
@@ -497,15 +512,25 @@ fun MissionScreen(
                     item(key = "coverage-result-item") { FieldCoverageResult(coverage.result, coverageDiagramHeight) }
                 }
                 if (editorTab == "Route") item {
-                    Text("${plan.draft.waypoints.size} / ${MissionDraft.MAX_WAYPOINTS} waypoints · ${String.format(Locale.US, "%.0f", plan.draft.distanceMeters)} m",
-                        style = MaterialTheme.typography.titleSmall)
-                    Text(if (waypointCount == 0)
-                        "Long-press the map or enter coordinates to add a waypoint. Distance is straight-line; terrain and obstacles are not checked."
-                    else
-                        "Orange points and line are the local draft. Tap a numbered point to edit it; long-press the map to add one, or enter coordinates below. Distance is straight-line; terrain and obstacles are not checked.",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text("Route waypoints", style = MaterialTheme.typography.titleSmall)
+                    Text("Terrain and obstacles are not checked.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (plan.editable && waypointCount >= MissionDraft.MAX_WAYPOINTS) Text(
+                        "${MissionDraft.MAX_WAYPOINTS}-waypoint limit reached. Remove a waypoint to add another.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("mission-route-limit"))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { openEditor(null, null, null) }, enabled = canAdd,
-                        modifier = Modifier.testTag("mission-add")) { Text("Add coordinates") }
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("mission-add")) { Text("Add coordinates") }
+                    TextButton(onClick = { planningHelpOpen = !planningHelpOpen },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("mission-planning-help")) {
+                        Text(if (planningHelpOpen) "Hide planning help" else "Planning help")
+                    }
+                    }
+                    if (planningHelpOpen) Text(
+                        "Long-press the map or use Add coordinates to add a waypoint. Tap an orange numbered point to edit it. Orange lines show your local route; distances are straight-line estimates. A route can contain up to ${MissionDraft.MAX_WAYPOINTS} waypoints.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.testTag("mission-planning-help-content"))
                     if (waypointCount > 0 && !shortLandscape) {
                         Text("Jump to waypoint", style = MaterialTheme.typography.titleSmall)
                         OutlinedTextField(
@@ -1095,6 +1120,13 @@ fun MissionScreen(
             dismissButton = { TextButton(onClick = { onAction(MissionPlanAction.CancelBackupRestore) }, enabled = !plan.saving) { Text("Cancel") } }
         )
     }
+}
+
+@Composable
+private fun PlanSaveButton(enabled: Boolean, onClick: () -> Unit) {
+    val modifier = Modifier.heightIn(min = 48.dp).testTag("mission-save")
+    if (enabled) Button(onClick = onClick, modifier = modifier) { Text("Save draft") }
+    else OutlinedButton(onClick = onClick, enabled = false, modifier = modifier) { Text("Save draft") }
 }
 
 private const val MAX_ROUTE_FILE_CHARS = 256_000

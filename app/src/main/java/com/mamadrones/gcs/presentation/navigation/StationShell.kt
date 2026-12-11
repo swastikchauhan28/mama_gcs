@@ -49,8 +49,15 @@ private val connectionPages = listOf(
 @Composable
 private fun ConnectionShortcut(status: VehicleConnectionState, onNavigate: (String) -> Unit) {
     var linksOpen by remember { mutableStateOf(false) }
+    val statusColor = when (status) {
+        VehicleConnectionState.CONNECTED -> MaterialTheme.colorScheme.secondary
+        VehicleConnectionState.CONNECTING, VehicleConnectionState.DEGRADED -> MaterialTheme.colorScheme.tertiary
+        VehicleConnectionState.ERROR -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Box {
-        TextButton(onClick = { linksOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("connection-shortcut")) {
+        AssistChip(onClick = { linksOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("connection-shortcut"),
+            colors = AssistChipDefaults.assistChipColors(labelColor = statusColor), label = {
             Text(when (status) {
                 VehicleConnectionState.CONNECTED -> "● Connected"
                 VehicleConnectionState.CONNECTING -> "Connecting…"
@@ -58,7 +65,7 @@ private fun ConnectionShortcut(status: VehicleConnectionState, onNavigate: (Stri
                 VehicleConnectionState.ERROR -> "Link error · Setup"
                 else -> "Disconnected · Connect"
             }, style = MaterialTheme.typography.labelMedium)
-        }
+        })
         DropdownMenu(expanded = linksOpen, onDismissRequest = { linksOpen = false }) {
             Text("CHOOSE LINK SETUP", Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
             connectionPages.forEach { page ->
@@ -73,9 +80,10 @@ private fun ConnectionShortcut(status: VehicleConnectionState, onNavigate: (Stri
 
 @Composable
 private fun VehicleSelector(vehicle: VehicleState, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.testTag("vehicle-selector")) {
-        Text(vehicle.displayName ?: vehicle.systemId?.let { "Rover · SYS $it" } ?: "No rover selected",
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).testTag("vehicle-selector"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+        Text(vehicle.displayName ?: vehicle.systemId?.let { "Rover · SYS $it" } ?: "Rover details",
+            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -111,19 +119,21 @@ fun StationShell(
         val wide = maxWidth >= 720.dp
         val enlargedWideHeader = wide && LocalDensity.current.fontScale >= 1.8f
         Column(Modifier.fillMaxSize()) {
-            Surface(shadowElevation = 2.dp) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
-                            TextButton(onClick = { menuOpen = true }, modifier = Modifier.heightIn(min = 52.dp).testTag("station-menu")) {
+                            FilledTonalButton(onClick = { menuOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("station-menu"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
                                 MamaIcon(ConsoleIcon.DASHBOARD)
-                                if (wide && !enlargedWideHeader) Text("  MAMA GCS", style = MaterialTheme.typography.titleSmall)
+                                if (wide && !enlargedWideHeader) Text("  MAMA GCS", style = MaterialTheme.typography.labelLarge)
                                 else Text(" Menu", style = MaterialTheme.typography.labelMedium)
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 Text("ROVER GROUND STATION", Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
                                 if (enlargedWideHeader) DropdownMenuItem(
-                                    text = { Text(vehicle.displayName ?: vehicle.systemId?.let { "Rover · SYS $it" } ?: "No rover selected") },
+                                    text = { Text(vehicle.displayName ?: vehicle.systemId?.let { "Rover · SYS $it" } ?: "Rover details") },
                                     onClick = { menuOpen = false; onVehicleDetails() },
                                     modifier = Modifier.testTag("vehicle-selector"),
                                 )
@@ -139,8 +149,8 @@ fun StationShell(
                             }
                         }
                         if (wide && !enlargedWideHeader) VehicleSelector(vehicle, onVehicleDetails)
-                        Text(workspace, Modifier.weight(1f).padding(horizontal = 8.dp).testTag("workspace-title"),
-                            style = MaterialTheme.typography.titleSmall,
+                        Text(workspace, Modifier.weight(1f).padding(horizontal = 4.dp).testTag("workspace-title"),
+                            style = MaterialTheme.typography.titleMedium,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis)
                         if (wide) ConnectionShortcut(live.connectionStatus, onNavigate)
@@ -149,6 +159,7 @@ fun StationShell(
                         horizontalArrangement = Arrangement.End) {
                         ConnectionShortcut(live.connectionStatus, onNavigate)
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             if (pages.isNotEmpty() || route == "mission") {
@@ -166,8 +177,8 @@ fun StationShell(
                                             .testTag("category-${page.route}"))
                                 }
                             }
-                        } else Text(if (route == "mission") "LOCAL PLAN · Not uploaded to rover" else "${pages.firstOrNull { it.route == route }?.title.orEmpty()} · Rover station",
-                            style = MaterialTheme.typography.labelMedium)
+                        } else Text(if (route == "mission") "Local plan · Not uploaded to rover" else pages.firstOrNull { it.route == route }?.title.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -184,15 +195,17 @@ fun StationShell(
                 Box(Modifier.weight(1f).fillMaxHeight()) { content() }
             }
             // Persistent, truthful safety status, not a simulated emergency-stop control.
-            Surface(color = MaterialTheme.colorScheme.errorContainer) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (wide) "MONITORING ONLY · App emergency stop unavailable · Use the physical safety system"
-                        else "App stop unavailable · Physical safety required",
-                        Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text("Monitor only · App stop unavailable · Use physical stop",
+                        Modifier.weight(1f).testTag("station-safety-status"), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { onNavigate("control") }, modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) {
-                        Text("Safety ›", color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("Safety ›")
                     }
+                }
                 }
             }
         }

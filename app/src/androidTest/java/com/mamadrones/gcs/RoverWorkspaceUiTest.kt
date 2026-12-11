@@ -61,7 +61,7 @@ class RoverWorkspaceUiTest {
             compose.onNodeWithTag("classic-refresh").performScrollTo().assertIsDisplayed()
             capture("station-classic-landscape")
             compose.onNodeWithTag("category-map-settings").performScrollTo().performClick()
-            compose.onNodeWithText("OFFLINE REGIONS").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Offline field maps").performScrollTo().assertIsDisplayed()
             compose.openWorkspace("diagnostics")
             compose.onNodeWithTag("category-telemetry").performScrollTo().performClick()
             compose.onNodeWithText("Vehicle measurements and receive ages").assertIsDisplayed()

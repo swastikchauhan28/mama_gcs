@@ -18,12 +18,12 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.domain.model.BatteryEvidence
 import com.mamadrones.gcs.domain.model.BatteryFreshness
 import com.mamadrones.gcs.domain.model.VehicleState
+import com.mamadrones.gcs.domain.model.VehicleConnectionState
 import com.mamadrones.gcs.domain.model.MapPositionEvidence
 import com.mamadrones.gcs.domain.model.MapPositionStatus
 import com.mamadrones.gcs.domain.model.GpsFix
@@ -122,7 +122,7 @@ internal fun AutopilotWarningBanner(state: VehicleState, onOpenMessages: () -> U
 internal fun RoverInstrumentBar(state: VehicleState, onShowInstruments: () -> Unit) {
     val live = state.forDisplay()
     val batteryClock = rememberBatteryClock()
-    Surface(shadowElevation = 2.dp) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         BoxWithConstraints(Modifier.fillMaxWidth().testTag("rover-instrument-bar")) {
             if (maxWidth < 600.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
@@ -131,7 +131,7 @@ internal fun RoverInstrumentBar(state: VehicleState, onShowInstruments: () -> Un
                         MoreInstrumentsButton(onShowInstruments)
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Instrument("HEADING", live.headingDegrees.reading("°"),
+                        Instrument("Heading", live.headingDegrees.reading("°"),
                             Modifier.weight(1f).testTag("rover-heading-reading"))
                         HeadingInstrument(live.headingDegrees)
                     }
@@ -144,12 +144,12 @@ internal fun RoverInstrumentBar(state: VehicleState, onShowInstruments: () -> Un
                         if (enlargedWideText) {
                             // The fixed compass carries heading. GPS remains visible next to speed;
                             // battery and other full readings stay in More instead of clipping.
-                            Instrument("GPS", live.gps.fix.name.replace('_', ' '), Modifier.testTag("rover-gps-reading"))
+                            Instrument("GPS / RTK", live.gps.fix.name.replace('_', ' '), Modifier.testTag("rover-gps-reading"))
                         } else {
-                            Instrument("HEADING", live.headingDegrees.reading("°"), Modifier.testTag("rover-heading-reading"))
-                            Instrument("BATTERY (SYS)", aggregateBatteryText(state, batteryClock))
-                            Instrument("GPS", live.gps.fix.name.replace('_', ' '))
-                            Instrument("DIRECTION", live.direction.name)
+                            Instrument("Heading", live.headingDegrees.reading("°"), Modifier.testTag("rover-heading-reading"))
+                            Instrument("System battery", aggregateBatteryText(state, batteryClock))
+                            Instrument("GPS / RTK", live.gps.fix.name.replace('_', ' '))
+                            // Direction remains in More; this duplicate clipped behind the fixed dial.
                         }
                     }
                     HeadingInstrument(live.headingDegrees)
@@ -169,9 +169,12 @@ private fun MoreInstrumentsButton(onClick: () -> Unit) {
 
 @Composable
 fun Instrument(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.semantics(mergeDescendants = true) {}.padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+    Surface(modifier.semantics(mergeDescendants = true) {}, color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.small) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+        }
     }
 }
 
@@ -181,10 +184,12 @@ private fun HeadingInstrument(heading: Double?) {
     val validHeading = heading?.takeIf { it.isFinite() }
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
-    Box(Modifier.size(64.dp).testTag("rover-heading").semantics(mergeDescendants = true) {
+    val enlargedText = LocalDensity.current.fontScale >= 1.8f
+    val dialAlignment = if (enlargedText) Alignment.BottomCenter else Alignment.Center
+    Box(Modifier.width(64.dp).height(if (enlargedText) 96.dp else 64.dp).testTag("rover-heading").semantics(mergeDescendants = true) {
         contentDescription = validHeading?.let { "Rover heading ${it.reading("degrees")}; north fixed" } ?: "Rover heading unknown"
-    }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+    }) {
+        Canvas(Modifier.size(64.dp).align(dialAlignment).padding(5.dp)) {
             val radius = size.minDimension / 2f
             drawCircle(ink.copy(alpha = 0.45f), radius, style = Stroke(1.dp.toPx()))
             repeat(12) { index ->
@@ -205,8 +210,11 @@ private fun HeadingInstrument(heading: Double?) {
                 }
             }
         }
-        if (validHeading == null) Text("?", style = MaterialTheme.typography.titleMedium)
-        Text("N", Modifier.align(Alignment.TopCenter), style = MaterialTheme.typography.labelSmall)
+        if (validHeading == null) Box(Modifier.size(64.dp).align(dialAlignment), contentAlignment = Alignment.Center) {
+            Text("?", Modifier.testTag("rover-heading-unknown"), style = MaterialTheme.typography.titleMedium)
+        }
+        Text("N", Modifier.align(Alignment.TopCenter).testTag("rover-heading-north"),
+            style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -268,7 +276,9 @@ fun MapWorkspace(
         ) {
             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
-                if (largeTextWide) {
+                if (live.connectionStatus == VehicleConnectionState.DISCONNECTED) {
+                    Text("Rover disconnected", style = MaterialTheme.typography.labelMedium)
+                } else if (largeTextWide) {
                     Text("MODE ${live.mode ?: "UNKNOWN"}", style = MaterialTheme.typography.labelMedium)
                     Text(arming, style = MaterialTheme.typography.labelMedium)
                 } else Text("${live.mode ?: "MODE UNKNOWN"} · $arming", style = MaterialTheme.typography.labelMedium)
@@ -290,7 +300,9 @@ fun MapWorkspace(
 
 @Composable
 private fun MapAction(label: String, icon: ConsoleIcon, onClick: () -> Unit) {
-    TextButton(onClick = onClick, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+    TextButton(onClick = onClick, shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             MamaIcon(icon)
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,

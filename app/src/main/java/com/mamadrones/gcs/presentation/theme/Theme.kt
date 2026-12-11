@@ -13,31 +13,46 @@ import androidx.compose.ui.unit.sp
 import com.mamadrones.gcs.domain.model.ThemeMode
 
 object MamaColors {
+    // Lime marks actions; teal marks observed health. Keep caution and faults separate.
     val Dark = darkColorScheme(
-        primary = Color(0xFFF1BD69), onPrimary = Color(0xFF382400),
-        primaryContainer = Color(0xFF61451A), onPrimaryContainer = Color(0xFFFFDEAC),
-        secondary = Color(0xFF84DDB4), secondaryContainer = Color(0xFF164432),
-        background = Color(0xFF0C1219), onBackground = Color(0xFFE5EDF6),
-        surface = Color(0xFF151E28), onSurface = Color(0xFFE5EDF6),
-        surfaceTint = Color(0xFFF1BD69), surfaceContainer = Color(0xFF192330),
-        surfaceContainerLow = Color(0xFF151E28), surfaceContainerHigh = Color(0xFF202C39),
-        surfaceContainerHighest = Color(0xFF273546), surfaceContainerLowest = Color(0xFF080E15),
-        surfaceVariant = Color(0xFF202C39), onSurfaceVariant = Color(0xFFADBCCD),
-        outline = Color(0xFF607387), outlineVariant = Color(0xFF314153),
-        error = Color(0xFFFFB4B4), errorContainer = Color(0xFF53282D), onErrorContainer = Color(0xFFFFDBDC)
+        primary = Color(0xFFC8F26A), onPrimary = Color(0xFF1B2B09),
+        primaryContainer = Color(0xFF334A18), onPrimaryContainer = Color(0xFFE7F9C2),
+        secondary = Color(0xFF7FD6A9), onSecondary = Color(0xFF103B2A),
+        secondaryContainer = Color(0xFF1A4833), onSecondaryContainer = Color(0xFFD7F5E2),
+        tertiary = Color(0xFFF0C77C), onTertiary = Color(0xFF3A2A0E),
+        tertiaryContainer = Color(0xFF554019), onTertiaryContainer = Color(0xFFFFE7B8),
+        background = Color(0xFF0A100C), onBackground = Color(0xFFECF3E9),
+        surface = Color(0xFF141D17), onSurface = Color(0xFFECF3E9),
+        surfaceTint = Color(0xFFC8F26A), surfaceContainer = Color(0xFF1B281E),
+        surfaceContainerLow = Color(0xFF141D17), surfaceContainerHigh = Color(0xFF27362A),
+        surfaceContainerHighest = Color(0xFF314335), surfaceContainerLowest = Color(0xFF080D09),
+        surfaceBright = Color(0xFF374A3B), surfaceDim = Color(0xFF0A100C),
+        surfaceVariant = Color(0xFF27362A), onSurfaceVariant = Color(0xFFB8C9BB),
+        outline = Color(0xFF899D8C), outlineVariant = Color(0xFF3D5141),
+        error = Color(0xFFF9B8B7), onError = Color(0xFF5A111A),
+        errorContainer = Color(0xFF512528), onErrorContainer = Color(0xFFFFDBD9),
+        inverseSurface = Color(0xFFECF3E9), inverseOnSurface = Color(0xFF1A271D),
+        inversePrimary = Color(0xFF416A15)
     )
     val Light = lightColorScheme(
-        primary = Color(0xFF865B1D), onPrimary = Color.White,
-        primaryContainer = Color(0xFFFFDEAC), onPrimaryContainer = Color(0xFF382400),
-        secondary = Color(0xFF176746), secondaryContainer = Color(0xFFBAEED7),
-        background = Color(0xFFF4F4F2), onBackground = Color(0xFF202420),
-        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF152331),
-        surfaceTint = Color(0xFF865B1D), surfaceContainer = Color(0xFFECEDE9),
-        surfaceContainerLow = Color(0xFFF7F7F4), surfaceContainerHigh = Color(0xFFE3E5DF),
-        surfaceContainerHighest = Color(0xFFDADDD5), surfaceContainerLowest = Color.White,
-        surfaceVariant = Color(0xFFE3E5DF), onSurfaceVariant = Color(0xFF4F554C),
-        outline = Color(0xFF65798D), outlineVariant = Color(0xFFBCCBD8),
-        error = Color(0xFFA32132), errorContainer = Color(0xFFFFDADD), onErrorContainer = Color(0xFF701728)
+        primary = Color(0xFF416A15), onPrimary = Color.White,
+        primaryContainer = Color(0xFFDDF3B7), onPrimaryContainer = Color(0xFF213A0A),
+        secondary = Color(0xFF126B49), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFD8F2E2), onSecondaryContainer = Color(0xFF10442F),
+        tertiary = Color(0xFF805000), onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFFFE8BD), onTertiaryContainer = Color(0xFF4D3100),
+        background = Color(0xFFF4F7EF), onBackground = Color(0xFF1B2B1E),
+        surface = Color.White, onSurface = Color(0xFF1B2B1E),
+        surfaceTint = Color(0xFF416A15), surfaceContainer = Color(0xFFECF2E9),
+        surfaceContainerLow = Color(0xFFF8FBF5), surfaceContainerHigh = Color(0xFFE3ECE0),
+        surfaceContainerHighest = Color(0xFFD8E5D5), surfaceContainerLowest = Color.White,
+        surfaceBright = Color.White, surfaceDim = Color(0xFFD8E5D5),
+        surfaceVariant = Color(0xFFE3ECE0), onSurfaceVariant = Color(0xFF4C6250),
+        outline = Color(0xFF687D6A), outlineVariant = Color(0xFFB9C9B6),
+        error = Color(0xFFB32632), onError = Color.White,
+        errorContainer = Color(0xFFFDE7E7), onErrorContainer = Color(0xFF781B26),
+        inverseSurface = Color(0xFF243328), inverseOnSurface = Color(0xFFF2F7EF),
+        inversePrimary = Color(0xFFC8F26A)
     )
 }
 
@@ -48,17 +63,43 @@ object MamaSpacing {
     val touchTarget = 48.dp
 }
 val MamaShapes = Shapes(
-    small = RoundedCornerShape(4.dp), medium = RoundedCornerShape(6.dp), large = RoundedCornerShape(10.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
+
+// Installed Android sans serif remains legible offline and respects the user's font scale.
+// Display is for short rover readings; titles, body and labels retain distinct hierarchy.
 val MamaTypography = Typography(
-    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 34.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.6.sp)
+    displayLarge = fieldTextStyle(42, 50, FontWeight.SemiBold, -0.8f),
+    displayMedium = fieldTextStyle(34, 42, FontWeight.SemiBold, -0.6f),
+    displaySmall = fieldTextStyle(30, 38, FontWeight.SemiBold, -0.4f),
+    headlineLarge = fieldTextStyle(28, 36, FontWeight.SemiBold, -0.4f),
+    headlineMedium = fieldTextStyle(24, 32, FontWeight.SemiBold, -0.3f),
+    headlineSmall = fieldTextStyle(21, 28, FontWeight.SemiBold, -0.2f),
+    titleLarge = fieldTextStyle(20, 26, FontWeight.SemiBold, -0.2f),
+    titleMedium = fieldTextStyle(16, 22, FontWeight.SemiBold),
+    titleSmall = fieldTextStyle(14, 20, FontWeight.SemiBold, 0.1f),
+    bodyLarge = fieldTextStyle(16, 24, FontWeight.Normal),
+    bodyMedium = fieldTextStyle(14, 20, FontWeight.Normal, 0.1f),
+    bodySmall = fieldTextStyle(13, 19, FontWeight.Normal, 0.1f),
+    labelLarge = fieldTextStyle(14, 20, FontWeight.SemiBold, 0.1f),
+    labelMedium = fieldTextStyle(13, 18, FontWeight.Medium, 0.2f),
+    labelSmall = fieldTextStyle(12, 16, FontWeight.Medium, 0.3f)
+)
+
+private fun fieldTextStyle(size: Int, lineHeight: Int, weight: FontWeight, tracking: Float = 0f) = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = tracking.sp
 )
 
 @Composable
-fun MamaGcsTheme(theme: ThemeMode = ThemeMode.LIGHT, content: @Composable () -> Unit) {
+fun MamaGcsTheme(theme: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
     val dark = theme == ThemeMode.DARK || (theme == ThemeMode.SYSTEM && isSystemInDarkTheme())
     MaterialTheme(colorScheme = if (dark) MamaColors.Dark else MamaColors.Light, typography = MamaTypography, shapes = MamaShapes, content = content)
 }

@@ -35,16 +35,18 @@ fun RoverSpeedPanel(assessment: RoverSpeedAssessment, compact: Boolean = false, 
         // At enlarged landscape text, leave enough width for the safety state to stay on one line.
         modifier = (if (compact) Modifier.width(if (dense) 340.dp else 220.dp) else Modifier.fillMaxWidth())
             .testTag("rover-speed-monitor"),
-        color = if (exceeded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+        color = if (exceeded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (exceeded) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(status, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
                 modifier = Modifier.testTag("rover-speed-status"))
             Text(assessment.speedKmh?.let { String.format(Locale.US, "%.2f km/h", it) } ?: "UNKNOWN",
-                style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("rover-speed-value"))
+                style = (if (compact && dense) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                    .copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.testTag("rover-speed-value"))
             if (!compact) {
                 assessment.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("rover-speed-reason")) }
