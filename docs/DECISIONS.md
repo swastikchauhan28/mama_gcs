@@ -1,5 +1,13 @@
 # Decisions and alternatives
 
+## D-280-01: Make RTK stream and receiver status readable at a glance
+
+- Date: 2026-12-11. The owner approved a landscape RTK/GPS Inject refinement after Phase 279. Baseline HEAD `d35121808d7cc432e9f52950930f9a10d00931ed`; unrelated dirty files are present and must remain untouched. Model identifier unavailable.
+- Goal: present caster input, validated/forwarded RTCM and Cube GPS fix as clearly grouped summaries, with detailed stream types and timestamped session history available below. Use responsive wrapping for normal and enlarged text in landscape. Keep all existing test tags and exact counters that callers/tests depend on.
+- Alternatives: retain the long diagnostic list (key evidence is hard to scan); remove detail (loses troubleshooting evidence); create a separate RTK destination (adds navigation and duplicates state). Keep the existing screen and immutable session state, group the overview and retain expandable details.
+- Boundaries and risks: this is display-only. Preserve current NTRIP state, status strings, GGA choice, credentials handling, correction parsing/sending, Bluetooth/TCP ownership, receiver telemetry and safety copy. No new persistent or derived state, transport, permission, dependency or network behavior. At enlarged text, wrapping and card height can still consume vertical space; preserve scrolling and touch targets.
+- Verification: retain existing diagnostics tags/counters; run project-approved relevant synthetic UI/build checks and inspect landscape captures at 1× and 2× if the existing healthy emulator supports them. No caster, phone credential, Cube or hardware action. Rollback is a scoped inverse of the RTK presentation changes with no data migration. No commit/push authorized by this decision.
+
 ## D-279-01: Refine landscape rover typography and Material components
 
 - Date: 2026-12-10. The owner said the current forest/lime screen still looks unfinished and requested typography and current Material design libraries. Baseline HEAD `94efe2bd8d0deb7a4ad8bb8a29f5e4e0f13a6fa1` with pre-existing Phase 276–278 and older dirty files preserved. Model identifier unavailable.

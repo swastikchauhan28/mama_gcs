@@ -1,12 +1,16 @@
 package com.mamadrones.gcs.presentation.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +32,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Session observations only; no URL, coordinate or raw packet reaches this panel. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
     var showAllEvents by remember { mutableStateOf(false) }
@@ -39,19 +44,22 @@ fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
             if (latest == null) {
                 Text("Start NTRIP to collect timestamped diagnostics.")
             } else {
-                Text("Live summary", style = MaterialTheme.typography.titleSmall)
-                Text("Cube GPS ${fixLabel(latest.gpsFix)} for ${duration(log.currentFixDurationMillis)}" +
-                    if (latest.gpsFresh) "" else " · stale/unavailable",
-                    modifier = Modifier.testTag("rtk-summary-fix"))
-                Text("Caster ${latest.casterBitsPerSecond} bps · ${latest.casterBytesTotal} B total" +
-                    " · RTCM output ${latest.forwardedBitsPerSecond} bps",
-                    modifier = Modifier.testTag("rtk-summary-stream"))
-                Text("${latest.validatedFrames} validated · ${latest.forwardedFrames} forwarded" +
-                    " · ${latest.rejectedFrames} rejected · GGA writes ${latest.ggaWrites}",
-                    modifier = Modifier.testTag("rtk-summary-counts"))
-                Text("Satellites ${latest.satellites ?: "?"} · HDOP ${hdop(latest)}" +
-                    " · GPS age ${latest.gpsAgeMillis?.let(::duration) ?: "?"}",
-                    modifier = Modifier.testTag("rtk-summary-gps"))
+                Text("Live receiver and stream", style = MaterialTheme.typography.titleSmall)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SummaryMetric("Cube GPS ${fixLabel(latest.gpsFix)} for ${duration(log.currentFixDurationMillis)}" +
+                        if (latest.gpsFresh) "" else " · stale/unavailable",
+                        Modifier.weight(1f).widthIn(min = 152.dp), "rtk-summary-fix")
+                    SummaryMetric("Caster ${latest.casterBitsPerSecond} bps · ${latest.casterBytesTotal} B total" +
+                        " · RTCM output ${latest.forwardedBitsPerSecond} bps",
+                        Modifier.weight(1f).widthIn(min = 152.dp), "rtk-summary-stream")
+                    SummaryMetric("${latest.validatedFrames} validated · ${latest.forwardedFrames} forwarded" +
+                        " · ${latest.rejectedFrames} rejected · GGA writes ${latest.ggaWrites}",
+                        Modifier.weight(1f).widthIn(min = 152.dp), "rtk-summary-counts")
+                    SummaryMetric("Satellites ${latest.satellites ?: "?"} · HDOP ${hdop(latest)}" +
+                        " · GPS age ${latest.gpsAgeMillis?.let(::duration) ?: "?"}",
+                        Modifier.weight(1f).widthIn(min = 152.dp), "rtk-summary-gps")
+                }
                 Text(guidance(log), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("rtk-summary-guidance"))
 
@@ -104,6 +112,15 @@ fun RtkSessionLogPanel(log: RtkSessionSnapshot, modifier: Modifier = Modifier) {
                 " this log cannot prove the cause or field accuracy.",
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+private fun SummaryMetric(value: String, modifier: Modifier = Modifier, tag: String) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small) {
+        Text(value, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).testTag(tag),
+            style = MaterialTheme.typography.labelLarge)
     }
 }
 

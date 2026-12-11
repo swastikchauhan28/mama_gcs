@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-11 — Phase 280 landscape RTK status hierarchy
+
+- Done: grouped caster input, app-forwarded RTCM rate, correction counts, Cube-reported GPS fix, and GPS quality into responsive summary tiles on the existing RTK panels. Detailed caster timing, RTCM groups/types, and timestamped session events/trends remain below. Data flow and all send/network behavior remain unchanged. See [Phase 280](phase-280-report.md) and D-280-01.
+- Verification: `:app:compileDebugKotlin --offline --no-daemon --max-workers=1 --console=plain` passed with existing kapt and deprecation warnings. `git diff --check` passed. No UI test, visual capture, live caster, Cube or phone check has been run in this phase.
+- In progress: synthetic landscape UI tests and visual inspection remain open; no operator data was changed.
+- Broken or risky: long labels can grow vertically at enlarged font scale; the panels rely on their existing vertical scroll. No physical acceptance is implied.
+- Next: perform a synthetic 1×/2× landscape display check when requested/available, then review and commit separately if requested.
+- Do not touch: caster URL/credentials, route data, Bluetooth/TCP state, Cube settings, correction/command gates, or unrelated dirty reports and output assets. No commit or push requested.
+
 ## 2026-12-11 — Phase 279 landscape Material and typography refinement
 
 - Done: refined the forest/lime rover UI typography, made shell/navigation/instrument controls consistent with Material 3, balanced Plan tabs in the fixed landscape panel, centered Plan's unconfigured-map guidance and hid unusable Plan map controls until a map style loads. Removed a clipped duplicate Direction instrument from the compact strip and tightened navigation rail padding so Systems remains readable. Exact status meaning, system font scaling and the physical-stop safety footer remain.

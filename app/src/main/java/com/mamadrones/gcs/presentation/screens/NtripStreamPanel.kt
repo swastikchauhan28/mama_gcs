@@ -1,12 +1,16 @@
 package com.mamadrones.gcs.presentation.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,15 +20,24 @@ import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
 import com.mamadrones.gcs.data.rtk.RtcmSignalGroup
 
 /** Displays only evidence observed in this NTRIP session, with no credential or packet preview. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Modifier = Modifier) {
     OutlinedCard(modifier.fillMaxWidth().testTag("ntrip-stream-panel")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("RTK stream status", style = MaterialTheme.typography.titleMedium)
-            Text("Caster input: ${if (active) stream.casterBitsPerSecond else 0} bps",
-                modifier = Modifier.testTag("ntrip-input-rate"))
-            Text("Caster bytes this session: ${stream.casterBytesTotal}",
-                modifier = Modifier.testTag("ntrip-input-total"))
+            Text("Correction flow", style = MaterialTheme.typography.titleMedium)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StreamMetric("Caster input: ${if (active) stream.casterBitsPerSecond else 0} bps",
+                    Modifier.weight(1f).widthIn(min = 152.dp), "ntrip-input-rate")
+                StreamMetric("Validated RTCM forwarded: ${if (active) stream.forwardedBitsPerSecond else 0} bps",
+                    Modifier.weight(1f).widthIn(min = 152.dp), "ntrip-output-rate")
+                StreamMetric("Validated messages seen: ${stream.validatedFrames} · Forwarded: ${stream.forwardedFrames}",
+                    Modifier.weight(1f).widthIn(min = 152.dp), "ntrip-message-totals")
+                StreamMetric("Caster bytes this session: ${stream.casterBytesTotal}",
+                    Modifier.weight(1f).widthIn(min = 152.dp), "ntrip-input-total")
+            }
+            Text("Stream timing", style = MaterialTheme.typography.titleSmall)
             Text("First caster data: ${stream.firstCasterByteDelayMillis?.let { "${elapsedText(it)} after acceptance" }
                 ?: if (stream.sessionEnded) "none observed" else "waiting"}",
                 modifier = Modifier.testTag("ntrip-first-byte"))
@@ -33,15 +46,11 @@ fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Mod
                 else if (stream.connectedAtElapsedMillis != null) "caster accepted; active"
                 else if (active) "connecting" else "not started"}",
                 modifier = Modifier.testTag("ntrip-session-timing"))
-            Text("Validated RTCM forwarded: ${if (active) stream.forwardedBitsPerSecond else 0} bps",
-                modifier = Modifier.testTag("ntrip-output-rate"))
-            Text("Validated messages seen: ${stream.validatedFrames} · Forwarded: ${stream.forwardedFrames}",
-                modifier = Modifier.testTag("ntrip-message-totals"))
             HorizontalDivider()
             Text("RTCM groups observed", style = MaterialTheme.typography.titleSmall)
             RtcmSignalGroup.entries.forEach { group ->
                 Text("${group.label}: ${if (stream.observed(group)) "Seen" else "Not seen"}",
-                    color = if (stream.observed(group)) MaterialTheme.colorScheme.primary
+                    color = if (stream.observed(group)) MaterialTheme.colorScheme.secondary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("ntrip-group-${group.name.lowercase()}"))
             }
@@ -63,6 +72,15 @@ fun NtripStreamPanel(stream: NtripStreamSnapshot, active: Boolean, modifier: Mod
             Text("Rates average up to 5 seconds; the caster byte total counts all post-header data, including data that is not valid RTCM. Forwarded means written by this app; Cube acceptance and RTK fix remain unverified.",
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+private fun StreamMetric(value: String, modifier: Modifier = Modifier, tag: String) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small) {
+        Text(value, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).testTag(tag),
+            style = MaterialTheme.typography.labelLarge)
     }
 }
 
