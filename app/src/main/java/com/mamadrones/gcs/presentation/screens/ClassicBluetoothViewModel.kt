@@ -1,6 +1,9 @@
 package com.mamadrones.gcs.presentation.screens
 
-import androidx.lifecycle.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mamadrones.gcs.data.mavlink.MavlinkSessionFactory
 import com.mamadrones.gcs.data.repository.VehicleRepositoryImpl
 import com.mamadrones.gcs.data.rtk.NmeaGga
@@ -13,6 +16,7 @@ import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
 import com.mamadrones.gcs.data.rtk.RtkSessionSnapshot
 import com.mamadrones.gcs.data.rtk.RtkLogEvent
 import com.mamadrones.gcs.data.rtk.RtkSessionLog
+import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.bluetooth.*
 import com.mamadrones.gcs.domain.model.TelemetryLinkKind
@@ -63,7 +67,8 @@ class ClassicBluetoothViewModel @Inject constructor(
     sessionFactory: MavlinkSessionFactory,
     gate: TelemetryLinkGate,
     private val vehicleRepository: VehicleRepositoryImpl,
-) : ViewModel(), DefaultLifecycleObserver {
+    @ApplicationContext private val appContext: Context,
+) : ViewModel() {
     private val controller = ClassicTelemetryController(devices::createTransport, sessionFactory, viewModelScope, gate)
     private val discovery = MutableStateFlow(ClassicBluetoothUiState())
     private val ntrip = MutableStateFlow(ClassicNtripState())
@@ -77,10 +82,10 @@ class ClassicBluetoothViewModel @Inject constructor(
     @Volatile private var activeNtripLog: RtkSessionLog? = null
 
     init {
-        ProcessLifecycleOwner.get().lifecycle.addObserver(this)
         viewModelScope.launch {
             controller.state.collect { link ->
                 if (!link.active && ntrip.value.active) stopNtrip()
+                if (!link.active) ConnectionKeepaliveService.stop(appContext)
             }
         }
     }
@@ -101,8 +106,13 @@ class ClassicBluetoothViewModel @Inject constructor(
     fun connect(peer: ClassicBluetoothPeer) {
         if (discovery.value.peers.none { it == peer }) return
         discovery.update { it.copy(error = null) }
-        try { controller.connect(peer) }
-        catch (error: Exception) { discovery.update { it.copy(error = error.message ?: "Cannot open Bluetooth link.") } }
+        try {
+            ConnectionKeepaliveService.start(appContext)
+            controller.connect(peer)
+        } catch (error: Exception) {
+            ConnectionKeepaliveService.stop(appContext)
+            discovery.update { it.copy(error = error.message ?: "Cannot open Bluetooth link.") }
+        }
     }
 
     private fun hasFreshClassicHeartbeat(link: BluetoothTransport): Boolean {
@@ -194,10 +204,12 @@ class ClassicBluetoothViewModel @Inject constructor(
                 System.currentTimeMillis()) else it.logEntries) }
     }
 
-    fun disconnect() { stopNtrip(); controller.disconnect() }
-    override fun onStop(owner: LifecycleOwner) = disconnect()
+    fun disconnect() {
+        stopNtrip()
+        controller.disconnect()
+        ConnectionKeepaliveService.stop(appContext)
+    }
     override fun onCleared() {
-        ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
         disconnect()
     }
 

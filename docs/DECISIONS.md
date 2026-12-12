@@ -1,5 +1,14 @@
 # Decisions and alternatives
 
+## D-285-01: Keep Classic Cube telemetry active while Mama GCS is backgrounded
+
+- Date: 2026-12-12. Owner explicitly requested that backgrounding must not disconnect the connected Cube app session, and that Disconnect remains operator-controlled. Baseline `d4176a2d1970a16a686b7d08c25eeac127f37bdb`; unrelated worktree edits are preserved. Model: GPT-6 family; exact build unavailable.
+- Choice: run a non-exported connected-device foreground service, started only by the visible Classic Bluetooth Connect action, to keep the existing Classic/NTRIP Activity ViewModel session alive through normal app backgrounding. Show an ongoing notification; stop the service and session on explicit Disconnect. Do not store secrets or auto-reconnect after unexpected loss/process death.
+- Alternatives: remove the lifecycle callback only (no Android process protection); refactor transport/session ownership completely into a Service (larger and higher-risk). The selected approach is bounded but depends on Activity ViewModel retention while the service keeps the app process important.
+- Boundary: no change to typed RTCM validation / MAVLink 233 write path; generic movement, arming, mode, mission and stop commands remain unavailable. Scope covers Classic Cube telemetry/NTRIP only; other transports remain unchanged.
+- Risks: foreground execution is subject to OS and device policy; radio, network, process death and force-stop still end a session. `START_NOT_STICKY` is intentional; no stale peer/credential reconnect. A persistent notification is required and the operator returns to the app to disconnect.
+- Verification: see [Phase 285](phase-285-report.md). Compile and lint pass; 600 JVM tests passed before a final no-behavior API-check cleanup. The updated Android lifecycle instrumentation compiled but was not run on a device. Rollback is the scoped inverse; no app data migration.
+
 ## D-280-01: Make RTK stream and receiver status readable at a glance
 
 - Date: 2026-12-11. The owner approved a landscape RTK/GPS Inject refinement after Phase 279. Baseline HEAD `d35121808d7cc432e9f52950930f9a10d00931ed`; unrelated dirty files are present and must remain untouched. Model identifier unavailable.

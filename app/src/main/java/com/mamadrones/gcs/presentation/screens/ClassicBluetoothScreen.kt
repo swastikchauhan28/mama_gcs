@@ -147,7 +147,7 @@ fun ClassicBluetoothScreen(
         NtripStreamPanel(state.ntrip.stream, state.ntrip.active)
         ReceiverRtkPanel(vehicle, TelemetryLinkKind.CLASSIC)
         RtkSessionLogPanel(state.ntrip.logEntries)
-        Notice("SESSION SAFETY", "A paired radio and heartbeat do not authenticate the Cube or prove a reverse radio path. Vehicle commands remain unavailable. NTRIP and Bluetooth close when the app goes into the background and do not reconnect automatically.")
+        Notice("SESSION SAFETY", "A paired radio and heartbeat do not authenticate the Cube or prove a reverse radio path. Vehicle commands remain unavailable. The connection stays active while Mama GCS is in the background. Use Disconnect in the app to close it; radio or Android failures can still end the link.")
     }
     selected?.let { peer ->
         AlertDialog(onDismissRequest = { selected = null }, title = { Text("Connect to this remote?") },

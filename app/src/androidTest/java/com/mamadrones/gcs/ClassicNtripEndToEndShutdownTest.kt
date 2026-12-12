@@ -1,6 +1,7 @@
 package com.mamadrones.gcs
 
 import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -40,7 +41,7 @@ import org.junit.Test
 class ClassicNtripEndToEndShutdownTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun backgroundClosesCasterAndRadioBeforeSecondCorrection() {
+    @Test fun backgroundKeepsCasterAndRadioUntilManualDisconnect() {
         val peer = ClassicBluetoothPeer("00:11:22:33:44:55", "Synthetic radio")
         val radio = FakeSerialSocket()
         val source = object : ClassicBluetoothDeviceSource {
@@ -86,7 +87,7 @@ class ClassicNtripEndToEndShutdownTest {
                                 MavlinkSessionFactory { transport, scope ->
                                     MavlinkSession(transport, MavlinkParser(),
                                         MavlinkMessageRouter(repository), repository, scope = scope)
-                                }, TelemetryLinkGate(), repository) as T
+                                }, TelemetryLinkGate(), repository, InstrumentationRegistry.getInstrumentation().targetContext) as T
                     })[ClassicBluetoothViewModel::class.java]
                     vm.refresh()
                     vm.connect(peer)
@@ -104,24 +105,23 @@ class ClassicNtripEndToEndShutdownTest {
                 assertTrue("First validated correction was not sent", radio.firstWrite.await(8, TimeUnit.SECONDS))
                 awaitCondition { vm.state.value.ntrip.sent == 1L }
                 compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-                awaitCondition { !vm.state.value.ntrip.active && !vm.state.value.link.active && radio.closed.get() }
-                assertEquals("Stopped", vm.state.value.ntrip.status)
-                assertNull(vm.state.value.ntrip.target)
+                awaitCondition { vm.state.value.ntrip.active && vm.state.value.link.active && !radio.closed.get() }
                 allowSecond.countDown()
-                assertTrue("Caster socket remained open after background stop", caster.get(8, TimeUnit.SECONDS))
-                assertEquals(1, radio.writes.size)
-                val packet = radio.writes.single()
+                awaitCondition { vm.state.value.ntrip.sent == 2L && radio.writes.size == 2 }
+                assertFalse("Caster closed merely because the app entered background", caster.isDone)
+                compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+                compose.runOnIdle { vm.disconnect() }
+                awaitCondition { !vm.state.value.ntrip.active && !vm.state.value.link.active && radio.closed.get() }
+                assertTrue("Caster socket did not close after explicit Disconnect", caster.get(8, TimeUnit.SECONDS))
+                assertEquals(1, radio.connects.get())
+                assertEquals(1, source.creations.get())
+                assertEquals(2, radio.writes.size)
+                val packet = radio.writes.last()
                 assertEquals(0xfd, packet[0].toInt() and 0xff)
                 assertEquals(233, packet[7].toInt() and 0xff)
                 val length = packet[11].toInt() and 0xff
-                assertArrayEquals(first, packet.copyOfRange(12, 12 + length))
-                compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-                Thread.sleep(1_000)
-                assertFalse(vm.state.value.ntrip.active)
-                assertFalse(vm.state.value.link.active)
-                assertEquals(1, radio.connects.get())
-                assertEquals(1, source.creations.get())
-                assertEquals(1, radio.writes.size)
+                assertArrayEquals(second, packet.copyOfRange(12, 12 + length))
+
             } finally {
                 allowSecond.countDown()
                 compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)

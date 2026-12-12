@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-12 — Phase 285 background Classic Cube/NTRIP continuity
+
+- Done: added a user-started connected-device foreground service and removed Classic Bluetooth/NTRIP disconnect-on-background behavior. An ongoing notification directs the operator back to Mama GCS for manual Disconnect. No credentials or coordinates are persisted; no automatic reconnect or vehicle command was added. See [Phase 285](phase-285-report.md) and D-285-01.
+- Verification: final offline Kotlin and Android-test compilation plus lint passed; lint reported 0 errors and 13 warnings. JVM suite passed 600 tests with no failures/errors/skips before the final no-behavior SDK guard cleanup. Updated background-continuity instrumentation compiles but was not run. No APK was installed on the phone; no Cube or caster was contacted.
+- In progress: run the focused synthetic Android lifecycle test and a secured manual phone background/resume/Disconnect check after the owner stops any active session and authorizes a data-preserving install.
+- Broken or risky: Android force-stop/process death, OS policy, Bluetooth/radio/socket/network loss can still end the session. Service does not restart or reconnect. Scope is Bluetooth Classic/NTRIP; UDP/TCP/BLE retain their prior background behavior.
+- Next: run synthetic lifecycle instrumentation on a healthy existing device, then observe only the Classic link on the secured bench. No movement commands.
+- Do not touch: unrelated dirty files/output, saved phone data, caster credentials, Cube/radio settings or motor outputs.
+
 ## 2026-12-11 — Phase 283 pinned RTK summary
 
 - Done: NTRIP and receiver/session summary rows remain above bounded internal scroll regions for their detailed timings, RTCM messages, events and trends. Added synthetic assertions that scrolling the detail does not hide primary readings. See [Phase 283](phase-283-report.md) and D-283-01.
