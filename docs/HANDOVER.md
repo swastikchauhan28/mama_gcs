@@ -2,10 +2,10 @@
 ## 2026-12-12 — Phase 286 background continuity for remaining links
 
 - Done: extended the connected-device foreground-service policy to UDP, TCP/Wi-Fi and BLE MAVLink sessions. Backgrounding stops BLE discovery scans but preserves an already connected GATT link; manual Disconnect and failed setup stop the relevant link and service. Per-ViewModel owner tokens prevent idle or completed screens from stopping another active session's service. No auto-reconnect, new vehicle command or persistent connection credential was added. See [Phase 286](phase-286-report.md) and D-286-01.
-- Verification: offline `:app:compileDebugKotlin :app:lintDebug` passed. `git diff --check` passed with only existing line-ending warnings. No phone, emulator, Cube, caster or rover test has been run in this phase.
-- In progress: Android phone background/resume/manual-disconnect confirmation remains outstanding.
-- Broken or risky: the service keeps the Activity-scoped ViewModel alive best-effort during normal backgrounding; process death/force-stop, OS policy, BLE/network/radio loss and connection failure can still end a link. Scanning is foreground-only and sessions are not recreated after process death. Phone behavior remains unverified.
-- Next: verify background/resume and manual Disconnect on a healthy device for each available link type.
+- Verification: offline compile/lint and app/test APK assembly passed. The USB A059 phone passed synthetic Classic/NTRIP, TCP and UDP background/resume/manual-disconnect tests (`OK (1 test)` each), using fake radio and localhost endpoints. After the UDP test, Android boot was complete, the launcher returned, no app error/ANR was found, and the service was no longer running. Evidence: `app/build/phase286-phone/`. No Cube/caster/rover hardware was contacted.
+- In progress: BLE transport-specific phone lifecycle check remains outstanding.
+- Broken or risky: the service keeps the Activity-scoped ViewModel alive best-effort during normal backgrounding; process death/force-stop, OS policy, BLE/network/radio loss and connection failure can still end a link. Scanning is foreground-only and sessions are not recreated after process death. Synthetic phone tests cover Classic, TCP and UDP; BLE and physical rover continuity remain unverified.
+- Next: verify background/resume and manual Disconnect for BLE using the same synthetic phone test pattern.
 - Do not touch: unrelated dirty files/output, saved phone data, caster credentials, Cube/radio settings or motor outputs.
 
 ## 2026-12-12 — Phase 285 background Classic Cube/NTRIP continuity
