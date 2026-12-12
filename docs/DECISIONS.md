@@ -1,5 +1,15 @@
 # Decisions and alternatives
 
+## D-286-01: Keep the remaining telemetry links active during normal backgrounding
+
+- Date: 2026-12-12. The owner requested manual-only disconnection; Phase 285 applied that to Classic Bluetooth/NTRIP, and the next scoped step extended it to the established UDP, TCP and BLE telemetry paths. Baseline `d157a35718d08269b373ce9246b94a2c6e44c86b`; unrelated worktree edits remain. Model: GPT-6 family; exact build unavailable.
+- Choice: start the existing non-exported connected-device foreground service from each visible, user-initiated UDP, TCP or BLE connect action. Remove background auto-close; stop BLE discovery but retain an established GATT link. Give each ViewModel an in-memory owner token so cleanup from an idle/completed screen cannot stop a different session's service. Manual Disconnect and link/setup failure release only that session's token.
+- Alternatives: retain disconnect-on-background for UDP/TCP/BLE (inconsistent behavior); move transport/session ownership into a long-lived Service (broader refactor). Reuse the existing small process-importance service and ViewModels.
+- Boundaries: no reconnect after process death/link loss, no new persistence, no change to MAVLink receive or correction policy, and no movement/arm/mission/stop sender. BLE scanning remains foreground-only. The service is best-effort and does not prove radio/network continuity.
+- Risks: Android may still stop the process or constrain radios/network; remote endpoints can close. An ongoing notification is required while a session is active. Physical behavior remains unverified.
+- Verification: `:app:compileDebugKotlin :app:lintDebug --offline --no-daemon --max-workers=1 --console=plain` passed; `git diff --check` passed. See [Phase 286](phase-286-report.md). No device test was run.
+
+
 ## D-285-01: Keep Classic Cube telemetry active while Mama GCS is backgrounded
 
 - Date: 2026-12-12. Owner explicitly requested that backgrounding must not disconnect the connected Cube app session, and that Disconnect remains operator-controlled. Baseline `d4176a2d1970a16a686b7d08c25eeac127f37bdb`; unrelated worktree edits are preserved. Model: GPT-6 family; exact build unavailable.

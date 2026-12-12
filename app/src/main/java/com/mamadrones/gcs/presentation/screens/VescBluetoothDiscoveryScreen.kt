@@ -218,12 +218,12 @@ fun VescBluetoothDiscoveryScreen(
         when (state.stabilityTrial.status) {
             BleStabilityTrialStatus.IDLE -> Notice(
                 "10-MINUTE STABILITY TEST",
-                "Start while T12_485 is GATT connected. The test watches the foreground connection and ends if the link drops or the app is backgrounded.",
+                "Start while T12_485 is GATT connected. The test watches the connection across normal app backgrounding and ends if the link drops.",
             )
             BleStabilityTrialStatus.RUNNING -> {
                 val remaining = (BLE_STABILITY_TARGET_MILLIS - state.stabilityTrial.elapsedMillis).coerceAtLeast(0L)
                 Notice("STABILITY TEST RUNNING · ${formatConnectionDuration(remaining)} LEFT",
-                    "Keep Mama GCS open and the phone unlocked. An unexpected GATT disconnect marks this run failed.")
+                    "An unexpected GATT disconnect marks this run failed. Android may still stop the app or radio.")
                 LinearProgressIndicator(
                     progress = { (state.stabilityTrial.elapsedMillis.toFloat() / BLE_STABILITY_TARGET_MILLIS).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
@@ -233,7 +233,7 @@ fun VescBluetoothDiscoveryScreen(
             }
             BleStabilityTrialStatus.PASSED -> {
                 Notice("STABILITY TEST PASSED · 10 MINUTES",
-                    "The T12 GATT connection stayed open for the full foreground test. This checks connection continuity only.")
+                    "The T12 GATT connection stayed open for the full test. This checks connection continuity only.")
                 OutlinedButton(onClick = onResetStabilityTrial, modifier = Modifier.heightIn(min = 48.dp)
                     .testTag("ble-stability-reset")) { Text("Run test again") }
             }

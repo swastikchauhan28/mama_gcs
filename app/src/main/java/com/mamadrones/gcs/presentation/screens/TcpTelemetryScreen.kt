@@ -16,7 +16,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mamadrones.gcs.data.mavlink.MavlinkSessionFactory
 import com.mamadrones.gcs.data.mavlink.VehicleMavlinkSession
@@ -34,6 +37,7 @@ import com.mamadrones.gcs.data.rtk.NtripStreamStatus
 import com.mamadrones.gcs.data.rtk.RtkSessionSnapshot
 import com.mamadrones.gcs.data.rtk.RtkLogEvent
 import com.mamadrones.gcs.data.rtk.RtkSessionLog
+import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.tcp.TcpTransport
 import com.mamadrones.gcs.domain.model.ConnectionState
@@ -78,7 +82,9 @@ class TcpTelemetryViewModel @Inject constructor(
     private val sessionFactory: MavlinkSessionFactory,
     private val gate: TelemetryLinkGate,
     private val vehicleRepository: VehicleRepositoryImpl,
-) : ViewModel(), DefaultLifecycleObserver {
+    @ApplicationContext private val appContext: Context,
+) : ViewModel() {
+    private val keepaliveOwner = "tcp-${java.util.UUID.randomUUID()}"
     private val mutableState = MutableStateFlow(TcpUiState())
     val state = mutableState.asStateFlow()
     @Volatile private var generation = 0L
@@ -92,7 +98,6 @@ class TcpTelemetryViewModel @Inject constructor(
     @Volatile private var caster: NtripCasterClient? = null
     @Volatile private var activeNtripLog: RtkSessionLog? = null
 
-    init { ProcessLifecycleOwner.get().lifecycle.addObserver(this) }
     fun host(value: String) { if (!state.value.active && value.length <= 64) mutableState.update { it.copy(host = value, error = null) } }
     fun port(value: String) { if (!state.value.active && value.length <= 16) mutableState.update { it.copy(port = value, error = null) } }
     private fun hasFreshTcpHeartbeat(): Boolean {
@@ -280,6 +285,7 @@ class TcpTelemetryViewModel @Inject constructor(
         }
         try {
             lease = gate.acquire("TCP")
+            ConnectionKeepaliveService.start(appContext, keepaliveOwner)
             val token = ++generation
             val link = TcpTransport(host, port)
             transport = link
@@ -323,10 +329,10 @@ class TcpTelemetryViewModel @Inject constructor(
         runCatching { session?.close() }; session = null
         transport?.close(); transport = null
         lease?.let(gate::release); lease = null
+        ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
         mutableState.update { it.afterDisconnect(error, now) }
     }
-    override fun onStop(owner: LifecycleOwner) = disconnect()
-    override fun onCleared() { ProcessLifecycleOwner.get().lifecycle.removeObserver(this); disconnect(); super.onCleared() }
+    override fun onCleared() { disconnect(); super.onCleared() }
 }
 
 @Composable
@@ -352,7 +358,7 @@ fun TcpTelemetryScreen(vehicle: VehicleState, model: TcpTelemetryViewModel) {
         Text(if (state.active && vehicle.connected && vehicle.mavlinkDiagnostics.active &&
             vehicle.mavlinkDiagnostics.linkKind == TelemetryLinkKind.TCP) "MAVLink heartbeat received"
             else "Waiting for a valid autopilot heartbeat", modifier = Modifier.testTag("tcp-heartbeat"))
-        Notice("TELEMETRY", "TCP connection alone does not confirm Cube telemetry or authenticate the vehicle. The link closes when the app goes to the background.")
+        Notice("TELEMETRY", "TCP connection alone does not confirm Cube telemetry or authenticate the vehicle. The link stays active while Mama GCS is in the background. Use Disconnect to close it; network or Android failures can still end the link.")
         HorizontalDivider()
         Text("RTK / GPS inject · NTRIP", style = MaterialTheme.typography.titleMedium)
         Notice("CORRECTIONS", "Enter one caster URL when prompted. RTCM corrections go only to the active TCP link after a fresh Cube heartbeat. Sent does not mean accepted or RTK fixed.")

@@ -69,6 +69,7 @@ class ClassicBluetoothViewModel @Inject constructor(
     private val vehicleRepository: VehicleRepositoryImpl,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
+    private val keepaliveOwner = "classic-${java.util.UUID.randomUUID()}"
     private val controller = ClassicTelemetryController(devices::createTransport, sessionFactory, viewModelScope, gate)
     private val discovery = MutableStateFlow(ClassicBluetoothUiState())
     private val ntrip = MutableStateFlow(ClassicNtripState())
@@ -80,12 +81,17 @@ class ClassicBluetoothViewModel @Inject constructor(
     @Volatile private var ntripJob: Job? = null
     @Volatile private var caster: NtripCasterClient? = null
     @Volatile private var activeNtripLog: RtkSessionLog? = null
+    private var keepaliveSessionWasActive = false
 
     init {
         viewModelScope.launch {
             controller.state.collect { link ->
                 if (!link.active && ntrip.value.active) stopNtrip()
-                if (!link.active) ConnectionKeepaliveService.stop(appContext)
+                if (link.active) keepaliveSessionWasActive = true
+                else if (keepaliveSessionWasActive) {
+                    keepaliveSessionWasActive = false
+                    ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
+                }
             }
         }
     }
@@ -107,10 +113,10 @@ class ClassicBluetoothViewModel @Inject constructor(
         if (discovery.value.peers.none { it == peer }) return
         discovery.update { it.copy(error = null) }
         try {
-            ConnectionKeepaliveService.start(appContext)
+            ConnectionKeepaliveService.start(appContext, keepaliveOwner)
             controller.connect(peer)
         } catch (error: Exception) {
-            ConnectionKeepaliveService.stop(appContext)
+            ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
             discovery.update { it.copy(error = error.message ?: "Cannot open Bluetooth link.") }
         }
     }
@@ -207,7 +213,8 @@ class ClassicBluetoothViewModel @Inject constructor(
     fun disconnect() {
         stopNtrip()
         controller.disconnect()
-        ConnectionKeepaliveService.stop(appContext)
+        keepaliveSessionWasActive = false
+        ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
     }
     override fun onCleared() {
         disconnect()

@@ -13,6 +13,7 @@ import com.mamadrones.gcs.data.local.datastore.BleStabilityHistoryRepository
 import com.mamadrones.gcs.data.local.datastore.BleStabilityRun
 import com.mamadrones.gcs.data.transport.bluetooth.BleDeviceScanner
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
+import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.bluetooth.BleMavlinkTransport
 import com.mamadrones.gcs.data.transport.bluetooth.BleNotifyCharacteristic
 import com.mamadrones.gcs.data.transport.bluetooth.BleReceiveSelection
@@ -84,11 +85,12 @@ private data class StabilityHistoryState(
 
 @HiltViewModel
 class VescBluetoothDiscoveryViewModel @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     private val mavlinkSessionFactory: MavlinkSessionFactory,
     private val linkGate: TelemetryLinkGate,
     private val stabilityHistory: BleStabilityHistoryRepository,
 ) : ViewModel() {
+    private val keepaliveOwner = "ble-${java.util.UUID.randomUUID()}"
     private val scanner = BleDeviceScanner(context)
     private val transport = BleMavlinkTransport(context)
     private var mavlinkSession: VehicleMavlinkSession? = null
@@ -104,8 +106,9 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
 
     private val lifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStop(owner: LifecycleOwner) {
+            // Discovery is foreground-only, but an already connected GATT session is kept alive
+            // by the connected-device service until the operator disconnects or the link fails.
             scanner.stop()
-            disconnectGatt("App moved to background")
         }
     }
 
@@ -268,7 +271,11 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         operationError.value = null
         try {
             lease = linkGate.acquire("BLE")
-        } catch (error: IllegalStateException) {
+            ConnectionKeepaliveService.start(context, keepaliveOwner)
+        } catch (error: Exception) {
+            lease?.let(linkGate::release)
+            lease = null
+            ConnectionKeepaliveService.stop(context, keepaliveOwner)
             operationError.value = error.message
             return
         }
@@ -337,6 +344,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         )
         lease?.let(linkGate::release)
         lease = null
+        ConnectionKeepaliveService.stop(context, keepaliveOwner)
     }
 
     override fun onCleared() {

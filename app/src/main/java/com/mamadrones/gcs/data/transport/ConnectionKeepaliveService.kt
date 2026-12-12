@@ -62,14 +62,27 @@ class ConnectionKeepaliveService : Service() {
     companion object {
         private const val CHANNEL_ID = "mama_gcs_active_connection"
         private const val NOTIFICATION_ID = 28401
+        // Each ViewModel releases only its own claim, so an idle screen cannot stop another link.
+        private val activeOwners = mutableSetOf<String>()
 
         /** Must be called from the visible, user-initiated Connect action. */
-        fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, ConnectionKeepaliveService::class.java))
+        @Synchronized
+        fun start(context: Context, owner: String) {
+            activeOwners += owner
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, ConnectionKeepaliveService::class.java))
+            } catch (error: Exception) {
+                activeOwners -= owner
+                throw error
+            }
         }
 
-        fun stop(context: Context) {
-            context.stopService(Intent(context, ConnectionKeepaliveService::class.java))
+        @Synchronized
+        fun stop(context: Context, owner: String) {
+            activeOwners -= owner
+            if (activeOwners.isEmpty()) {
+                context.stopService(Intent(context, ConnectionKeepaliveService::class.java))
+            }
         }
     }
 }

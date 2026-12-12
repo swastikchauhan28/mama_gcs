@@ -5,9 +5,12 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import android.os.SystemClock
 import com.mamadrones.gcs.core.security.AuthorizationPolicy
 import com.mamadrones.gcs.data.mavlink.MavlinkSessionFactory
+import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.TransportConnectionManager
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.TransportSessionState
@@ -47,7 +50,9 @@ class ConnectionViewModel @Inject constructor(
     mavlinkSessionFactory: MavlinkSessionFactory,
     linkGate: TelemetryLinkGate,
     private val accessRepository: AccessRepository,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel(), DefaultLifecycleObserver {
+    private val keepaliveOwner = "udp-${java.util.UUID.randomUUID()}"
     private val authorizationPolicy = AuthorizationPolicy()
     private val manager = TransportConnectionManager(factory, mavlinkSessionFactory, viewModelScope, linkGate)
     private val mutableState = MutableStateFlow(ConnectionUiState())
@@ -126,14 +131,19 @@ class ConnectionViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 mutableState.update { it.copy(error = null) }
+                ConnectionKeepaliveService.start(appContext, keepaliveOwner)
                 manager.connect(endpoint)
             } catch (error: Exception) {
+                ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
                 mutableState.update { it.copy(error = error.message ?: "The UDP socket could not be opened.") }
             }
         }
     }
 
-    fun closeSocket() = viewModelScope.launch { manager.disconnect() }
+    fun closeSocket() = viewModelScope.launch {
+        manager.disconnect()
+        ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
+    }
 
     fun clearEndpoint() = viewModelScope.launch {
         if (mutableState.value.saving) return@launch
@@ -147,6 +157,7 @@ class ConnectionViewModel @Inject constructor(
             }
             if (!hasConfigurationPermission(actor)) return@launch
             manager.disconnect()
+            ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
             updateUdpEndpoint(null)
             mutableState.update {
                 it.copy(
@@ -165,11 +176,6 @@ class ConnectionViewModel @Inject constructor(
         }
     }
 
-    override fun onStop(owner: LifecycleOwner) {
-        // No background link or automatic reconnect in this phase.
-        closeSocket()
-    }
-
     override fun onStart(owner: LifecycleOwner) {
         // elapsedRealtime includes device sleep; refresh before re-enabling admin UI on return.
         viewModelScope.launch { accessRepository.refreshSession() }
@@ -178,6 +184,7 @@ class ConnectionViewModel @Inject constructor(
     override fun onCleared() {
         ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
         manager.close()
+        ConnectionKeepaliveService.stop(appContext, keepaliveOwner)
         super.onCleared()
     }
 
