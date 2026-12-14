@@ -1,5 +1,14 @@
 # Decisions and alternatives
 
+## D-290-01: Verify consented Robot Health CSV export with an isolated phone file
+
+- Date: 2026-12-14. The owner approved a bounded Phase 290 after Phase 289. Baseline `2bde9ae`; unrelated dirty files and customer output remain separate. Model: GPT-6 family; exact build unavailable.
+- Choice: exercise the existing History → privacy confirmation → Android document callback with synthetic fixed health rows and an activity-result registry supplied only by the test. The chosen URI points to a unique app-cache file, which the test removes. Assert cancellation writes nothing, the confirmed export uses the expected filename/MIME type, and the resulting CSV contains only approved fields and UTC values. The production export flow, stored history, and external destinations remain unchanged unless a reproduced defect requires a scoped correction.
+- Alternatives: a pure CSV unit test already covers formatting but misses UI consent and URI writing; a real Documents-provider file would create a user-visible plaintext artifact and might sync. The isolated file exercises the write path without involving customer data or a cloud provider.
+- Risks and controls: the test runs on the owner's USB phone but uses a synthetic screen and unique cache file, never the production history store or a Cube/caster. It must restore phone display settings, remove only its own temporary file, and report any Android file-URI behavior honestly. A passing synthetic export does not establish all document providers or customer-release readiness.
+- Acceptance: focused cancellation and confirmed-export instrumentation, exact CSV/content checks, landscape visual inspection, debug/test APK build, JVM inventory, lint, scoped diff/secret review, and dated handover/report. No automatic commit or push.
+- Follow-up after the owner asked to complete the remaining provider check: use Android's local Downloads Documents provider with only a UUID-named synthetic CSV. The test first proves the exact path is absent, invokes the real picker, reads the resulting file, and deletes that one file in `finally`. This is a temporary local test destination, with no account data, cloud provider or production behavior change. A failed cleanup must be reported and handled only for that verified filename; do not sweep Downloads.
+
 ## D-289-01: Bounded phone-local Robot Health incident history (approved plan)
 
 - Date: 2026-12-14. The owner approved encrypted phone-local history, at most 2,000 events or 30 days, explicit clear and sanitized CSV export. Baseline `100782d`; existing unrelated dirty files remain. Model: GPT-6 family; exact build unavailable.

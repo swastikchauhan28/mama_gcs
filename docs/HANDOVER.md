@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-14 — Phase 290 Robot Health support export acceptance
+
+- Done: owner approved a synthetic phone test of the existing History CSV export. A test-only registry covered privacy-dialog cancellation, picker cancellation and exact CSV writing to app cache. A second test covered cancellation and save through Android's real local Downloads picker using a unique synthetic file. No production behavior or destination changed. See [Phase 290](phase-290-report.md) and D-290-01.
+- In progress: none for this scoped local-provider test. The final A059 real-picker run passed `OK (1 test)` after an initial test-start failure during a portrait-to-landscape transition; both attempts are documented. The generated file was absent afterward, app data and auto rotation were preserved, and no app service or Android error window was found. The test APK and lint passed (0 errors, 13 existing warnings); the JVM task was up-to-date, not a fresh full run. The installed landscape History screen was visually inspected.
+- Broken or risky: local Downloads is covered; cloud/third-party providers, real-session incident content and customer support handling of a plaintext CSV remain unverified. A phone-only monitor cannot observe an unpowered/disconnected rover.
+- Next: review the scoped test/document changes, then separately accept real-session health evidence and the support workflow before customer release.
+- Do not touch: unrelated dirty worktree files/output, operator history/routes/accounts, Cube/radio settings, caster credentials or vehicle command gates. The owner requested a scoped Phase 290 commit and push after verification.
+
 ## 2026-12-14 — Phase 289 phone-local Robot Health incident history
 
 - Done: owner approved bounded encrypted history and explicit sanitized CSV export. Implementation adds fixed-category state observations, a separate app-private Keystore-backed DataStore slot, 30-day/2,000-row pruning, a History pane, confirmed clear and export warnings. Final offline run passed 617 JVM tests across 101 suites, both debug APK builds and lint (0 errors, 13 existing warnings). See [Phase 289](phase-289-report.md) and D-289-01.
