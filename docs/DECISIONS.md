@@ -1,5 +1,14 @@
 # Decisions and alternatives
 
+## D-288-01: Phone-connected robot health overview
+
+- Date: 2026-12-14. Owner approved a landscape dashboard using existing telemetry and a bounded session-only timeline. Baseline f3d236c; unrelated dirty files preserved. Model: gpt-6-astra.
+- Choice: a pure observer owned by the existing activity DashboardViewModel, sampled once per second, feeds the Systems health route. Existing detailed health evidence remains accessible. No telemetry parser/source gate, command, persistence, dependency, permission or external destination changes.
+- Alternatives: page-local observation loses history on navigation; persistent/cloud monitoring needs a separate storage/access design and an always-connected collector. Phone-only monitoring cannot provide measurements while disconnected.
+- Bounds: 60 fixed-category events with consecutive repeats grouped; new receive session or selected source resets history. Values carry source and monotonic recency; unavailable and stale states never imply good health. Ten-second battery and five-second heartbeat/sensor/GPS display windows are diagnostic policies, not hardware limits.
+- Risks: polling can miss sub-second transitions and Android suspension; timeline is observed evidence, not a complete incident recorder. No arbitrary status text, coordinates, credentials or raw packets enter the timeline. Hardware thresholds and crash diagnosis remain outside this phase.
+- Acceptance: test missing/stale/offline/recovery, repeated warnings, bounds and session isolation; build/lint and landscape fixture inspection. Rollback is a scoped source inverse with no migration.
+
 ## D-287-01: Add an offline BLE lifecycle test seam
 
 - Date: 2026-12-14. The owner approved a synthetic BLE background/manual-disconnect phone test. Baseline `1138a3d`; unrelated worktree changes remain. Model: GPT-6 family; exact build unavailable.

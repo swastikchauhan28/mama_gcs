@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         enterImmersiveMode()
         setContent {
             val vehicle = vehicleViewModel.vehicleState.collectAsStateWithLifecycle().value
+            val robotHealth = vehicleViewModel.robotHealth.collectAsStateWithLifecycle().value
             val settings = settingsViewModel.state.collectAsStateWithLifecycle().value
             val connection = connectionViewModel.state.collectAsStateWithLifecycle().value
             val missionPlan = missionPlanViewModel.state.collectAsStateWithLifecycle().value
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
             val classicBluetooth = classicBluetoothViewModel.state.collectAsStateWithLifecycle().value
             MamaGcsTheme(settings.preferences.theme) {
                 MamaGcsApp(
+                    robotHealth = robotHealth,
                     vehicle = vehicle,
                     settings = settings,
                     onThemeSelected = settingsViewModel::selectTheme,

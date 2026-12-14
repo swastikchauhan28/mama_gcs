@@ -76,6 +76,7 @@ fun MamaGcsApp(
     onClassicNtripStart: (String, Boolean, Boolean, Boolean) -> String? = { _, _, _, _ -> "NTRIP is unavailable." },
     onClassicNtripStop: () -> Unit = {},
     onBasemapSelected: (BasemapStyle) -> Unit = {},
+    robotHealth: com.mamadrones.gcs.core.health.RobotHealthSnapshot = com.mamadrones.gcs.core.health.RobotHealthSnapshot(),
 ) {
     val navController = rememberNavController()
     var showVehicles by remember { mutableStateOf(false) }
@@ -136,7 +137,7 @@ fun MamaGcsApp(
                         composable("telemetry") { TelemetryScreen(vehicle) }
                         composable("rc-pwm") { RcPwmScreen(vehicle) }
                         composable("message-inspector") { MavlinkInspectorScreen(vehicle.mavlinkDiagnostics) }
-                        composable("health") { HealthScreen(vehicle) }
+                        composable("health") { RobotHealthScreen(robotHealth, vehicle) }
                         composable("parameter-review") { ParameterReviewRoute(hiltViewModel()) }
                         composable("autopilot-info") { AutopilotVersionScreen(vehicle) }
                         composable("motors") { MotorScreen(vehicle) }

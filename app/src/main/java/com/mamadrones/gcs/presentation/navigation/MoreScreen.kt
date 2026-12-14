@@ -35,7 +35,7 @@ fun MoreScreen(vehicle: VehicleState, onNavigate: (String) -> Unit, modifier: Mo
             "telemetry", "Telemetry", "Position, GPS, battery, attitude and receive ages",
             if (vehicle.connected) "LIVE TELEMETRY" else "WAITING FOR LINK",
         ),
-        SystemsDestination("health", "Health", "Telemetry evidence and readiness blockers", "NOT ASSESSED"),
+        SystemsDestination("health", "Robot health", "Battery, sensors, GPS and session events", "LIVE READINGS & HISTORY"),
         SystemsDestination("diagnostics", "Diagnostics", "Link counters, autopilot messages and packet ages", "INSPECT LINK"),
     )
     val equipment = listOf(

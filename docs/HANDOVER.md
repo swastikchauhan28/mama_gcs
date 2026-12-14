@@ -1,4 +1,14 @@
 # Current handover
+
+## 2026-12-14 — Phase 288 Robot Health dashboard
+
+- Done: implemented phone-connected health overview and bounded session timeline; Systems → Robot health. Detailed evidence remains available. See [Phase 288](phase-288-report.md), D-288-01.
+- Verification: 7 focused JVM tests, app/test APK builds and initial lint passed. The corrected synthetic landscape fixture passed on USB A059 (1 test); screenshot visually inspected, launcher restored, no keepalive service found. See phase report for evidence and retained first-fixture limitation.
+- In progress: none for this scoped implementation. Final test APK rebuild/lint passed (0 errors, 13 existing warnings); owner requested commit and push.
+- Broken or risky: phone-only collection stops with lost connection/process; display recency is not physical health. No hardware thresholds, motor-temperature route, crash history or persistent fleet storage added.
+- Next: review the scoped change; future persistent customer-support history needs a separate retention/privacy design.
+- Do not touch: unrelated worktree changes, saved app data, Cube/radio parameters, vehicle controls, credentials or live caster connections.
+
 ## 2026-12-14 — Phase 287 synthetic BLE lifecycle test seam
 
 - Done: added a per-ViewModel BLE backend abstraction. Production Hilt wiring delegates to the existing scanner/GATT receiver; the instrumented test supplies an in-memory backend and history so it uses no radio and cannot modify saved BLE stability records. Preserved the expired scan-result check before service startup. See [Phase 287](phase-287-report.md) and D-287-01.
