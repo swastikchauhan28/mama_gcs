@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-14 — Phase 289 phone-local Robot Health incident history
+
+- Done: owner approved bounded encrypted history and explicit sanitized CSV export. Implementation adds fixed-category state observations, a separate app-private Keystore-backed DataStore slot, 30-day/2,000-row pruning, a History pane, confirmed clear and export warnings. Final offline run passed 617 JVM tests across 101 suites, both debug APK builds and lint (0 errors, 13 existing warnings). See [Phase 289](phase-289-report.md) and D-289-01.
+- In progress: synthetic landscape test is compiled but not run: ADB showed no USB device. No live Cube/caster test was used for this data-only phase.
+- Broken or risky: history only records while the phone app observes a selected-source session. It is not 24/7 onboard/fleet monitoring, a complete crash recorder, or a trusted safety verdict. Keystore loss/corruption blocks reads while preserving bytes; exported CSV is plaintext and may leave device storage.
+- Next: run the synthetic landscape History test and an isolated Keystore persistence/reopen check on an authorized phone, then review the scoped diff and support export before customer release.
+- Do not touch: unrelated worktree edits/output, saved app/route/account data, Cube/radio parameters, credentials, live caster and vehicle command gates.
+
 ## 2026-12-14 — Phase 288 Robot Health dashboard
 
 - Done: implemented phone-connected health overview and bounded session timeline; Systems → Robot health. Detailed evidence remains available. See [Phase 288](phase-288-report.md), D-288-01.

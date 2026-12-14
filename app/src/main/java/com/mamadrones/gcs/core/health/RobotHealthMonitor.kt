@@ -9,11 +9,13 @@ data class HealthReading(val title: String, val source: String, val age: Reading
 data class HealthEvent(val title: String, val firstAt: Long, val lastAt: Long, val count: Int = 1)
 data class RobotHealthSnapshot(val readings: List<HealthReading> = emptyList(),
     val events: List<HealthEvent> = emptyList(), val dropped: Int = 0,
-    val live: Boolean = false, val bytesPerSecond: Long? = null)
+    val live: Boolean = false, val bytesPerSecond: Long? = null,
+    val observations: List<HealthObservation> = emptyList())
 
 /** One instance per activity. Sampling uses elapsed time; wall time only labels timeline events. */
 class RobotHealthMonitor {
     private var session: List<Any?>? = null
+    private var historySessionToken: Long = 0
     private var previous: Map<String, String> = emptyMap()
     private val events = ArrayDeque<HealthEvent>()
     private var dropped = 0
@@ -21,11 +23,13 @@ class RobotHealthMonitor {
     private var lastWarningAt: Long? = null
 
     fun sample(v: VehicleState, now: Long, wall: Long): RobotHealthSnapshot {
+        val observations = mutableListOf<HealthObservation>()
         val d = v.mavlinkDiagnostics
         val key = listOf(d.startedAtElapsedMillis, d.startedAtEpochMillis, d.linkKind, v.systemId, v.componentId)
         // Retain the completed session while disconnected; reset when another session/source appears.
         if (d.active && key != session) {
-            session = key; previous = emptyMap(); events.clear(); dropped = 0
+            session = key; historySessionToken = java.util.UUID.randomUUID().mostSignificantBits
+            previous = emptyMap(); events.clear(); dropped = 0
             lastSample = null; lastWarningAt = null
         }
         fun age(at: Long?, limit: Long = 5_000): ReadingAge = when {
@@ -83,16 +87,35 @@ class RobotHealthMonitor {
         }
         val observedStates = states + chargeStates
         observedStates.forEach { (name, value) ->
-            if (previous[name] != value && (previous.isNotEmpty() || live)) add("$name: $value", wall)
+            if (previous[name] != value && (previous.isNotEmpty() || live)) {
+                add("$name: $value", wall)
+                val kind = when {
+                    name == "Connection" -> HealthKind.CONNECTION
+                    name.startsWith("Battery") -> HealthKind.BATTERY
+                    name.startsWith("GPS") -> HealthKind.GPS
+                    else -> HealthKind.SENSORS
+                }
+                val status = HealthStatus.entries.firstOrNull { it.name.equals(value.replace(' ', '_'), true) }
+                    ?: when {
+                        value.contains("reported issue") -> HealthStatus.REPORTED_ISSUE
+                        value.startsWith("fresh") -> HealthStatus.FRESH
+                        value.startsWith("stale") -> HealthStatus.STALE
+                        value.startsWith("unavailable") -> HealthStatus.UNAVAILABLE
+                        else -> HealthStatus.CHANGED
+                    }
+                observations += HealthObservation(kind, status, wall, historySessionToken)
+            }
         }
         previous = observedStates
         // Store only a fixed category/count, never remote text (which may contain private data).
         val warning = v.statusTexts.filter { it.severity in 0..4 }.maxByOrNull { it.receivedAtEpochMillis }
         if (live && warning != null && warning.receivedAtEpochMillis != lastWarningAt) {
             add("Cube warning reported · see Diagnostics", wall)
+            observations += HealthObservation(HealthKind.CUBE_WARNING, HealthStatus.WARNING_REPORTED,
+                wall, historySessionToken)
             lastWarningAt = warning.receivedAtEpochMillis
         }
-        return RobotHealthSnapshot(readings, events.toList().asReversed(), dropped, live, rate)
+        return RobotHealthSnapshot(readings, events.toList().asReversed(), dropped, live, rate, observations)
     }
 
     private fun add(title: String, wall: Long) {

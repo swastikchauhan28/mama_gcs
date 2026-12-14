@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vehicle = vehicleViewModel.vehicleState.collectAsStateWithLifecycle().value
             val robotHealth = vehicleViewModel.robotHealth.collectAsStateWithLifecycle().value
+            val healthHistory = vehicleViewModel.healthHistory.collectAsStateWithLifecycle().value
             val settings = settingsViewModel.state.collectAsStateWithLifecycle().value
             val connection = connectionViewModel.state.collectAsStateWithLifecycle().value
             val missionPlan = missionPlanViewModel.state.collectAsStateWithLifecycle().value
@@ -54,6 +55,8 @@ class MainActivity : ComponentActivity() {
             MamaGcsTheme(settings.preferences.theme) {
                 MamaGcsApp(
                     robotHealth = robotHealth,
+                    healthHistory = healthHistory,
+                    onClearHealthHistory = vehicleViewModel::clearHealthHistory,
                     vehicle = vehicle,
                     settings = settings,
                     onThemeSelected = settingsViewModel::selectTheme,

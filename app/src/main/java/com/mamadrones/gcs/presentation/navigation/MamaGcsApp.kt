@@ -77,6 +77,9 @@ fun MamaGcsApp(
     onClassicNtripStop: () -> Unit = {},
     onBasemapSelected: (BasemapStyle) -> Unit = {},
     robotHealth: com.mamadrones.gcs.core.health.RobotHealthSnapshot = com.mamadrones.gcs.core.health.RobotHealthSnapshot(),
+    healthHistory: com.mamadrones.gcs.presentation.dashboard.HealthHistoryUiState =
+        com.mamadrones.gcs.presentation.dashboard.HealthHistoryUiState(loading = false),
+    onClearHealthHistory: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     var showVehicles by remember { mutableStateOf(false) }
@@ -137,7 +140,8 @@ fun MamaGcsApp(
                         composable("telemetry") { TelemetryScreen(vehicle) }
                         composable("rc-pwm") { RcPwmScreen(vehicle) }
                         composable("message-inspector") { MavlinkInspectorScreen(vehicle.mavlinkDiagnostics) }
-                        composable("health") { RobotHealthScreen(robotHealth, vehicle) }
+                        composable("health") { RobotHealthScreen(robotHealth, vehicle,
+                            history = healthHistory, onClearHistory = onClearHealthHistory) }
                         composable("parameter-review") { ParameterReviewRoute(hiltViewModel()) }
                         composable("autopilot-info") { AutopilotVersionScreen(vehicle) }
                         composable("motors") { MotorScreen(vehicle) }

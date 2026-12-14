@@ -62,6 +62,7 @@ class RobotHealthMonitorTest {
         assertEquals(0, reset.dropped)
         assertTrue(reset.events.size < 60)
         assertNull(reset.bytesPerSecond)
+        assertNotEquals(result.observations.first().sessionToken, reset.observations.first().sessionToken)
     }
     @Test fun inputRateUsesElapsedTimeAndHandlesCounterReset() {
         val monitor = RobotHealthMonitor()
@@ -69,5 +70,14 @@ class RobotHealthMonitorTest {
         val v = live(2_000).copy(mavlinkDiagnostics = live().mavlinkDiagnostics.copy(receivedBytes = 240))
         assertEquals(240L, monitor.sample(v, 2_000, 1).bytesPerSecond)
         assertNull(monitor.sample(live(3_000), 3_000, 2).bytesPerSecond)
+    }
+
+    @Test fun savedObservationsUseOnlyFixedCategoriesAndStates() {
+        val result = RobotHealthMonitor().sample(live().copy(statusTexts = listOf(
+            VehicleStatusText(3, "private rover location", 123))), 1_000, 2_000)
+        assertTrue(result.observations.any { it.kind == HealthKind.GPS && it.status == HealthStatus.RTK_FLOAT })
+        assertTrue(result.observations.any { it.kind == HealthKind.CUBE_WARNING &&
+            it.status == HealthStatus.WARNING_REPORTED })
+        assertFalse(result.observations.toString().contains("private rover location"))
     }
 }

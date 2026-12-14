@@ -1,5 +1,14 @@
 # Decisions and alternatives
 
+## D-289-01: Bounded phone-local Robot Health incident history (approved plan)
+
+- Date: 2026-12-14. The owner approved encrypted phone-local history, at most 2,000 events or 30 days, explicit clear and sanitized CSV export. Baseline `100782d`; existing unrelated dirty files remain. Model: GPT-6 family; exact build unavailable.
+- Choice: store only allowlisted, structured health state changes and counts from the existing selected-source observer in a separate app-private encrypted store. Keep the current session timeline and dashboard readings volatile. Export only after the operator chooses a document destination; no automatic upload or new endpoint.
+- Alternatives: session-only screenshots lose evidence on restart; raw telemetry retention captures locations and untrusted text; cloud collection needs a separately reviewed identity, consent, retention and availability design. A phone-local record cannot monitor the rover while its link or process is down.
+- Risks and controls: untrusted telemetry can cause misleading entries or high event rates, so cap rows and age; avoid vehicle identity claims. Keystore loss or storage corruption must leave existing bytes intact and surface an error. Exported CSV leaves app encryption and must show a privacy warning. No route/account store migration, hardware parameter or command change.
+- Review correction: a random local observation-session token is stored with each row solely to prevent identical states from separate link/source sessions merging into one count. It is not a rover ID and is excluded from the CSV. A storage-call timeout bounds impact on live display; an indeterminate write is reported as unconfirmed rather than definitely failed.
+- Acceptance: synthetic transition, pruning, restart, corruption, clear and CSV-injection tests; focused build/lint and a landscape UI check. Do not use real Cube/caster or customer data for verification.
+
 ## D-288-01: Phone-connected robot health overview
 
 - Date: 2026-12-14. Owner approved a landscape dashboard using existing telemetry and a bounded session-only timeline. Baseline f3d236c; unrelated dirty files preserved. Model: gpt-6-astra.
