@@ -38,7 +38,7 @@ fun RobotHealthScreen(snapshot: RobotHealthSnapshot, vehicle: VehicleState, modi
                 Text(if (snapshot.live) "Receiving · phone-connected monitoring" else "Offline / waiting · health unknown",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TextButton(onClick = { pane = if (pane == 1) 0 else 1 }) {
                     Text(if (pane == 1) "Overview" else "Detailed evidence")
                 }

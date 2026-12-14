@@ -73,7 +73,7 @@ internal interface HealthEnvelopeCipher {
     fun decrypt(envelope: String): ByteArray
 }
 
-private class AndroidHealthHistoryCipher(context: Context) : HealthEnvelopeCipher {
+internal class AndroidHealthHistoryCipher(context: Context, private val keyAlias: String = ALIAS) : HealthEnvelopeCipher {
     private val aad = "${context.packageName}|health-history|1".toByteArray(Charsets.UTF_8)
     override fun encrypt(plain: ByteArray): String = try {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -103,10 +103,10 @@ private class AndroidHealthHistoryCipher(context: Context) : HealthEnvelopeCiphe
 
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         check(create) { "The health history key is missing." }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256).build())
