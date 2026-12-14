@@ -9,12 +9,11 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.mamadrones.gcs.data.mavlink.MavlinkSessionFactory
 import com.mamadrones.gcs.data.mavlink.VehicleMavlinkSession
-import com.mamadrones.gcs.data.local.datastore.BleStabilityHistoryRepository
+import com.mamadrones.gcs.data.local.datastore.BleStabilityHistory
 import com.mamadrones.gcs.data.local.datastore.BleStabilityRun
-import com.mamadrones.gcs.data.transport.bluetooth.BleDeviceScanner
 import com.mamadrones.gcs.data.transport.TelemetryLinkGate
 import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
-import com.mamadrones.gcs.data.transport.bluetooth.BleMavlinkTransport
+import com.mamadrones.gcs.data.transport.bluetooth.BleConnectionBackend
 import com.mamadrones.gcs.data.transport.bluetooth.BleNotifyCharacteristic
 import com.mamadrones.gcs.data.transport.bluetooth.BleReceiveSelection
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,11 +87,10 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val mavlinkSessionFactory: MavlinkSessionFactory,
     private val linkGate: TelemetryLinkGate,
-    private val stabilityHistory: BleStabilityHistoryRepository,
+    private val backend: BleConnectionBackend,
+    private val stabilityHistory: BleStabilityHistory,
 ) : ViewModel() {
     private val keepaliveOwner = "ble-${java.util.UUID.randomUUID()}"
-    private val scanner = BleDeviceScanner(context)
-    private val transport = BleMavlinkTransport(context)
     private var mavlinkSession: VehicleMavlinkSession? = null
     private var operation: Job? = null
     private var lease: TelemetryLinkGate.Lease? = null
@@ -108,7 +106,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         override fun onStop(owner: LifecycleOwner) {
             // Discovery is foreground-only, but an already connected GATT session is kept alive
             // by the connected-device service until the operator disconnects or the link fails.
-            scanner.stop()
+            backend.stopScan()
         }
     }
 
@@ -125,7 +123,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            transport.state.collect { link ->
+            backend.state.collect { link ->
                 if (!link.connected && !link.connecting && lease != null && operation?.isActive != true) {
                     disconnectGatt()
                 }
@@ -133,9 +131,9 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         }
     }
 
-    val state: StateFlow<VescDiscoveryUiState> = combine(scanner.state, transport.state, operationError, closing, stabilityTrial) { scan, link, error, isClosing, trial ->
+    val state: StateFlow<VescDiscoveryUiState> = combine(backend.scanState, backend.state, operationError, closing, stabilityTrial) { scan, link, error, isClosing, trial ->
             VescDiscoveryUiState(
-                bleSupported = scanner.supportsBle(),
+                bleSupported = backend.supportsBle(),
                 scanning = scan.scanning,
                 finished = scan.finished,
                 error = scan.error,
@@ -165,18 +163,18 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         .combine(stabilityHistory.runs) { ui, savedRuns -> ui.copy(savedStabilityRuns = savedRuns) }
         .combine(stabilityHistoryState) { ui, history -> ui.copy(stabilityHistoryReady = history.ready,
             stabilityHistorySaving = history.saving, stabilityHistoryError = history.error) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, VescDiscoveryUiState(bleSupported = scanner.supportsBle()))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, VescDiscoveryUiState(bleSupported = backend.supportsBle()))
 
-    fun startScan() = scanner.start()
-    fun stopScan() = scanner.stop()
-    fun permissionDenied() = scanner.permissionDenied()
+    fun startScan() = backend.startScan()
+    fun stopScan() = backend.stopScan()
+    fun permissionDenied() = backend.permissionDenied()
 
     fun startStabilityTrial() {
         if (!stabilityHistoryState.value.ready || stabilityHistoryState.value.saving || closing.value ||
-            !transport.state.value.connected ||
+            !backend.state.value.connected ||
             stabilityTrial.value.status == BleStabilityTrialStatus.RUNNING) return
         val startedAt = System.currentTimeMillis()
-        val initialDrops = transport.state.value.unexpectedDisconnects
+        val initialDrops = backend.state.value.unexpectedDisconnects
         recordedTrialStartedAt = null
         trialStartedAtElapsedMillis = SystemClock.elapsedRealtime()
         stabilityHistoryState.value = stabilityHistoryState.value.copy(saving = true, error = null)
@@ -200,7 +198,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
             while (stabilityTrial.value.status == BleStabilityTrialStatus.RUNNING) {
                 delay(1_000L)
                 val elapsed = (SystemClock.elapsedRealtime() - trialStartedAtElapsedMillis).coerceAtLeast(0L)
-                val current = transport.state.value
+                val current = backend.state.value
                 val result = when {
                     current.unexpectedDisconnects > initialDrops -> BleStabilityTrialStatus.FAILED
                     !current.connected -> BleStabilityTrialStatus.STOPPED
@@ -263,8 +261,8 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
 
     fun connectGatt(deviceKey: String, name: String) {
         if (lease != null || operation?.isActive == true || closing.value) return
-        scanner.stop()
-        val device = scanner.deviceForKey(deviceKey) ?: run {
+        backend.stopScan()
+        if (!backend.hasDevice(deviceKey)) {
             operationError.value = "This scan result expired. Scan again before connecting."
             return
         }
@@ -281,7 +279,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         }
         operation = viewModelScope.launch {
             try {
-                transport.connect(device, name)
+                backend.connect(deviceKey, name)
             } catch (cancelled: CancellationException) {
                 closeSession()
                 throw cancelled
@@ -293,7 +291,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
     }
 
     fun startMavlinkReceive(selection: BleReceiveSelection) {
-        val current = transport.state.value
+        val current = backend.state.value
         if (lease == null || operation?.isActive == true || closing.value ||
             mavlinkSession != null || !selection.isCurrent(current.successfulConnections, current.connected,
                 current.connecting || current.subscribing || current.receivingFrom != null, current.characteristics)) return
@@ -301,9 +299,9 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
         operation = viewModelScope.launch {
             try {
                 // Attach the stream collector before enabling remote notifications.
-                mavlinkSession = mavlinkSessionFactory.create(transport, viewModelScope)
+                mavlinkSession = mavlinkSessionFactory.create(backend, viewModelScope)
                 mavlinkSession?.start()
-                transport.subscribe(selection)
+                backend.subscribe(selection)
             } catch (cancelled: CancellationException) {
                 closeSession()
                 throw cancelled
@@ -335,8 +333,8 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
     private fun closeSession(reason: String = "BLE connection attempt ended") {
         mavlinkSession?.close()
         mavlinkSession = null
-        transport.close(reason)
-        val link = transport.state.value
+        backend.close(reason)
+        val link = backend.state.value
         finishStabilityTrial(
             if (link.unexpectedDisconnects > stabilityTrial.value.initialUnexpectedDisconnects)
                 BleStabilityTrialStatus.FAILED else BleStabilityTrialStatus.STOPPED,
@@ -349,7 +347,7 @@ class VescBluetoothDiscoveryViewModel @Inject constructor(
 
     override fun onCleared() {
         ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver)
-        scanner.stop()
+        backend.stopScan()
         operation?.cancel()
         stabilityTrialJob?.cancel()
         closeSession()

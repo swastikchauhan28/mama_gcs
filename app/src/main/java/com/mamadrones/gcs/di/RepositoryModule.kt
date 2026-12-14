@@ -1,6 +1,8 @@
 package com.mamadrones.gcs.di
 
 import com.mamadrones.gcs.data.repository.VehicleRepositoryImpl
+import com.mamadrones.gcs.data.local.datastore.BleStabilityHistory
+import com.mamadrones.gcs.data.local.datastore.BleStabilityHistoryRepository
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicBluetoothDeviceSource
 import com.mamadrones.gcs.data.transport.bluetooth.ClassicBluetoothDevices
 import com.mamadrones.gcs.data.transport.DefaultUdpTransportFactory
@@ -22,6 +24,9 @@ import dagger.hilt.components.SingletonComponent
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
+    @Binds
+    abstract fun bindBleStabilityHistory(implementation: BleStabilityHistoryRepository): BleStabilityHistory
+
     @Binds
     abstract fun bindClassicBluetoothDeviceSource(implementation: ClassicBluetoothDevices): ClassicBluetoothDeviceSource
 

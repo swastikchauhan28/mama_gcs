@@ -1,5 +1,14 @@
 # Decisions and alternatives
 
+## D-287-01: Add an offline BLE lifecycle test seam
+
+- Date: 2026-12-14. The owner approved a synthetic BLE background/manual-disconnect phone test. Baseline `1138a3d`; unrelated worktree changes remain. Model: GPT-6 family; exact build unavailable.
+- Choice: inject a per-ViewModel BLE backend that delegates to the existing scanner and GATT receiver in production, while the instrumentation test supplies an in-memory backend. Abstract BLE stability history so the test also uses in-memory history and cannot recover or write an operator's saved BLE test run.
+- Alternatives: use a real T12 remote (not available and would mix physical radio evidence into a software lifecycle test); instantiate the production repository in the phone test (could alter saved interrupted-run history); test only the foreground service (would not exercise BLE ViewModel lifecycle ownership).
+- Boundary: preserve the current scan/connect/receive/disconnect behavior and BLE no-transmit gate. The fake test sends no radio traffic, writes no app history, and does not exercise GATT interoperability or prove a physical BLE connection persists.
+- Risk: new internal interfaces and Hilt bindings add wiring that must resolve to the same production scanner, GATT transport and persistent history repository. Keep scopes per ViewModel for the backend and singleton for the existing history store; verify Hilt compilation and instrumented lifecycle behavior.
+- Revisit: remove or simplify the seam only if a concrete integration need appears; do not use the synthetic pass as physical radio acceptance.
+
 ## D-286-01: Keep the remaining telemetry links active during normal backgrounding
 
 - Date: 2026-12-12. The owner requested manual-only disconnection; Phase 285 applied that to Classic Bluetooth/NTRIP, and the next scoped step extended it to the established UDP, TCP and BLE telemetry paths. Baseline `d157a35718d08269b373ce9246b94a2c6e44c86b`; unrelated worktree edits remain. Model: GPT-6 family; exact build unavailable.

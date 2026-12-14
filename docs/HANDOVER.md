@@ -1,4 +1,13 @@
 # Current handover
+## 2026-12-14 — Phase 287 synthetic BLE lifecycle test seam
+
+- Done: added a per-ViewModel BLE backend abstraction. Production Hilt wiring delegates to the existing scanner/GATT receiver; the instrumented test supplies an in-memory backend and history so it uses no radio and cannot modify saved BLE stability records. Preserved the expired scan-result check before service startup. See [Phase 287](phase-287-report.md) and D-287-01.
+- Verification: `:app:assembleDebugAndroidTest :app:lintDebug --offline --no-daemon --max-workers=1 --console=plain` passed (69 tasks; 20 executed, 49 up-to-date). The focused BLE instrumentation was not run because `adb devices -l` showed no attached phone or emulator. No Cube, BLE radio or saved app history was used.
+- In progress: run `BleBackgroundContinuityTest#bleSessionSurvivesBackgroundAndManualDisconnectStopsIt` on the USB phone.
+- Broken or risky: until that phone instrumentation runs, the background BLE lifecycle test seam is compile/lint verified only. The fake does not establish GATT interoperability or physical radio continuity; Android process death, force-stop and OS policy can still end sessions.
+- Next: reconnect/unlock the phone with USB debugging enabled, run the focused test, then check that Android returns to the launcher and no keepalive service remains.
+- Do not touch: saved BLE history, unrelated dirty files/output, Cube/radio settings, caster credentials or motor outputs.
+
 ## 2026-12-12 — Phase 286 background continuity for remaining links
 
 - Done: extended the connected-device foreground-service policy to UDP, TCP/Wi-Fi and BLE MAVLink sessions. Backgrounding stops BLE discovery scans but preserves an already connected GATT link; manual Disconnect and failed setup stop the relevant link and service. Per-ViewModel owner tokens prevent idle or completed screens from stopping another active session's service. No auto-reconnect, new vehicle command or persistent connection credential was added. See [Phase 286](phase-286-report.md) and D-286-01.

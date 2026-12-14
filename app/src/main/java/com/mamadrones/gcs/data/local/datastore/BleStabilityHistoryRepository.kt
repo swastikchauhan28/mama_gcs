@@ -29,23 +29,23 @@ private val Context.bleStabilityStore by preferencesDataStore(name = "ble_stabil
 @Singleton
 class BleStabilityHistoryRepository internal constructor(
     private val store: DataStore<Preferences>,
-) {
+) : BleStabilityHistory {
     @Inject constructor(@ApplicationContext context: Context) : this(context.bleStabilityStore)
     private val runsKey = stringPreferencesKey("runs_v2")
     private val legacyRunsKey = stringPreferencesKey("runs_v1")
     private val activeRunStartedAtKey = longPreferencesKey("active_run_started_at_v1")
 
-    val runs: Flow<List<BleStabilityRun>> = store.data
+    override val runs: Flow<List<BleStabilityRun>> = store.data
         .map(::readRuns)
         .catch { emit(emptyList()) }
 
-    suspend fun beginRun(startedAtEpochMillis: Long) {
+    override suspend fun beginRun(startedAtEpochMillis: Long) {
         store.edit { preferences ->
             preferences[activeRunStartedAtKey] = startedAtEpochMillis
         }
     }
 
-    suspend fun finishRun(run: BleStabilityRun) {
+    override suspend fun finishRun(run: BleStabilityRun) {
         store.edit { preferences ->
             writeRuns(preferences, (readRuns(preferences) + run).takeLast(MAX_SAVED_RUNS))
             if (preferences[activeRunStartedAtKey] == run.startedAtEpochMillis) {
@@ -54,7 +54,7 @@ class BleStabilityHistoryRepository internal constructor(
         }
     }
 
-    suspend fun recoverInterruptedRun(nowEpochMillis: Long = System.currentTimeMillis()) {
+    override suspend fun recoverInterruptedRun(nowEpochMillis: Long) {
         store.edit { preferences ->
             val startedAt = preferences[activeRunStartedAtKey] ?: return@edit
             val interrupted = BleStabilityRun(
