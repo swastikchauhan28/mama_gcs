@@ -38,8 +38,25 @@ inline void mavlink_msg_servo_output_raw_decode(const mavlink_message_t* message
 }
 template <typename... Args>
 void mavlink_msg_named_value_int_pack(uint8_t, uint8_t, mavlink_message_t*, Args...) {}
-template <typename... Args>
-void mavlink_msg_heartbeat_pack(uint8_t, uint8_t, mavlink_message_t*, Args...) {}
+struct FakeHeartbeatPack {
+    uint8_t system_id = 0;
+    uint8_t component_id = 0;
+    uint8_t type = 0;
+    uint8_t autopilot = 0;
+    uint8_t base_mode = 0;
+    bool called = false;
+};
+static FakeHeartbeatPack fake_heartbeat_pack;
+inline void mavlink_msg_heartbeat_pack(uint8_t system_id, uint8_t component_id, mavlink_message_t*,
+                                       uint8_t type, uint8_t autopilot, uint8_t base_mode,
+                                       uint32_t, uint8_t) {
+    fake_heartbeat_pack.system_id = system_id;
+    fake_heartbeat_pack.component_id = component_id;
+    fake_heartbeat_pack.type = type;
+    fake_heartbeat_pack.autopilot = autopilot;
+    fake_heartbeat_pack.base_mode = base_mode;
+    fake_heartbeat_pack.called = true;
+}
 template <typename... Args>
 void mavlink_msg_statustext_pack(uint8_t, uint8_t, mavlink_message_t*, Args...) {}
 template <typename... Args>

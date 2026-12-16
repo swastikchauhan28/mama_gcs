@@ -705,6 +705,35 @@ class MavlinkSessionTest {
     }
 
     @Test
+    fun `ESP32 heartbeat first leaves ArduPilot telemetry selectable`() = runBlocking {
+        val transport = FakeTransport()
+        val repository = VehicleRepositoryImpl()
+        val session = newSession(transport, repository)
+        try {
+            session.start()
+            // The motor bridge shares system 1 but advertises an onboard component, not an autopilot.
+            transport.emit(heartbeatFrame(systemId = 1, componentId = 200,
+                autopilot = MavlinkMessage.MAV_AUTOPILOT_INVALID, type = 18, baseMode = 128))
+            waitUntil { repository.vehicleState.value.mavlinkDiagnostics.decodedMessages == 1L }
+            assertEquals(VehicleConnectionState.CONNECTING, repository.vehicleState.value.connectionStatus)
+            assertEquals(1L, repository.vehicleState.value.mavlinkDiagnostics.ignoredBeforeHeartbeat)
+
+            transport.emit(heartbeat(systemId = 1, componentId = 1, autopilot = 3) +
+                globalPositionFrame(systemId = 1, latitudeE7 = 451_000_000) +
+                heartbeatFrame(systemId = 1, componentId = 200,
+                    autopilot = MavlinkMessage.MAV_AUTOPILOT_INVALID, type = 18))
+            waitUntil { repository.vehicleState.value.mavlinkDiagnostics.decodedMessages == 4L }
+            val state = repository.vehicleState.value
+            assertEquals(1, state.systemId)
+            assertEquals(1, state.componentId)
+            assertEquals(VehicleConnectionState.CONNECTED, state.connectionStatus)
+            assertEquals(45.1, state.position.latitude!!, 0.000001)
+            assertEquals(2L, state.mavlinkDiagnostics.acceptedMessages)
+            assertEquals(1L, state.mavlinkDiagnostics.ignoredOtherSource)
+        } finally { session.stop(); session.close() }
+    }
+
+    @Test
     fun `session pins its first autopilot identity and ignores other systems`() = runBlocking {
         val transport = FakeTransport()
         val repository = VehicleRepositoryImpl()

@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 16 December 2026 — Repository-only ESP32 heartbeat identity correction
+
+The owner approved changing the staged PlatformIO ESP32 heartbeat from ground-rover/generic-autopilot to onboard-controller/invalid-autopilot while retaining system 1/component 200 and the motor safety gate. This addresses Mama GCS's first-heartbeat selection risk only when that repository source is actually built and deployed; the currently flashed source is unchanged. The supplied Jetson `ardupilot_bridge_node.py` calls `wait_heartbeat()` without a component/autopilot filter, so it could still select an ESP32-first heartbeat if the streams mix. Runtime routes and physical identity remain unverified. No target build, flash, motor power or motion is part of this phase. See [Phase 294](phase-294-report.md).
+
 ## 16 December 2026 — Confirmed active ESP32 PlatformIO project
 
 The owner identifies `esp32_ardupilot_bridge` as the exact project currently flashed on the small rover ESP32. The active `src/main.cpp` enables physical PWM, uses SERVO1 for left and SERVO3 for right, and refreshes a 300 ms connection watchdog on any parsed MAVLink packet. A stale nonzero servo target can therefore remain active while unrelated traffic continues. The repository's staged PlatformIO copy merges the previously tested arm/servo freshness gate into this variant without changing its pin map, motor tuning, 50 Hz request, MAVLink identity or LED behavior; its physical output defaults off. This is source and fake-pin evidence, not an installed-image readback, target build or motor-stop check. The target build is blocked by unavailable PlatformIO/MAVLink headers and unknown deployed package versions. Keep propulsion electrically isolated and require target compilation plus separately approved physical-stop, channel/direction and control-source arbitration checks before motion. See [Phase 291](phase-291-report.md).

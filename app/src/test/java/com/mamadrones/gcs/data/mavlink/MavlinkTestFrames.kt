@@ -21,11 +21,12 @@ internal fun heartbeatFrame(
     baseMode: Int = 0,
     systemId: Int = 1,
     componentId: Int = 1,
-    autopilot: Int = 3
+    autopilot: Int = 3,
+    type: Int = 10
 ): ByteArray {
     val payload = byteArrayOf(
         customMode.toByte(), (customMode shr 8).toByte(), (customMode shr 16).toByte(), (customMode shr 24).toByte(),
-        10, autopilot.toByte(), baseMode.toByte(), 4, 3
+        type.toByte(), autopilot.toByte(), baseMode.toByte(), 4, 3
     )
     return mavlinkTestFrame(MavlinkMessage.HEARTBEAT_MESSAGE_ID, payload, 50, systemId, componentId)
 }

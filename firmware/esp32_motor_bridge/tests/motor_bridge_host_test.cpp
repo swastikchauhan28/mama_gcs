@@ -11,6 +11,10 @@
 #ifndef MOTOR_BRIDGE_SOURCE
 #define MOTOR_BRIDGE_SOURCE "../esp32_bridge_node.cpp"
 #endif
+#ifndef EXPECTED_BRIDGE_SYSID
+#define EXPECTED_BRIDGE_SYSID 2
+#define EXPECTED_BRIDGE_COMPID 158
+#endif
 #include MOTOR_BRIDGE_SOURCE
 
 FakeSerial Serial;
@@ -46,6 +50,7 @@ void reset() {
     pwm_left = pwm_right = 0;
     Serial.clear();
     frames.clear();
+    fake_heartbeat_pack = {};
     last_packet_time = last_arm_heartbeat_time = last_servo_output_time = 0;
     last_hb_time = last_telemetry_time = last_ramp_time = 0;
     total_packets_received = 0;
@@ -188,14 +193,28 @@ void test_millis_rollover() {
     CHECK(!motor_input_fresh(test_now));
     CHECK(pwm_left == 0 && pwm_right == 0);
 }
+void test_heartbeat_identifies_motor_bridge_as_non_autopilot() {
+    reset();
+    send_heartbeat();
+    CHECK(fake_heartbeat_pack.called);
+    CHECK(fake_heartbeat_pack.system_id == EXPECTED_BRIDGE_SYSID &&
+          fake_heartbeat_pack.component_id == EXPECTED_BRIDGE_COMPID);
+    CHECK(fake_heartbeat_pack.type == MAV_TYPE_ONBOARD_CONTROLLER);
+    CHECK(fake_heartbeat_pack.autopilot == MAV_AUTOPILOT_INVALID);
+    CHECK(fake_heartbeat_pack.base_mode == 0);
+    armedHeartbeat();
+    send_heartbeat();
+    CHECK(fake_heartbeat_pack.base_mode == MAV_MODE_FLAG_SAFETY_ARMED);
+}
 int main() {
+    test_heartbeat_identifies_motor_bridge_as_non_autopilot();
     test_stale_servo_during_other_traffic();
     test_source_filter_and_arm_order();
     test_disarm_is_immediate_and_rearm_needs_new_servo();
     test_stale_heartbeat_during_servo_stream();
     test_millis_rollover();
     test_link_loss_requires_new_arm_and_servo();
-    std::cout << "PASS: six synthetic motor-gate scenarios"
+    std::cout << "PASS: heartbeat identity and six synthetic motor-gate scenarios"
 #if ENABLE_PHYSICAL_MOTORS
               << " (simulated PWM enabled)\n";
 #else

@@ -201,10 +201,11 @@ void send_named_value(const char* name, int32_t val) {
 void send_heartbeat() {
     mavlink_message_t hb_msg;
     uint8_t buf[MAVLINK_MAX_PACKET_LEN];
+    // The motor bridge is a companion component; GCS source selection must stay with ArduPilot.
     mavlink_msg_heartbeat_pack(
         1, 200, &hb_msg,
-        MAV_TYPE_GROUND_ROVER,
-        MAV_AUTOPILOT_GENERIC,
+        MAV_TYPE_ONBOARD_CONTROLLER,
+        MAV_AUTOPILOT_INVALID,
         is_armed ? MAV_MODE_FLAG_SAFETY_ARMED : 0,
         0,
         MAV_STATE_ACTIVE

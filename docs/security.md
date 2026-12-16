@@ -1,5 +1,9 @@
 # Security foundation and boundaries
 
+## 2026-12-16 — Source-only motor-bridge heartbeat correction
+
+The staged PlatformIO copy now emits `MAV_TYPE_ONBOARD_CONTROLLER` and `MAV_AUTOPILOT_INVALID` from system 1/component 200. Mama GCS excludes INVALID heartbeats from initial autopilot selection; a synthetic ESP32-first sequence is tested separately. The installed ESP32 source still emits the older ground-rover/generic-autopilot fields. The supplied Jetson ROS 2 bridge uses an unfiltered `wait_heartbeat()` and may still select an ESP32-first sender if that route is shared; runtime topology is unknown. The ESP32 motor gate, app source filter and unsigned-MAVLink spoofing limits are unchanged. This is no identity authentication or physical safety acceptance. See [Phase 294](phase-294-report.md).
+
 ## 2026-12-16 — Conditional autopilot identity collision
 
 The confirmed ESP32 source and staged safety copy emit a ground-rover/generic-autopilot heartbeat as system 1/component 200. Mama GCS pins the first heartbeat whose `autopilot` field is not INVALID; therefore an ESP32-first stream can exclude actual ArduPilot component 1 telemetry for that session. Whether the ESP32 heartbeat reaches the phone first is unverified. This protocol identity is distinct from motor-source filtering: the staged PWM gate still admits only ArduPilot system/component 1/1, while the app's read-only selected source may be 1/200. A separate reviewed identity correction plus mixed-source test is required before live acceptance. The archived ROS 2 router's mode-independent teleop publication is a further potential control path, but runtime use is unknown. Do not infer physical arbitration from source inspection. See [Phase 291](phase-291-report.md).

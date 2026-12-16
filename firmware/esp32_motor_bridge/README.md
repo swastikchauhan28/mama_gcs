@@ -22,12 +22,16 @@ environment with that dependency path. Do not run an upload target or flash the
 compile-only artifact. Default motor outputs are disabled even if it is flashed
 accidentally, but the file is not a qualified release.
 
-The staged file retains the deployed project's `sysid=1`, `compid=200`,
-`MAV_TYPE_GROUND_ROVER` and `MAV_AUTOPILOT_GENERIC` heartbeat identity. That
-identity can look like an autopilot to other MAVLink clients and needs a separate
-router/GCS review before a physical release; it was deliberately not changed in
-this motor-gate patch. It also retains SERVO1/left and SERVO3/right assumptions,
-unverified on the actual wiring. No battery or encoder reading path appears here.
+The confirmed deployed source advertises system 1/component 200 as a ground
+rover with a generic autopilot. In the repository copy, the approved Phase 294
+source-only correction keeps those IDs but advertises
+`MAV_TYPE_ONBOARD_CONTROLLER` and `MAV_AUTOPILOT_INVALID`. This lets Mama GCS
+ignore an ESP32-first heartbeat and select a later ArduPilot heartbeat in a
+synthetic mixed-source test. The supplied Jetson bridge still accepts any first
+heartbeat in `wait_heartbeat()`; its active route and behavior are unverified.
+The deployed ESP32 has not been changed. SERVO1/left and SERVO3/right remain
+unverified wiring assumptions, and no battery or encoder reading path appears
+here. See [Phase 294](../../docs/phase-294-report.md).
 
 The shared fake-pin test can compile this staged source through
 `tests/motor_bridge_platformio_host_test.cpp`. It supplies decoded messages and

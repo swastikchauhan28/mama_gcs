@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-16 — Source-only ESP32 heartbeat identity correction
+
+- Done: owner-approved repository PlatformIO copy now reports system 1/component 200 as an onboard controller with INVALID autopilot type. Four fake-pin C++11 variants passed heartbeat-identity and six existing motor-gate scenarios; the focused Mama GCS session suite passed 27 JVM tests, including ESP32-first/ArduPilot-second selection. See [Phase 294](phase-294-report.md) and D-294-01.
+- In progress: obtain actual PlatformIO/MAVLink versions for a compile-only target build and read-only Jetson route evidence. Offline debug assemble/lint completed: 0 lint errors/13 warnings, with the APK packaging task up to date.
+- Broken or risky: the installed ESP32 was not flashed; its older autopilot-like heartbeat and unsafe motor watchdog remain. The supplied Jetson bridge uses unfiltered `wait_heartbeat()` and may choose ESP32 if it shares that stream. No physical route, motor stop or packet ordering is accepted.
+- Next: confirm target build dependencies and read-only Jetson launch/heartbeat source before a separate reviewed router or hardware step.
+- Do not touch: deployed firmware, motor power, rover parameters, app command gates, customer data or unrelated dirty UI work. The owner subsequently requested commit and push of this scoped source/test/documentation change.
+
 ## 2026-12-16 — Static ESP32 heartbeat and control-path audit
 
 - Done: compared the confirmed flashed ESP32 source with Mama GCS `MavlinkSession` and the supplied Jetson ROS 2 archive. The ESP32 reports system 1/component 200 with a ground-rover/generic-autopilot heartbeat; Mama GCS pins the first non-INVALID autopilot heartbeat and rejects later messages from other components. If the ESP32 heartbeat reaches the phone first, the app can select it instead of ArduPilot component 1. This is a static conditional finding, not a live reproduction. See [Phase 291 audit](phase-291-report.md).
