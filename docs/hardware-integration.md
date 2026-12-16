@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 16 December 2026 — Jetson heartbeat selector source candidate
+
+The supplied ROS 2 bridge formerly accepted the first HEARTBEAT and replaced its configured target with that sender. A repository-only copy now requires configured target system/component and ArduPilot Rover heartbeat fields, with a bounded five-second discovery window; later foreign heartbeats cannot change bridge arm/mode state. Seven fake-message tests passed. This has not been installed on the Jetson, whose running file, launch graph and MAVLink routes remain unknown. The copied source still contains the original motor/mode/arm command paths, which were not executed or accepted. Keep propulsion isolated and resolve source routing, physical stop and control arbitration before any motor-powered acceptance. See [Phase 295](phase-295-report.md).
+
 ## 16 December 2026 — Repository-only ESP32 heartbeat identity correction
 
 The owner approved changing the staged PlatformIO ESP32 heartbeat from ground-rover/generic-autopilot to onboard-controller/invalid-autopilot while retaining system 1/component 200 and the motor safety gate. This addresses Mama GCS's first-heartbeat selection risk only when that repository source is actually built and deployed; the currently flashed source is unchanged. The supplied Jetson `ardupilot_bridge_node.py` calls `wait_heartbeat()` without a component/autopilot filter, so it could still select an ESP32-first heartbeat if the streams mix. Runtime routes and physical identity remain unverified. No target build, flash, motor power or motion is part of this phase. See [Phase 294](phase-294-report.md).

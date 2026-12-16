@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-16 — Source-only Jetson heartbeat selector candidate
+
+- Done: copied the owner-supplied ROS 2 bridge into a repository candidate and required configured system/component plus ArduPilot Rover heartbeat fields before connection or later arm/mode updates. One five-second deadline covers rejected heartbeats; no match leaves the target unchanged and closes the candidate link before retry. Seven synthetic tests and Python syntax compilation passed. See [Phase 295](phase-295-report.md) and D-295-01.
+- In progress: verify actual Jetson launch graph, installed PyMAVLink/ROS 2 versions and source IDs read-only; then test package compatibility in isolation.
+- Broken or risky: the running Jetson file and route are unknown. The candidate's other telemetry and command paths were not source-authenticated or physically accepted. Current installed ESP32 firmware remains unchanged with its earlier watchdog risk; simulated tests cannot prove motor stopping or command arbitration.
+- Next: obtain read-only Jetson process/launch and heartbeat-source evidence, then decide a separate integration and deployment plan with the hardware owner.
+- Do not touch: running Jetson, motor power, ESP32 firmware, vehicle parameters, app command gates, customer data or unrelated dirty work. The owner subsequently requested a scoped commit and push for Phase 295.
+
 ## 2026-12-16 — Source-only ESP32 heartbeat identity correction
 
 - Done: owner-approved repository PlatformIO copy now reports system 1/component 200 as an onboard controller with INVALID autopilot type. Four fake-pin C++11 variants passed heartbeat-identity and six existing motor-gate scenarios; the focused Mama GCS session suite passed 27 JVM tests, including ESP32-first/ArduPilot-second selection. See [Phase 294](phase-294-report.md) and D-294-01.

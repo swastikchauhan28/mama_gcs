@@ -1,5 +1,9 @@
 # Security foundation and boundaries
 
+## 2026-12-16 — Jetson bridge heartbeat claim filter (repository candidate)
+
+The copied Jetson bridge now requires a HEARTBEAT from its configured system/component with ArduPilotMega autopilot and ground-rover type before declaring its own MAVLink target connected. Later foreign heartbeats cannot update its arm/mode state. A five-second monotonic deadline prevents an endless stream of rejected heartbeats from extending discovery. On no match, it remains disconnected and closes that candidate connection before retry. This is not cryptographic identity: unsigned sender IDs and fields can be spoofed, and PyMAVLink/other ROS 2 nodes may maintain separate source state. Other telemetry and the supplied command callbacks are outside this narrow filter. The runtime file and route are unknown; no Jetson process or physical output was touched. See [Phase 295](phase-295-report.md).
+
 ## 2026-12-16 — Source-only motor-bridge heartbeat correction
 
 The staged PlatformIO copy now emits `MAV_TYPE_ONBOARD_CONTROLLER` and `MAV_AUTOPILOT_INVALID` from system 1/component 200. Mama GCS excludes INVALID heartbeats from initial autopilot selection; a synthetic ESP32-first sequence is tested separately. The installed ESP32 source still emits the older ground-rover/generic-autopilot fields. The supplied Jetson ROS 2 bridge uses an unfiltered `wait_heartbeat()` and may still select an ESP32-first sender if that route is shared; runtime topology is unknown. The ESP32 motor gate, app source filter and unsigned-MAVLink spoofing limits are unchanged. This is no identity authentication or physical safety acceptance. See [Phase 294](phase-294-report.md).
