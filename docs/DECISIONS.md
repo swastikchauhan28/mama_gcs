@@ -1,5 +1,12 @@
 # Decisions and alternatives
 
+## D-293-01: Integrate the motor safety gate into the confirmed PlatformIO source
+
+- Date: 2026-12-16. The owner confirmed that the supplied `esp32_ardupilot_bridge` PlatformIO project is the source currently flashed on the small rover and approved a compile-only safety integration. Baseline `d4573840bd43731ffbc605a12ea7aa4913633c4e`; unrelated dirty work remains separate. Model: GPT-6; exact build unavailable.
+- Choice: stage a repository copy of the active `main.cpp` and merge the previously tested arm-heartbeat, servo-freshness, source-filter and immediate-zero gates into that variant. Preserve the active pin map, dead zone, ramp, 50 Hz request, MAVLink sender identity and LED behavior for this scoped change. Default physical motor outputs off in the staged build. Keep upload configuration and hardware operation outside this phase.
+- Alternatives: replacing the active file wholesale with the earlier safe candidate would silently change motor tuning, 50 Hz stream request, MAVLink identity and LED indications. Editing the Downloads original or flashing before target-build and physical-stop evidence would obscure the deployed baseline. A narrow repository copy supports exact diff review.
+- Risks and verification: the active project has an unpinned PlatformIO platform and a Jetson-only MAVLink include path; local PlatformIO and those headers are unavailable. Use synthetic stale-servo, wrong-source, disarm/rearm, heartbeat-expiry, link-loss and timer-wrap tests first. Target compilation remains an explicit gate, not a claim; obtain exact deployed platform/core and MAVLink header versions before pinning or changing dependencies. No synthetic or compile result proves a motor stop, board identity or safe rover motion. Revisit any tuning, identity or pin changes separately.
+
 ## D-290-01: Verify consented Robot Health CSV export with an isolated phone file
 
 - Date: 2026-12-14. The owner approved a bounded Phase 290 after Phase 289. Baseline `2bde9ae`; unrelated dirty files and customer output remain separate. Model: GPT-6 family; exact build unavailable.

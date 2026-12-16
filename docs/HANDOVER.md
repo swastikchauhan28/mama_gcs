@@ -1,5 +1,21 @@
 # Current handover
 
+## 2026-12-16 — Static ESP32 heartbeat and control-path audit
+
+- Done: compared the confirmed flashed ESP32 source with Mama GCS `MavlinkSession` and the supplied Jetson ROS 2 archive. The ESP32 reports system 1/component 200 with a ground-rover/generic-autopilot heartbeat; Mama GCS pins the first non-INVALID autopilot heartbeat and rejects later messages from other components. If the ESP32 heartbeat reaches the phone first, the app can select it instead of ArduPilot component 1. This is a static conditional finding, not a live reproduction. See [Phase 291 audit](phase-291-report.md).
+- In progress: determine the live MAVLink route and ordering, and whether the supplied Jetson router nodes run. Target-build package versions remain requested.
+- Broken or risky: the source archive's ROS 2 router publishes teleop Twist irrespective of `control_mode`, while the confirmed ESP32 firmware consumes serial MAVLink, not that ROS 2 topic. Active dual-control routing is unverified. The staged safety file deliberately preserved the current heartbeat identity; it must not be treated as identity-safe.
+- Next: review a narrow ESP32 heartbeat-identity correction and synthetic mixed-source app test before editing telemetry selection or running hardware. Separately obtain read-only Jetson launch/topic evidence for the one-control-source requirement.
+- Do not touch: current firmware, motor power, app source filtering, ROS 2 commands, parameters, credentials or unrelated dirty work. The owner later requested commit/push of the scoped ESP32 work.
+
+## 2026-12-16 — Confirmed ESP32 PlatformIO source staged with safety gate
+
+- Done: the owner confirmed `esp32_ardupilot_bridge` is the source currently flashed on the small rover. Its active `main.cpp` differs materially from the earlier standalone file. A repository-only PlatformIO copy now preserves the active motor tuning, pins, 50 Hz request, MAVLink identity and LED behavior while adding independently fresh arm/servo gates, strict source filtering, immediate zero PWM and physical-output-off default. The Downloads original and ESP32 remain unchanged. Four fake-pin host builds passed six scenarios each after a test-stub enum correction; see [Phase 291 follow-up](phase-291-report.md) and D-293-01.
+- In progress: target-board `pio run` with the real Arduino ESP32 and MAVLink headers. This PC has no PlatformIO installation, and the project points to a Jetson-only include path. The original platform version is unpinned; the deployed Core/platform/framework and header versions are requested before pinning.
+- Broken or risky: the confirmed deployed `main.cpp` enables physical outputs and can retain a stale servo target while other MAVLink traffic continues. The staged safety file is not flashed or physically accepted. The preserved `sysid=1`/generic-autopilot heartbeat identity and SERVO1/SERVO3 wiring assumptions require separate integration review.
+- Next: obtain exact build versions, run compile-only target build, compare the staged binary/source against the intended motor authority path, then plan a separately approved isolated hardware stop check. No movement or app command enablement follows from host tests.
+- Do not touch: active firmware, motor power, upload targets, Rover parameters, app command gates, unrelated dirty work or customer data. The owner later requested commit/push of the scoped ESP32 work.
+
 ## 2026-12-14 — Phase 290 Robot Health support export acceptance
 
 - Done: owner approved a synthetic phone test of the existing History CSV export. A test-only registry covered privacy-dialog cancellation, picker cancellation and exact CSV writing to app cache. A second test covered cancellation and save through Android's real local Downloads picker using a unique synthetic file. No production behavior or destination changed. See [Phase 290](phase-290-report.md) and D-290-01.

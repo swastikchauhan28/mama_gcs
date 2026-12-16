@@ -1,0 +1,82 @@
+# ESP32 motor bridge: source-only safety candidate
+
+## Confirmed PlatformIO project variant (16 December 2026)
+
+The owner confirmed that the project supplied as `esp32_ardupilot_bridge` is the
+source used to flash the small rover's ESP32. Its active `src/main.cpp` differs
+from the earlier standalone file in motor dead zone, ramp, minimum duty, 50 Hz
+stream request, MAVLink sender identity, and LED behavior. The staged copy at
+`platformio/src/main.cpp` preserves those active values and adds only the
+independent arm/servo freshness gate, strict system/component filter, immediate
+zero PWM on disarm/expiry, and safe default `ENABLE_PHYSICAL_MOTORS=false`.
+The Downloads original and the device are untouched.
+
+`platformio/platformio.ini` retains the owner's `esp32dev`/Arduino environment
+and Jetson MAVLink include path but omits upload settings. It is **not** a
+reproducible target build yet: `espressif32` is unpinned, and this Windows host
+has neither PlatformIO nor the Jetson MAVLink headers. Before a target compile,
+record the actual Core, platform, framework and generated MAVLink header versions;
+review and pin them rather than selecting a new version by guess. Only run
+`pio run -d firmware/esp32_motor_bridge/platformio -e esp32dev` in a controlled
+environment with that dependency path. Do not run an upload target or flash the
+compile-only artifact. Default motor outputs are disabled even if it is flashed
+accidentally, but the file is not a qualified release.
+
+The staged file retains the deployed project's `sysid=1`, `compid=200`,
+`MAV_TYPE_GROUND_ROVER` and `MAV_AUTOPILOT_GENERIC` heartbeat identity. That
+identity can look like an autopilot to other MAVLink clients and needs a separate
+router/GCS review before a physical release; it was deliberately not changed in
+this motor-gate patch. It also retains SERVO1/left and SERVO3/right assumptions,
+unverified on the actual wiring. No battery or encoder reading path appears here.
+
+The shared fake-pin test can compile this staged source through
+`tests/motor_bridge_platformio_host_test.cpp`. It supplies decoded messages and
+fake hardware only, so it cannot prove real MAVLink parsing, serial timing, PWM
+electrical behavior or physical stopping.
+
+The owner supplied esp32_bridge_node.cpp from the currently flashed ESP32
+(source SHA-256 eec2665d66ae8cb03eda79bf5131bbb68f206d5b12ed75a722120004130c48f2).
+This repository copy changes only the firmware source and its local synthetic tests.
+It has **not** been built for the target board, flashed, or tested with motor power.
+
+## Motor authority
+
+The bridge reads ArduPilot HEARTBEAT and SERVO_OUTPUT_RAW on serial at 921600 baud.
+It admits those two message types only from system 1, component 1. Motor PWM requires
+an armed heartbeat no older than 2,500 ms and a servo output no older than 300 ms.
+Other MAVLink packets may keep the link indicator alive but cannot refresh motor
+authority. Disarm and either timeout write zero PWM immediately. A fresh arm
+transition requires a new servo output. Unsigned MAVLink source IDs are filters,
+not authentication.
+
+The existing channel assumption is SERVO1 for left and SERVO3 for right. The code
+limits PWM duty to 50% and ramps normal speed changes; that is not a verified rover
+speed limit or a substitute for a physical stop. Confirm channel mapping, direction,
+motor-driver behavior, independent emergency stop, and actual installed binary
+before any powered bench test. Propulsion stays isolated for this source review.
+
+ENABLE_PHYSICAL_MOTORS defaults to false in this repository copy. Enabling it
+requires a separate reviewed target build and hardware test procedure.
+
+## Synthetic host test
+
+The test compiles the actual firmware file against local fake Arduino/MAVLink
+headers and fake PWM pins. It exercises six scenarios in each build mode:
+stale servo with other traffic, wrong source and arm order, disarm/rearm,
+heartbeat timeout during servo traffic, link loss and recovery, and millis() rollover.
+
+From the repository root:
+
+~~~powershell
+New-Item -ItemType Directory -Path app/build/phase291-esp32-host -Force | Out-Null
+g++ -std=c++17 -Wall -Wextra -Werror -I firmware/esp32_motor_bridge/tests/stubs firmware/esp32_motor_bridge/tests/motor_bridge_host_test.cpp -o app/build/phase291-esp32-host/motor_bridge_default.exe
+g++ -std=c++17 -Wall -Wextra -Werror -DENABLE_PHYSICAL_MOTORS=true -I firmware/esp32_motor_bridge/tests/stubs firmware/esp32_motor_bridge/tests/motor_bridge_host_test.cpp -o app/build/phase291-esp32-host/motor_bridge_simulated_enabled.exe
+./app/build/phase291-esp32-host/motor_bridge_default.exe
+./app/build/phase291-esp32-host/motor_bridge_simulated_enabled.exe
+~~~
+
+The fake parser supplies already-decoded messages; this test does not validate
+wire framing, electrical timing, the real MAVLink library, target-board compilation,
+or physical stop behavior. The owner's Arduino/PlatformIO project and dependency
+versions were not provided, so no target build claim is possible yet. No battery
+or encoder measurement/publication is present in this firmware file.
