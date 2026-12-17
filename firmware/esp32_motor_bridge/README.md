@@ -79,6 +79,14 @@ channel value will stop both motors by design. No target build or flash occurred
 ENABLE_PHYSICAL_MOTORS defaults to false in this repository copy. Enabling it
 requires a separate reviewed target build and hardware test procedure.
 
+Phase 302 adds a [read-only build-input inventory](phase302_build_inventory.py)
+and [report](../../docs/phase-302-esp32-build-inputs.md). The original project
+does not pin `espressif32` or carry its generated MAVLink headers. Local Windows
+and Ubuntu runs found no PlatformIO packages or headers, so this phase produced
+no ESP32 target artifact. The inventory suppresses paths and upload settings and
+flags a visible physical-output build override; the builder must review its
+output and supply exact historical build versions before a reproducible compile.
+
 ## Synthetic host test
 
 The test compiles the actual firmware file against local fake Arduino/MAVLink

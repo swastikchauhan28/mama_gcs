@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 17 December 2026 — ESP32 target-build inputs still missing
+
+Phase 302's [read-only inventory](phase-302-esp32-build-inputs.md) found the supplied PlatformIO project's `espressif32` platform unpinned, its include folder empty, and no local PlatformIO/Core/framework/toolchain packages or generated MAVLink headers. The staged Phase 301 source defaults physical output off under the visible config and has a recorded SHA-256; a build flag or hidden extension on another workstation could change that and must be reviewed. No target compile, artifact hash, flash or physical check occurred. The builder's exact historical build versions, full header provenance, channel mapping and Jetson route remain open before any powered acceptance.
+
 ## 17 December 2026 — Staged ESP32 whole-frame servo gate
 
 The owner-approved [Phase 301](phase-301-esp32-invalid-servo.md) source candidate now rejects both assumed motor channels together if either decoded pulse is outside inclusive 900–2100 us. Fake-pin tests passed immediate zero after an invalid frame during simulated motion, unchanged servo freshness on rejection, valid-frame recovery and boundary cases. No ESP32 target build, install, motor power or physical stop was tested. The installed owner-reported firmware still carries the earlier stale-servo risk; this repository change does not repair that device. Both motor channel assignments, live serial route and independent physical stop remain unverified.

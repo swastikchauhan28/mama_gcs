@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-17 — Phase 302 ESP32 target-build input inventory
+
+- Done: added a bounded, path-free [local inventory](../firmware/esp32_motor_bridge/phase302_build_inventory.py) and [build-input report](phase-302-esp32-build-inputs.md). It checks allowlisted profile/package versions, source and selected generated-header hashes, and visible physical-output flags. Phase 301 was committed/pushed as `16f435f` before this work.
+- Verification: five synthetic privacy/size/flag tests passed; the initial Windows include-path parsing failure was corrected and rerun. Windows staged/original and local Ubuntu staged inventories exited 0. The local platform remains unpinned and PlatformIO plus generated MAVLink headers are unavailable. No target build, artifact, network access, hardware, app or data change. Final diff/secret/link checks are in the phase report. Changes are uncommitted/unpushed; no commit request was made.
+- In progress: obtain the flashing workstation's historical PlatformIO Core/platform/framework/toolchain versions and generated-header provenance, plus reviewed inventory JSON. Installed package manifests alone do not prove what was flashed.
+- Broken or risky: a target compile and output artifact remain blocked; Phase 301 fake-pin success does not prove a deployed stop. The physical motor-channel contract, Jetson route and RC/app arbitration remain unverified.
+- Next: compare builder evidence with the staged source hash, review and pin exact build dependencies in a separate scoped change, then perform a compile-only target build with output disabled. Physical stop requires a separately authorized propulsion-isolated procedure.
+- Do not touch: installed ESP32/Jetson, motor power, live app commands, upload ports, rover parameters, private paths/credentials, phone data or main checkout's unrelated edits.
+
 ## 2026-12-17 — Phase 301 staged ESP32 invalid-servo gate
 
 - Done: owner-approved repository-only gate rejects an expected-source SERVO_OUTPUT_RAW as one two-motor command if SERVO1 or SERVO3 falls outside 900–2100 us, immediately zeros fake PWM, invalidates servo freshness, and waits for a fresh valid frame. See [Phase 301](phase-301-esp32-invalid-servo.md) and D-301-01. Phase 300 was committed/pushed as `d061967` before this work.
