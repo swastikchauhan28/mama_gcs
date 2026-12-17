@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-17 — Phase 299 read-only Jetson authority-route inventory pack
+
+- Done: prepared a bounded [Jetson command pack](../jetson/phase299_read_only_inventory.sh) and [source-to-runtime route map](phase-299-route-inventory.md). Static source inspection highlights the bridge `/cmd_vel` MAVLink send path, the router's unconditional teleop publish, and the mismatch between router ROS 2 `Twist` output and staged ESP32 serial MAVLink input. No active Jetson route is claimed.
+- Verification: offline WSL Bash syntax check passed; prohibited command scan found no publish, control-service call, parameter write, download, raw process-argument or secret-source read. `ros2 param get` is a read-only parameter request. No Jetson, ROS 2 domain, phone, ESP32 or rover was contacted. Final diff/link/secret review is recorded in the phase report. Changes are uncommitted/unpushed; no commit request was made.
+- In progress: the builder can run the reviewed pack in the correct ROS 2 shell with the rover secured and propulsion isolated, then share redacted node/topic metadata. Installed bridge/router and ESP32 binary/source identity still need independent confirmation.
+- Broken or risky: source archives and graph metadata cannot establish actual motor routing, exclusive RC/app authority or a physical stop. ROS 2 graph discovery may omit other domains/containers; the pack's metadata names can still identify a site and must be reviewed before sharing.
+- Next: compare the redacted Jetson graph and running file hashes with this source map, then design a separate ESP32 target-build and propulsion-isolated stop/arbitration acceptance plan before any production app sender.
+- Do not touch: live Jetson nodes, ESP32 firmware, motor power, rover parameters, RC routing, caster credentials, phone data or main checkout's unrelated edits.
+
 ## 2026-12-17 — Phase 298 simulator-only RC/app authority handover
 
 - Done: a test-only gate now models RC monitoring, explicit one-use APP handover, one lease, GUIDED request gating and revocation on RC/unknown conflict, stale authority, background, command timeout or link loss. It does not alter the Android app or a live transport. See [Phase 298](phase-298-simulator-authority.md) and D-298-01. Phase 297 was committed and pushed as `0562299` before this work.

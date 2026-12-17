@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 17 December 2026 — Read-only authority-route inventory prepared
+
+The [Phase 299 pack and map](phase-299-route-inventory.md) separate supplied source from active Jetson behavior. The archived `device_router_node.py` publishes teleop input to `/cmd_vel_esp32` without checking its `control_mode`, while the staged ESP32 PlatformIO source consumes serial MAVLink, not ROS 2 `Twist`. The repository bridge can send MAVLink velocity/manual control from `/cmd_vel` if it is running. None of those paths is confirmed active. A metadata-only Jetson command pack has passed local Bash syntax review but has not been run on the rover. The builder should review/redact its output and identify active publishers/subscribers, running source hashes, the Jetson-to-ESP32 transport and independent stop behavior before any app command route or motor-powered test.
+
 ## 16 December 2026 — Jetson heartbeat selector source candidate
 
 The supplied ROS 2 bridge formerly accepted the first HEARTBEAT and replaced its configured target with that sender. A repository-only copy now requires configured target system/component and ArduPilot Rover heartbeat fields, with a bounded five-second discovery window; later foreign heartbeats cannot change bridge arm/mode state. Seven fake-message tests passed. This has not been installed on the Jetson, whose running file, launch graph and MAVLink routes remain unknown. The copied source still contains the original motor/mode/arm command paths, which were not executed or accepted. Keep propulsion isolated and resolve source routing, physical stop and control arbitration before any motor-powered acceptance. See [Phase 295](phase-295-report.md).
