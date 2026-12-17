@@ -1,5 +1,17 @@
 # Decisions and alternatives
 
+## D-297-01: Decode real SITL responses only inside the test source
+
+- Drafted 2026-12-17 before code. The owner approved a Kotlin-to-local-Rover-SITL test following Phase 296. Keep the receive decoder and fixed-loopback socket under `app/src/test`, with no production parser, DI, transport or Android UI change. Require bounded CRC-valid heartbeat/ACK input from the expected rover and fail closed on malformed, foreign or timed-out responses. A Python-only SITL check is insufficient because it bypasses the Kotlin sender. A live adapter would create an unapproved hardware command path. The test cannot prove identity or motor stop; revisit production integration only after a separate safety review. Full approach, alternatives and rollback: [Phase 297](phase-297-kotlin-sitl.md). Baseline `9540fa85593838287acb93a936220ba07152e553` with uncommitted Phase 296 work. Model: GPT-6; exact build unavailable.
+- Outcome 2026-12-17: focused decoder/controller cases passed, and the opt-in Kotlin socket test confirmed disarmed HOLD → GUIDED → HOLD against local Rover SITL. Full offline JVM suite passed 635 tests/104 suites with zero failures/errors and one expected opt-in skip. No production code, dependency, credential, phone or hardware was changed. Same-command ACK ambiguity and physical stop remain open; see Phase 297 for exact commands and evidence.
+
+## D-296-01: Keep the first rover command handshake in test source
+
+- Date: 2026-12-17. The owner approved a simulator-only control foundation. Baseline `9540fa85593838287acb93a936220ba07152e553` in a clean isolated worktree; unrelated main-checkout edits are untouched. Model: GPT-6; exact build unavailable.
+- Choice: add a single-owner MAVLink mode/arm handshake under `app/src/test` only, with an injected synthetic sink and no live adapter. Require the expected ArduPilot ground-rover heartbeat, disarmed HOLD, matching ACK and post-command heartbeat. Request best-effort HOLD on release/background/timeout while fresh, and expose lost/unconfirmed states.
+- Alternatives: production DI/transport wiring would create a path to physical control before ESP32 stale-output stop and Jetson authority arbitration are verified. A mock without MAVLink bytes would miss framing defects. Steering/speed and mission execution require separate protocol and stop evidence.
+- Revisit: test source is not customer app functionality. ACK is not physical actuation, heartbeat IDs are not authentication, and link loss prevents HOLD delivery. Promote no code to production before an independently reviewed Kotlin wire adapter, Kotlin-to-SITL exchange and physical safety gates. Full offline JVM suite passed (628 tests, 0 failures); the Kotlin command frame matched a PyMAVLink 2.4.50 vector. A separate PyMAVLink loopback smoke test confirmed SITL HOLD/GUIDED/HOLD without hardware; it does not exercise the Kotlin sender. See [Phase 296](phase-296-simulator-control.md).
+
 ## D-295-01: Filter the Jetson bridge autopilot heartbeat
 
 - Date: 2026-12-16. The owner approved a source-only Jetson bridge heartbeat-selector correction and synthetic ESP32-first/timeout tests. Baseline `fc06948`; unrelated UI/document changes remain dirty. The supplied `ardupilot_bridge_node.py` SHA-256 is `98fe45674911073fa50bbe191c535563e24c167fb4e81f3ad682ce65db8b4b50`. It is not confirmed as the file running on the Jetson. Model: GPT-6; exact build unavailable.

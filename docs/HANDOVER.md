@@ -1,5 +1,23 @@
 # Current handover
 
+## 2026-12-17 — Phase 297 Kotlin-to-local-SITL control handshake
+
+- Done: test-source-only MAVLink 2 heartbeat/ACK decoder and fixed `127.0.0.1:6130` socket test exercised the Phase 296 Kotlin controller against Rover SITL. Disarmed HOLD → GUIDED → HOLD was confirmed by ACK and later heartbeat. No production command route or physical hardware was touched. See [Phase 297](phase-297-kotlin-sitl.md) and D-297-01.
+- Verification: focused synthetic tests passed; opt-in local SITL XML reported 1 executed test, 0 failures/errors/skips; listener closed afterward. Full offline JVM suite passed 635 tests in 104 suites, 0 failures/errors, 1 expected SITL skip with the opt-in flag absent. Production compilation was up to date in the final run. The owner subsequently requested a scoped commit and push; no phone install was requested.
+- In progress: none for this bounded phase.
+- Broken or risky: ACK and heartbeat do not prove motor output, sender IDs are not authentication, and a lost socket cannot carry HOLD. Stale same-command ACK remains ambiguous. Deployed ESP32 stop and Jetson/ROS 2 arbitration remain unverified.
+- Next: review a separate production control plan and authority handover before wiring any Android sender; independently test ESP32 stale-output stop and physical stop with propulsion isolated. Keep live command gates closed.
+- Do not touch: main checkout's unrelated edits, deployed Jetson/ESP32, motor power, caster credentials, phone data or customer routes.
+
+## 2026-12-17 — Phase 296 simulator-only rover control foundation
+
+- Done: test-source-only single-owner Rover mode/arm handshake with MAVLink 2 framing, ACK plus later heartbeat confirmation, and HOLD request/lost/unconfirmed states. No live app or firmware command path changed. See [Phase 296](phase-296-simulator-control.md) and D-296-01.
+- Verification: full offline JVM suite passed, 628 tests in 102 suites, zero failures/errors/skips; ten focused simulator cases included, with an independent PyMAVLink frame vector. Independent WSL Rover SITL loopback accepted HOLD/GUIDED/HOLD with matching heartbeats; port closed after cleanup. The Kotlin harness has not exchanged bytes with SITL.
+- In progress: none in this bounded phase. Changes are uncommitted in the isolated `sim_control_foundation` worktree; no push or phone install was requested.
+- Broken or risky: harness cannot operate the app or prove a physical stop. Kotlin wire receive, stale same-command ACK ambiguity, Kotlin-to-SITL integration and deployed ESP32 stop/control arbitration remain open.
+- Next: add a CRC-validated Kotlin loopback receive adapter and run this harness against Rover SITL, then separately review app control UX and propulsion-isolated bench checks. Keep live command gates closed.
+- Do not touch: main checkout's unrelated edits, Jetson/ESP32 config, motor power, caster credentials, phone data or customer routes.
+
 ## 2026-12-16 — Source-only Jetson heartbeat selector candidate
 
 - Done: copied the owner-supplied ROS 2 bridge into a repository candidate and required configured system/component plus ArduPilot Rover heartbeat fields before connection or later arm/mode updates. One five-second deadline covers rejected heartbeats; no match leaves the target unchanged and closes the candidate link before retry. Seven synthetic tests and Python syntax compilation passed. See [Phase 295](phase-295-report.md) and D-295-01.
