@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-17 — Phase 301 staged ESP32 invalid-servo gate
+
+- Done: owner-approved repository-only gate rejects an expected-source SERVO_OUTPUT_RAW as one two-motor command if SERVO1 or SERVO3 falls outside 900–2100 us, immediately zeros fake PWM, invalidates servo freshness, and waits for a fresh valid frame. See [Phase 301](phase-301-esp32-invalid-servo.md) and D-301-01. Phase 300 was committed/pushed as `d061967` before this work.
+- Verification: promoted Phase 300 simulated-output assertion failed before the fix and passed after. Four C++11 fake-pin host variants pass with warnings as errors; staged tests cover stop during motion, no stale servo-time refresh, inclusive bounds, invalid bounds and fresh-frame recovery. Final diff/link/secret review is in the phase report. No target build, hardware, serial, phone, network or Android test occurred. Changes are uncommitted/unpushed; no commit request was made.
+- In progress: confirm actual motor channel contract, installed ESP32 source/binary and pinned target dependencies; the Phase 299 Jetson runtime inventory is still outstanding.
+- Broken or risky: real MAVLink frame handling, electrical stop, independent emergency stop and RC/app arbitration remain unverified. A missing value on either assumed required channel now stops both outputs by design. The flashed firmware is unchanged and retains its owner-reported stale-servo risk.
+- Next: obtain reviewed PlatformIO/core/MAVLink versions and a compile-only target build, then use a separately authorized propulsion-isolated hardware procedure to verify channel mapping and physical stop. Keep the production app command gate closed.
+- Do not touch: installed ESP32/Jetson, motor power, rover parameters, live app commands, caster/phone data or main checkout's unrelated edits.
+
 ## 2026-12-17 — Phase 300 offline ESP32 stop-path verification
 
 - Done: extended the staged PlatformIO source's fake-pin harness for rejected serial bytes, the 300 ms freshness boundary and a decoded servo frame with one invalid assumed motor field. Documented the input-to-PWM path and [results](phase-300-esp32-stop-path.md). Firmware, build configuration and app source are unchanged. Phase 299 was committed/pushed as `a510891` before this work.

@@ -229,19 +229,61 @@ void test_invalid_motor_pulse_observation() {
     // and one out-of-range channel. The parser stub does not validate fields.
     send(MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 1, 1, 0, 1900, 0);
     advance(10); // Apply the next scheduled ramp update before checking PWM.
+#ifdef ASSERT_INVALID_SERVO_FAIL_CLOSED
+    CHECK(pwm_left == 0 && pwm_right == 0);
+    CHECK(!have_servo_output);
+    CHECK(!motor_input_fresh(test_now));
+    CHECK(target_left_speed == 0 && target_right_speed == 0);
+#else
     CHECK(have_servo_output);
     CHECK(current_left_us == 1900 && current_right_us == 0);
     CHECK(pwm_right == 0);
 #if ENABLE_PHYSICAL_MOTORS
     std::cout << "OBSERVED: invalid right motor pulse; simulated left PWM=" << pwm_left << "\n";
-#ifdef ASSERT_INVALID_SERVO_FAIL_CLOSED
-    // Opt-in red check: require both channels to stop on an invalid motor field.
-    CHECK(pwm_left == 0 && pwm_right == 0);
-#endif
 #else
     CHECK(pwm_left == 0);
 #endif
+#endif
 }
+#ifdef ASSERT_INVALID_SERVO_FAIL_CLOSED
+void test_invalid_frame_stops_active_motion_and_needs_fresh_servo() {
+    reset();
+    armedHeartbeat();
+    advance(10);
+    movingServo();
+    expectMovingIfEnabled();
+    const unsigned long accepted_servo_at = last_servo_output_time;
+    advance(10);
+    send(MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 1, 1, 0, 1900, 0);
+    CHECK(pwm_left == 0 && pwm_right == 0); // No ramp delay on rejection.
+    CHECK(!have_servo_output);
+    CHECK(last_servo_output_time == accepted_servo_at);
+    CHECK(!motor_input_fresh(test_now));
+    CHECK(current_left_us == PWM_NEUTRAL && current_right_us == PWM_NEUTRAL);
+    CHECK(actual_left_speed == 0 && actual_right_speed == 0);
+    CHECK(target_left_speed == 0 && target_right_speed == 0);
+    CHECK(is_armed); // Arm state stays with the independently fresh heartbeat.
+    advance(10);
+    CHECK(pwm_left == 0 && pwm_right == 0);
+    movingServo();
+    expectMovingIfEnabled();
+}
+void test_required_servo_pulse_bounds() {
+    reset();
+    armedHeartbeat();
+    send(MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 1, 1, 0, 900, 2100);
+    CHECK(have_servo_output); // Inclusive bounds match the existing converter.
+    const unsigned long accepted_servo_at = last_servo_output_time;
+    advance(1);
+    send(MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 1, 1, 0, 899, 1500);
+    CHECK(!have_servo_output);
+    CHECK(last_servo_output_time == accepted_servo_at);
+    CHECK(pwm_left == 0 && pwm_right == 0);
+    send(MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 1, 1, 0, 1500, 2101);
+    CHECK(!have_servo_output);
+    CHECK(pwm_left == 0 && pwm_right == 0);
+}
+#endif
 void test_heartbeat_identifies_motor_bridge_as_non_autopilot() {
     reset();
     send_heartbeat();
@@ -265,7 +307,11 @@ int main() {
     test_link_loss_requires_new_arm_and_servo();
     test_unparsed_bytes_do_not_refresh_motor_authority();
     test_invalid_motor_pulse_observation();
-    std::cout << "PASS: heartbeat identity, seven motor-gate scenarios and invalid-pulse observation"
+#ifdef ASSERT_INVALID_SERVO_FAIL_CLOSED
+    test_invalid_frame_stops_active_motion_and_needs_fresh_servo();
+    test_required_servo_pulse_bounds();
+#endif
+    std::cout << "PASS: heartbeat identity, motor-gate and invalid-pulse cases"
 #if ENABLE_PHYSICAL_MOTORS
               << " (simulated PWM enabled)\n";
 #else

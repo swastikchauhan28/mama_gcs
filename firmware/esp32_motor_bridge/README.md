@@ -60,12 +60,21 @@ motor-driver behavior, independent emergency stop, and actual installed binary
 before any powered bench test. Propulsion stays isolated for this source review.
 
 Phase 300's [offline report](../../docs/phase-300-esp32-stop-path.md) found that
-the staged code accepts a decoded servo frame with left 1900 and right 0 and,
-with physical output simulated enabled, writes left fake PWM duty 25 and right 0.
-An invalid required motor field does not neutralize the whole frame. The opt-in
-fail-closed assertion is red; this is an open source-level risk, not an approved
-firmware fix or evidence of installed behavior. The current project has not been
-target-built or flashed.
+the then-staged code accepted a decoded servo frame with left 1900 and right 0 and,
+with physical output simulated enabled, wrote left fake PWM duty 25 and right 0.
+An invalid required motor field did not neutralize the whole frame. The opt-in
+fail-closed assertion was red at that revision. This was source-level evidence,
+not evidence of installed behavior; the staged project has not been target-built
+or flashed.
+
+Phase 301's approved [source-only gate](../../docs/phase-301-esp32-invalid-servo.md)
+rejects a decoded servo frame as a whole if either assumed required motor pulse
+is outside the existing inclusive 900–2100 us range. It writes zero fake PWM
+immediately, invalidates servo freshness and waits for a new valid frame while
+the independent arm heartbeat stays current. The Phase 300 red assertion now
+passes in both staged-source host modes. Confirm that SERVO1 and SERVO3 are
+both required motor outputs before a target build or deployment; an unavailable
+channel value will stop both motors by design. No target build or flash occurred.
 
 ENABLE_PHYSICAL_MOTORS defaults to false in this repository copy. Enabling it
 requires a separate reviewed target build and hardware test procedure.

@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 17 December 2026 — Staged ESP32 whole-frame servo gate
+
+The owner-approved [Phase 301](phase-301-esp32-invalid-servo.md) source candidate now rejects both assumed motor channels together if either decoded pulse is outside inclusive 900–2100 us. Fake-pin tests passed immediate zero after an invalid frame during simulated motion, unchanged servo freshness on rejection, valid-frame recovery and boundary cases. No ESP32 target build, install, motor power or physical stop was tested. The installed owner-reported firmware still carries the earlier stale-servo risk; this repository change does not repair that device. Both motor channel assignments, live serial route and independent physical stop remain unverified.
+
 ## 17 December 2026 — ESP32 offline invalid-pulse finding
 
 The [Phase 300 fake-pin check](phase-300-esp32-stop-path.md) confirmed that malformed/unparsed synthetic serial bytes do not refresh motor authority in the staged source, but a decoded SERVO_OUTPUT_RAW with assumed motor values left 1900/right 0 yields left fake PWM duty 25 in the simulated-output build. The optional fail-closed assertion failed. The default-off build wrote zero. This is a source-level partial-output risk, not a measured electrical output or known live packet. No target build, firmware edit, flash or physical test occurred. Keep the firmware and live app command gate unchanged until a reviewed two-channel validity contract, target build and propulsion-isolated acceptance procedure exist.

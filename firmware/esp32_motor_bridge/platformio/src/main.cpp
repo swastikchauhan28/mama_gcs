@@ -91,9 +91,14 @@ void stop_motors_immediately() {
     motors_active      = false;
 }
 
-// Convert ArduPilot pulse (1000us - 2000us) to target signed speed (-MAX_PWM_DUTY to +MAX_PWM_DUTY)
+// Keep the two-channel admission gate and the converter on the same pulse range.
+bool motor_pulse_valid(int us) {
+    return us >= 900 && us <= 2100;
+}
+
+// Convert an admitted ArduPilot pulse to target signed speed (-MAX_PWM_DUTY to +MAX_PWM_DUTY)
 int us_to_target_speed(int us) {
-    if (us < 900 || us > 2100) return 0;
+    if (!motor_pulse_valid(us)) return 0;
     int diff = us - PWM_NEUTRAL;
     if (abs(diff) <= DEAD_ZONE) return 0;
 
@@ -305,19 +310,29 @@ void loop() {
                 from_expected_autopilot(rx_msg) && arm_heartbeat_fresh(now)) {
                 mavlink_servo_output_raw_t servo;
                 mavlink_msg_servo_output_raw_decode(&rx_msg, &servo);
-                last_servo_output_time = now;
-                have_servo_output = true;
+                // Both assumed motor channels form one command. An unavailable
+                // or corrupt field must not leave the other motor driving.
+                if (!motor_pulse_valid(servo.servo1_raw) ||
+                    !motor_pulse_valid(servo.servo3_raw)) {
+                    have_servo_output = false;
+                    current_left_us = current_right_us = PWM_NEUTRAL;
+                    joystick_active = false;
+                    stop_motors_immediately();
+                } else {
+                    last_servo_output_time = now;
+                    have_servo_output = true;
 
-                current_left_us  = servo.servo1_raw; // Left Motor (SERVO1)
-                current_right_us = servo.servo3_raw; // Right Motor (SERVO3)
+                    current_left_us  = servo.servo1_raw; // Left Motor (SERVO1)
+                    current_right_us = servo.servo3_raw; // Right Motor (SERVO3)
 
-                // Check if remote joystick is commanding movement
-                bool left_moving  = abs(current_left_us - PWM_NEUTRAL) > DEAD_ZONE;
-                bool right_moving = abs(current_right_us - PWM_NEUTRAL) > DEAD_ZONE;
-                joystick_active = left_moving || right_moving;
+                    // Check if remote joystick is commanding movement
+                    bool left_moving  = abs(current_left_us - PWM_NEUTRAL) > DEAD_ZONE;
+                    bool right_moving = abs(current_right_us - PWM_NEUTRAL) > DEAD_ZONE;
+                    joystick_active = left_moving || right_moving;
 
-                target_left_speed  = joystick_active ? us_to_target_speed(current_left_us) : 0;
-                target_right_speed = joystick_active ? us_to_target_speed(current_right_us) : 0;
+                    target_left_speed  = joystick_active ? us_to_target_speed(current_left_us) : 0;
+                    target_right_speed = joystick_active ? us_to_target_speed(current_right_us) : 0;
+                }
             }
         }
     }
