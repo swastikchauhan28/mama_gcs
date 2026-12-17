@@ -59,6 +59,14 @@ speed limit or a substitute for a physical stop. Confirm channel mapping, direct
 motor-driver behavior, independent emergency stop, and actual installed binary
 before any powered bench test. Propulsion stays isolated for this source review.
 
+Phase 300's [offline report](../../docs/phase-300-esp32-stop-path.md) found that
+the staged code accepts a decoded servo frame with left 1900 and right 0 and,
+with physical output simulated enabled, writes left fake PWM duty 25 and right 0.
+An invalid required motor field does not neutralize the whole frame. The opt-in
+fail-closed assertion is red; this is an open source-level risk, not an approved
+firmware fix or evidence of installed behavior. The current project has not been
+target-built or flashed.
+
 ENABLE_PHYSICAL_MOTORS defaults to false in this repository copy. Enabling it
 requires a separate reviewed target build and hardware test procedure.
 

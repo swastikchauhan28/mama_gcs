@@ -193,6 +193,55 @@ void test_millis_rollover() {
     CHECK(!motor_input_fresh(test_now));
     CHECK(pwm_left == 0 && pwm_right == 0);
 }
+void test_unparsed_bytes_do_not_refresh_motor_authority() {
+    reset();
+    armedHeartbeat();
+    advance(10);
+    movingServo();
+    expectMovingIfEnabled();
+    const unsigned long accepted_packets = total_packets_received;
+    const unsigned long accepted_at = last_packet_time;
+
+    // Fake parser rejects 0 and 255. This tests the firmware's response to a
+    // parser rejection, not the real MAVLink library's CRC or framing rules.
+    test_now = last_servo_output_time + SERVO_TIMEOUT_MS;
+    Serial.push(0);
+    loop();
+    CHECK(total_packets_received == accepted_packets);
+    CHECK(last_packet_time == accepted_at);
+    CHECK(servo_output_fresh(test_now)); // Equality is still inside the window.
+    CHECK(is_connected);
+
+    ++test_now;
+    Serial.push(255);
+    loop();
+    CHECK(total_packets_received == accepted_packets);
+    CHECK(!servo_output_fresh(test_now));
+    CHECK(!is_connected);
+    CHECK(pwm_left == 0 && pwm_right == 0);
+    CHECK(target_left_speed == 0 && target_right_speed == 0);
+}
+void test_invalid_motor_pulse_observation() {
+    reset();
+    armedHeartbeat();
+    advance(10);
+    // This is a decoded SERVO_OUTPUT_RAW with one valid assumed motor channel
+    // and one out-of-range channel. The parser stub does not validate fields.
+    send(MAVLINK_MSG_ID_SERVO_OUTPUT_RAW, 1, 1, 0, 1900, 0);
+    advance(10); // Apply the next scheduled ramp update before checking PWM.
+    CHECK(have_servo_output);
+    CHECK(current_left_us == 1900 && current_right_us == 0);
+    CHECK(pwm_right == 0);
+#if ENABLE_PHYSICAL_MOTORS
+    std::cout << "OBSERVED: invalid right motor pulse; simulated left PWM=" << pwm_left << "\n";
+#ifdef ASSERT_INVALID_SERVO_FAIL_CLOSED
+    // Opt-in red check: require both channels to stop on an invalid motor field.
+    CHECK(pwm_left == 0 && pwm_right == 0);
+#endif
+#else
+    CHECK(pwm_left == 0);
+#endif
+}
 void test_heartbeat_identifies_motor_bridge_as_non_autopilot() {
     reset();
     send_heartbeat();
@@ -214,7 +263,9 @@ int main() {
     test_stale_heartbeat_during_servo_stream();
     test_millis_rollover();
     test_link_loss_requires_new_arm_and_servo();
-    std::cout << "PASS: heartbeat identity and six synthetic motor-gate scenarios"
+    test_unparsed_bytes_do_not_refresh_motor_authority();
+    test_invalid_motor_pulse_observation();
+    std::cout << "PASS: heartbeat identity, seven motor-gate scenarios and invalid-pulse observation"
 #if ENABLE_PHYSICAL_MOTORS
               << " (simulated PWM enabled)\n";
 #else

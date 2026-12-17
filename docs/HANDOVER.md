@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-17 — Phase 300 offline ESP32 stop-path verification
+
+- Done: extended the staged PlatformIO source's fake-pin harness for rejected serial bytes, the 300 ms freshness boundary and a decoded servo frame with one invalid assumed motor field. Documented the input-to-PWM path and [results](phase-300-esp32-stop-path.md). Firmware, build configuration and app source are unchanged. Phase 299 was committed/pushed as `a510891` before this work.
+- Verification: staged and legacy default-off/simulated-output C++11 host variants passed. The staged opt-in fail-closed assertion **failed**, exit 1: left 1900/right 0 yielded left fake PWM duty 25, right 0. The first observation sampled before the ramp tick and was corrected/retested. Diff, link, whitespace and scoped secret checks passed. PlatformIO and configured Jetson MAVLink headers are unavailable, so no target build was run. No hardware, serial, phone or network endpoint was contacted. Changes are uncommitted/unpushed; no commit request was made.
+- In progress: a firmware design review must define the validity contract for both assumed motor channels and fail-closed behavior before a separate source fix. The Phase 299 Jetson runtime inventory remains unrun.
+- Broken or risky: the staged source permits partial output from a decoded frame with an invalid required field. The installed binary is unverified and owner-reported deployed code has a separate stale-servo risk. Fake PWM and source IDs do not prove electrical stop or authenticate a sender.
+- Next: review a bounded, source-only whole-frame invalid-pulse gate and rerun the opt-in red assertion, then obtain pinned target dependencies and a compile-only ESP32 build. Physical stop and RC/app arbitration require a separate secured hardware procedure.
+- Do not touch: deployed ESP32/Jetson, motor power, rover parameters, live app commands, phone/caster data or main checkout's unrelated edits.
+
 ## 2026-12-17 — Phase 299 read-only Jetson authority-route inventory pack
 
 - Done: prepared a bounded [Jetson command pack](../jetson/phase299_read_only_inventory.sh) and [source-to-runtime route map](phase-299-route-inventory.md). Static source inspection highlights the bridge `/cmd_vel` MAVLink send path, the router's unconditional teleop publish, and the mismatch between router ROS 2 `Twist` output and staged ESP32 serial MAVLink input. No active Jetson route is claimed.

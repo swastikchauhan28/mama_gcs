@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 17 December 2026 — ESP32 offline invalid-pulse finding
+
+The [Phase 300 fake-pin check](phase-300-esp32-stop-path.md) confirmed that malformed/unparsed synthetic serial bytes do not refresh motor authority in the staged source, but a decoded SERVO_OUTPUT_RAW with assumed motor values left 1900/right 0 yields left fake PWM duty 25 in the simulated-output build. The optional fail-closed assertion failed. The default-off build wrote zero. This is a source-level partial-output risk, not a measured electrical output or known live packet. No target build, firmware edit, flash or physical test occurred. Keep the firmware and live app command gate unchanged until a reviewed two-channel validity contract, target build and propulsion-isolated acceptance procedure exist.
+
 ## 17 December 2026 — Read-only authority-route inventory prepared
 
 The [Phase 299 pack and map](phase-299-route-inventory.md) separate supplied source from active Jetson behavior. The archived `device_router_node.py` publishes teleop input to `/cmd_vel_esp32` without checking its `control_mode`, while the staged ESP32 PlatformIO source consumes serial MAVLink, not ROS 2 `Twist`. The repository bridge can send MAVLink velocity/manual control from `/cmd_vel` if it is running. None of those paths is confirmed active. A metadata-only Jetson command pack has passed local Bash syntax review but has not been run on the rover. The builder should review/redact its output and identify active publishers/subscribers, running source hashes, the Jetson-to-ESP32 transport and independent stop behavior before any app command route or motor-powered test.
