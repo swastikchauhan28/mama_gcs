@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-17 — Phase 298 simulator-only RC/app authority handover
+
+- Done: a test-only gate now models RC monitoring, explicit one-use APP handover, one lease, GUIDED request gating and revocation on RC/unknown conflict, stale authority, background, command timeout or link loss. It does not alter the Android app or a live transport. See [Phase 298](phase-298-simulator-authority.md) and D-298-01. Phase 297 was committed and pushed as `0562299` before this work.
+- Verification: 13 focused synthetic tests passed. The final full offline JVM suite passed 648 tests in 105 suites, 0 failures/errors, with 1 expected opt-in SITL skip. Main compilation was up to date; test compilation and the final full test task ran. No phone, Jetson, ESP32, RC receiver, caster or rover hardware was used. The owner subsequently requested a scoped commit and push.
+- In progress: none for this bounded synthetic phase.
+- Broken or risky: the expected authority source and token are test fixtures, not authenticated deployed signals. The active Jetson launch/authority route, ESP32 firmware/build and physical stale-output stop remain unverified. HOLD/ACK/heartbeat is not physical stop feedback; a lost link cannot deliver HOLD.
+- Next: obtain read-only current Jetson launch/message-route evidence and a separately reviewed ESP32 target build plus propulsion-isolated stop/arbitration plan before any production app sender. Keep RC display independent of command ownership.
+- Do not touch: main checkout's unrelated edits, deployed Jetson/ESP32, motor power, rover parameters, caster credentials, phone data or customer routes.
+
 ## 2026-12-17 — Phase 297 Kotlin-to-local-SITL control handshake
 
 - Done: test-source-only MAVLink 2 heartbeat/ACK decoder and fixed `127.0.0.1:6130` socket test exercised the Phase 296 Kotlin controller against Rover SITL. Disarmed HOLD → GUIDED → HOLD was confirmed by ACK and later heartbeat. No production command route or physical hardware was touched. See [Phase 297](phase-297-kotlin-sitl.md) and D-297-01.
