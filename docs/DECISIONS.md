@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-315-01: Exercise the receive-only Zenoh session against a fake peer
+
+- Drafted 2026-12-18 before test edits. The owner approved a bounded offline resilience phase after Phase 314. Baseline `9b61c2f0fa1194c41831701f373e8b9062ec5a11`, clean isolated checkout. Model GPT-6; exact build unavailable.
+- Choice: use the existing Android test APK and a loopback-only Zenoh peer to exercise malformed and oversized payloads, a bounded high-rate burst, silence/staleness, disconnect/reconnect and lifecycle cleanup. Assert observable state and no command output. Make a small production fix only for a defect demonstrated by these checks; retain the receive-only boundary.
+- Alternatives: parser-only unit tests would miss native callback/session races; a live rover/router trial would add unverified identity and hardware exposure. Cost/risk: native emulator timing can vary, so test eventual state with explicit deadlines instead of exact packet counts. This phase does not authenticate Zenoh or establish field readiness. Revisit real interoperability only after protected router configuration and separately authorized observation.
+
 ## D-314-01: Add a manual receive-only native Zenoh telemetry screen
 
 - Drafted 2026-12-18 before code. The owner approved a pinned `zenoh-kotlin-android:1.10.0` production dependency for a receive-only `rover/v1/telemetry` phase after the builder supplied the bridge source, router config, hashes and a redacted sample. Baseline `21991b51e5bdee17d4dc7276e2cc0654bf682b94`, clean isolated checkout. Model GPT-6; exact build unavailable. The supplied files are builder claims, not independent installed-file readback.

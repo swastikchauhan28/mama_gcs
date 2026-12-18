@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-18 — Phase 315 offline Zenoh receive-path resilience
+
+- Done: added fake-loopback Android tests for invalid/oversized samples, silence and recovery, 160-message burst, disconnect/reconnect, activity background and screen exit. No production source, dependency, permission, build setting or destination changed. See [Phase 315](phase-315-zenoh-resilience.md) and D-315-01.
+- Verification: app/test APK build passed. Pixel 3a failed its pre-install health check with a System UI ANR and was stopped without dismissing it. On the healthy `Swastik_phone` disposable AVD, an initial combined lifecycle fixture had one timeout; after splitting the checks, focused instrumentation returned `OK (6 tests)`. Post-test window and event-log health checks were clear. The final offline gate passed with 659 JVM tests (1 existing SITL skip), both APKs and lint (0 errors, 30 warnings); 18 of its 97 tasks executed and 79 were up-to-date. No live rover or phone was used.
+- In progress: owner review and secured-router/customer release prerequisites.
+- Broken or risky: router remains unauthenticated; cached component reports lack individual age; native opening timeout and pre-bound sample-copy memory are uncharacterized. The test fixture's initial combined background/re-entry timeout is retained in the report.
+- Next: obtain protected router configuration and component-health source age before separately authorized real-router observation.
+- Do not touch: live rover/router, port 5766 process control, Zenoh command keys, arm/manual/goal, motor power, caster credentials, operator phone/data or the older dirty Phase 311–312 checkout.
+
 ## 2026-12-18 — Phase 314 receive-only native Zenoh telemetry
 
 - Done: owner-approved pinned Zenoh 1.10.0 production dependency, manual Systems screen, exact `rover/v1/telemetry` subscription, bounded JSON parser, local receipt-age display and session cleanup. Component states are labelled unverified reports; no command publisher, RTCM path, global vehicle-state update or saved endpoint was added. See [Phase 314](phase-314-zenoh-receive.md) and D-314-01.

@@ -1,8 +1,16 @@
 package com.mamadrones.gcs
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
+import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryScreen
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryViewModel
+import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import io.zenoh.Config
 import io.zenoh.Zenoh
 import io.zenoh.keyexpr.KeyExpr
@@ -10,11 +18,13 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RoverZenohTelemetryTest {
+    @get:Rule val compose = createAndroidComposeRule<FixtureTestActivity>()
     private val sample = """{"ts":1797591655.585,"mode":0,"armed":false,"estop":false,"mode_source":"init","faults":["SBUS_UNAVAILABLE"],"gps":{"lat":0.0,"lon":0.0,"rtk":0},"vel_mps":0.0,"components":{"overall":"FAULT","imu":"DISCONNECTED","gps":"DISCONNECTED","sbus":"DISCONNECTED","esp32":"DISCONNECTED","depth_cam":"DISCONNECTED","ekf":"DISCONNECTED"}}"""
 
     @Test fun parsesBuilderShapeAndRejectsUnsafeVariants() {
@@ -64,6 +74,134 @@ class RoverZenohTelemetryTest {
                 }
             }
         }
+    }
+
+    @Test(timeout = 45_000) fun invalidSamplesAgeOutAndAValidSampleRestoresTheDisplay() {
+        val port = 7469
+        val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
+        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+            val model = RoverZenohTelemetryViewModel()
+            try {
+                model.setHost("127.0.0.1")
+                model.connect(port)
+                await { model.state.value.sessionOpen }
+                repeat(8) {
+                    if (model.state.value.rejected < 2) {
+                        peer.put(telemetryKey, "{bad json").getOrThrow()
+                        peer.put(telemetryKey, "x".repeat(RoverZenohTelemetryParser.MAX_BYTES + 1)).getOrThrow()
+                        Thread.sleep(100)
+                    }
+                }
+                await { model.state.value.rejected >= 2 }
+                assertNull(model.state.value.report)
+                publishUntilAccepted(peer, telemetryKey, model, sample, 1)
+                await { model.state.value.report == null }
+                assertTrue("Silence must not claim a current reading", model.state.value.sessionOpen)
+                publishUntilAccepted(peer, telemetryKey, model,
+                    sample.replace("1797591655.585", "1797591656.585"), 2)
+                assertNotNull(model.state.value.report)
+            } finally {
+                model.disconnect()
+            }
+        }
+    }
+
+    @Test(timeout = 45_000) fun burstDisconnectAndReconnectDiscardOldSessionSamples() {
+        val port = 7470
+        val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
+        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+            val model = RoverZenohTelemetryViewModel()
+            try {
+                model.setHost("127.0.0.1")
+                model.connect(port)
+                await { model.state.value.sessionOpen }
+                publishUntilAccepted(peer, telemetryKey, model, sample, 1)
+                // The burst is intentionally larger than the callback queue and one-second rate cap.
+                repeat(160) { peer.put(telemetryKey, sample).getOrThrow() }
+                model.disconnect()
+                val stopped = model.state.value
+                assertFalse(stopped.sessionOpen)
+                assertNull(stopped.report)
+                peer.put(telemetryKey, sample.replace("1797591655.585", "1797591657.585")).getOrThrow()
+                Thread.sleep(350)
+                assertEquals("Old callback must not change accepted count", stopped.accepted, model.state.value.accepted)
+                assertNull(model.state.value.report)
+                model.connect(port)
+                await { model.state.value.sessionOpen }
+                publishUntilAccepted(peer, telemetryKey, model,
+                    sample.replace("1797591655.585", "1797591658.585"), 1)
+                assertEquals(1L, model.state.value.accepted)
+            } finally {
+                model.disconnect()
+            }
+        }
+    }
+
+    @Test(timeout = 45_000) fun backgroundClosesReceiveSessionWithoutAutoReconnect() {
+        val port = 7471
+        val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
+        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+            val model = RoverZenohTelemetryViewModel()
+            try {
+                compose.setContent { MamaGcsTheme {
+                    RoverZenohTelemetryScreen(model)
+                } }
+                model.setHost("127.0.0.1")
+                model.connect(port)
+                await { model.state.value.sessionOpen }
+                publishUntilAccepted(peer, telemetryKey, model, sample, 1)
+                compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+                await { !model.state.value.sessionOpen && model.state.value.report == null }
+                compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+                Thread.sleep(350)
+                assertFalse("Foreground must not reconnect automatically", model.state.value.sessionOpen)
+            } finally {
+                compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+                model.disconnect()
+            }
+        }
+    }
+
+    @Test(timeout = 30_000) fun leavingScreenClosesReceiveSession() {
+        val port = 7472
+        Zenoh.open(fakeListener(port)).getOrThrow().use {
+            val model = RoverZenohTelemetryViewModel()
+            val visible = mutableStateOf(true)
+            try {
+                compose.setContent { MamaGcsTheme {
+                    if (visible.value) RoverZenohTelemetryScreen(model) else Text("Test screen closed")
+                } }
+                compose.onNodeWithTag("rover-zenoh-host").assertExists()
+                model.setHost("127.0.0.1")
+                model.connect(port)
+                await { model.state.value.sessionOpen }
+                compose.runOnIdle { visible.value = false }
+                compose.onNodeWithText("Test screen closed").assertExists()
+                await { !model.state.value.sessionOpen && model.state.value.report == null }
+                assertFalse(model.state.value.opening)
+            } finally {
+                model.disconnect()
+            }
+        }
+    }
+
+    private fun fakeListener(port: Int) = Config.fromJson("""{
+        "mode":"peer", "listen":{"endpoints":["tcp/127.0.0.1:$port"]},
+        "connect":{"endpoints":[]},
+        "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}
+    }""".trimIndent()).getOrThrow()
+
+    private fun publishUntilAccepted(
+        peer: io.zenoh.Session, key: KeyExpr, model: RoverZenohTelemetryViewModel,
+        payload: String, expected: Long,
+    ) {
+        repeat(8) {
+            if (model.state.value.accepted < expected) {
+                peer.put(key, payload).getOrThrow()
+                Thread.sleep(100)
+            }
+        }
+        await { model.state.value.accepted >= expected }
     }
 
     private fun await(ready: () -> Boolean) {
