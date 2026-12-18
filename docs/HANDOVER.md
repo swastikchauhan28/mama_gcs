@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-18 — Phase 305 isolated Zenoh Android SDK probe
+
+- Done: with owner approval, added a standalone sample at `tools/zenoh_sdk_probe` pinning `zenoh-kotlin-android:1.10.0`; production Mama GCS dependencies, permissions and source remain unchanged. Its min SDK 30 test APK compiles, and one synthetic loopback pub/sub instrumentation test passed on the existing Pixel 3a API 34 emulator. See [Phase 305](phase-305-zenoh-sdk-probe.md) and D-305-01 for resolved native ABIs, artifact hashes, permission/size review and exact commands.
+- In progress: none for the isolated probe.
+- Broken or risky: this does not verify the running rover's Zenoh keys/payloads, endpoint security or physical behavior. The 73.9 MB all-ABI probe APK is not a production size estimate. Native binary provenance and transport confidentiality still need production review.
+- Next: obtain the running Pehelwan Zenoh bridge source or versioned contract; then design a receive-only adapter with synthetic source/version/freshness/failure tests and a separate production dependency review.
+- Do not touch: live rover, phone data, caster credentials, command gate or unrelated main checkout.
+
 ## 2026-12-18 — Phase 304 Android minimum API 30
 
 - Done: on explicit owner request, changed `defaultConfig.minSdk` from 26 to 30, removed newly obsolete lower-API branches in foreground-service and cutout handling, and updated the current README compatibility note. See [Phase 304](phase-304-android-min-sdk.md) and D-304-01. The Phase 303 Zenoh migration contract remains pending; no Zenoh SDK or adapter was added.

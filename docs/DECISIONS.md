@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-305-01: Probe a pinned Zenoh Android artifact outside the app
+
+- Drafted 2026-12-18 before sample code. The owner approved a bounded compatibility probe after Phase 304. Baseline `3a11de1fce23e474ad72c8d4b03b3f22e75fd602`, clean isolated checkout. Model GPT-6; exact build unavailable.
+- Choice: pin `org.eclipse.zenoh:zenoh-kotlin-android:1.10.0` in an independent Android sample, inspect its resolved native/runtime artifacts and permissions, compile with min SDK 30, and attempt one synthetic loopback pub/sub exchange on a healthy existing emulator. Use only Maven Central/Google for dependencies and `127.0.0.1` for runtime traffic. No production app dependency, permission, source, rover address, credential or command route is added.
+- Alternative: putting the SDK directly in the customer app would enlarge the APK and network/native attack surface before the bridge contract and deployed endpoint are known. A metadata-only review would miss Kotlin/API or native runtime failures. The probe cannot establish rover interoperability or physical safety; revisit production selection only after bridge schema, identity, security and lifecycle review. See [Phase 305](phase-305-zenoh-sdk-probe.md) for actual results and recovery.
+
 ## D-304-01: Raise Android minimum to API 30
 
 - Recorded 2026-12-18 during the owner-requested build configuration update. Baseline `2f0d0f44be04a53cd55d131077b8a4ec2f4d4de5` with the uncommitted Phase 303 documentation; model GPT-6. The owner explicitly selected Android API 30. Change `defaultConfig.minSdk`, current compatibility notes and guards made unreachable by that floor. The first lint pass exposed four new `ObsoleteSdkInt` warnings; on supported devices the foreground-service and cutout behavior is unchanged by removing the lower branches. This excludes Android 8–10 from future APK installation, while avoiding an unreviewed Zenoh dependency or telemetry rewrite. Keeping API 26 would retain older devices but not meet the requested floor; raising it farther has no present basis. Revisit if a supported customer device runs below Android 11 or the selected Zenoh artifact has different requirements. See [Phase 304](phase-304-android-min-sdk.md).
