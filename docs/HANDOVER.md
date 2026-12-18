@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-18 — Phase 306 two-session Zenoh lifecycle probe
+
+- Done: owner-approved test-only extension of the standalone Zenoh Android probe. A second session connects to a loopback listener, delivers a synthetic sample, rejects a put after close, and delivers again after a new sender session opens. The existing single-session test also passed. See [Phase 306](phase-306-zenoh-two-peer.md) and D-306-01. Production app source, build, permissions and rover endpoint are unchanged.
+- Verification: offline probe instrumentation APK build succeeded (4 executed, 43 up-to-date tasks). Existing Pixel 3a API 34 passed pre/post boot and ANR checks, and Android instrumentation returned `OK (2 tests)`. Probe packages were removed and the test-started Pixel 3a instance shut down. The already-running Swastik_phone AVD had a System UI ANR; no test was run on it, and it was shut down without data reset. No physical rover or phone test occurred.
+- In progress: none for this bounded phase.
+- Broken or risky: distinct sessions in one emulator process and a configured loopback address do not prove packets traversed TCP or establish rover interoperability, security or automatic reconnection. The Pehelwan bridge contract remains unavailable.
+- Next: obtain the running rover Zenoh bridge source or versioned key/payload/security contract, then review a receive-only app adapter and production dependency decision separately.
+- Do not touch: deployed rover, operator phone/data, caster credentials, live command gate or unrelated main checkout.
+
 ## 2026-12-18 — Phase 305 isolated Zenoh Android SDK probe
 
 - Done: with owner approval, added a standalone sample at `tools/zenoh_sdk_probe` pinning `zenoh-kotlin-android:1.10.0`; production Mama GCS dependencies, permissions and source remain unchanged. Its min SDK 30 test APK compiles, and one synthetic loopback pub/sub instrumentation test passed on the existing Pixel 3a API 34 emulator. See [Phase 305](phase-305-zenoh-sdk-probe.md) and D-305-01 for resolved native ABIs, artifact hashes, permission/size review and exact commands.

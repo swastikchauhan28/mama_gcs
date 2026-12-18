@@ -1,5 +1,12 @@
 # Decisions and alternatives
 
+## D-306-01: Exercise a two-session Zenoh loopback lifecycle before app integration
+
+- Drafted 2026-12-18 before test edits. The owner approved a test-only two-peer transport and reconnect phase after Phase 305. Baseline `fac52f42504b5d36097e860a2d32ebb7ee9bd929`, clean isolated checkout. Model GPT-6; exact build unavailable.
+- Choice: add one Android instrumentation test to the standalone Zenoh probe. Open a loopback-only listening peer and a second explicitly connecting peer, send a synthetic payload, close the sender and verify a later send is rejected, then open a new sender and verify a new payload arrives. Use a bounded callback queue and explicit timeouts. Keep the existing single-session test. No app dependency, rover key, command, credential, persistence or external endpoint is introduced.
+- Alternative: a same-session repetition would not test separate-session transport; a live rover endpoint would require the missing bridge/security contract and hardware procedure. This test will not prove physical network packets, automatic reconnection, endpoint authentication, outage recovery or rover interoperability. See [Phase 306](phase-306-zenoh-two-peer.md) for results and recovery.
+- Outcome 2026-12-18: the offline test APK compiled and both focused emulator instrumentation cases passed. The closed sender rejected a put, and a newly opened sender delivered a fresh payload to the second session's subscriber. The pre-existing Swastik_phone AVD had a System UI ANR and was shut down without data reset; the existing Pixel 3a passed boot and pre/post ANR checks. Neither result authorizes production Zenoh integration without the bridge contract.
+
 ## D-305-01: Probe a pinned Zenoh Android artifact outside the app
 
 - Drafted 2026-12-18 before sample code. The owner approved a bounded compatibility probe after Phase 304. Baseline `3a11de1fce23e474ad72c8d4b03b3f22e75fd602`, clean isolated checkout. Model GPT-6; exact build unavailable.
