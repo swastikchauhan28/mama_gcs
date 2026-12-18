@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-18 — Phase 308 offline watchdog status probe
+
+- Done: added an Android instrumentation-only localhost probe for the builder-described `stack_status` exchange on the boot watchdog protocol. It sends exactly one status request to a fake ephemeral loopback peer and has no production port 5766 route or start/stop/restart command. See [Phase 308](phase-308-watchdog-status-probe.md) and D-308-01.
+- Verification: the offline Android test APK built; focused instrumentation returned `OK (3 tests)` for valid, malformed, silent, closed and oversized synthetic replies. Pretest emulator health was clear, but posttest System UI and Google service ANRs mean healthy-emulator acceptance failed. The AVD was stopped without dismissal or wipe. No live rover or phone was contacted.
+- In progress: no further implementation in this bounded phase. The owner subsequently requested a commit and push; see Git history for the resulting revision.
+- Broken or risky: port 5766's deployed service/source and reply behavior are unverified. The builder-described plain TCP watchdog has no authenticated app authority. Its presence at boot does not prove the ROS 2 stack or physical stop is running.
+- Next: obtain the running watchdog implementation, safe startup defaults, authenticated transport plan and disarmed/physical-stop evidence. Do not add a production Start action or claim emulator acceptance from this run. Recheck the final diff and owner review before any release.
+- Do not touch: live rover, operator phone/data, port 5766 on a real network, `stack_start`/stop/restart, arm/manual/goal commands, motor power or unrelated checkout work.
+
 ## 2026-12-18 — Phase 307 receive-only rover JSON bridge
 
 - Done: drafted D-307-01 and added a separate Systems → Rover JSON bridge screen for the owner-supplied port 5765 JSON telemetry contract. Local IPv4 only; it is receive-only, bounded, session-only, and never updates the MAVLink vehicle state or sends commands/RTCM. Navigation away closes its socket. See [Phase 307](phase-307-rover-json-telemetry.md).

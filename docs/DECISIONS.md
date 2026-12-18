@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-308-01: Verify the watchdog status exchange with an isolated peer
+
+- Drafted 2026-12-18 before test code. The builder-supplied startup spec and owner clarification say a watchdog listens on plain TCP port 5766 at power-on, while the ROS 2 stack remains stopped until a separate `stack_start`. The owner answered "next" after a proposed offline status-only protocol check. Baseline `841edf62dc430795e14c638f3d4d6d7c1c1aaaf5`, clean phase checkout. Model GPT-6; exact build unavailable. The supplied spec is a contract claim, not deployed source or runtime evidence.
+- Choice: exercise only `stack_status` against a fake loopback TCP peer in Android instrumentation. Bound request/reply size and time, require the expected acknowledgement and typed status fields, and fail closed on malformed, closed or silent streams. Keep the probe in test source with a hardcoded loopback address and ephemeral server port. Do not add a production port 5766 route, stack launch/stop/restart sender, permission, dependency or persistent data.
+- Alternatives: a production app Start button would add an unauthenticated remote process-control path; a live rover test would operate an unverified service. Rover-side safe auto-start is a separate builder decision. Revisit app startup only after authenticated transport, deployed implementation and disarmed/physical-stop behavior are reviewed. The offline probe can establish framing/parser behavior, not rover availability, identity or operational safety.
+
 ## D-307-01: Receive the rover bridge's JSON telemetry separately
 
 - Drafted 2026-12-18 before code. The owner answered "next" to the proposed receive-only port 5765 phase. Baseline `fd08ff94e6e3d48b46f8b6add6a929645080c260`, clean isolated checkout. Model GPT-6; exact build unavailable. The supplied bridge contract describes newline-delimited JSON telemetry at 5 Hz on plain TCP port 5765, while port 7447 is ROS 2 Zenoh/CDR and the current Android TCP path expects MAVLink.

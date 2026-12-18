@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 18 December 2026 — Builder-described boot watchdog
+
+The builder's supplied startup specification and owner's clarification say that power-on starts only a watchdog listening on plain TCP port 5766. The ROS 2 stack must be started separately; port 5765 JSON telemetry and port 7447 Zenoh reportedly start with that stack. The newer description also claims native `rover/v1/*` JSON keys alongside ROS 2 Zenoh topics on 7447; neither format has been verified on the installed rover. The described 5766 service accepts status, start, stop and restart requests without OS login or a stated network authentication mechanism. This is a user-supplied protocol claim, not readback of the installed systemd unit, running process or safety interlock. Phase 308 tests only a synthetic `stack_status` exchange on emulator loopback. Do not infer motor disarm, physical stop, RC availability or rover identity from a `RUNNING` status or open port. See [Phase 308](phase-308-watchdog-status-probe.md).
+
 ## 18 December 2026 — Pehelwan target communication layers
 
 The owner now specifies CAN Bus between machines, ROS 2 DDS inside the rover, and Zenoh over IP from rover to MAMA GCS, with MAVLink only as an optional compatibility adapter in the target architecture. This is a design direction, not verified readback of running Jetson/ESP32 processes. Existing app telemetry and RTCM paths remain MAVLink-based, and supplied ESP32/Jetson source contains MAVLink paths. The subsequently supplied rover description identifies port 5765 as a separate plain TCP JSON bridge and port 7447 as ROS 2 Zenoh/CDR; installed source and runtime identity remain unverified. Phase 307 adds a receive-only JSON diagnostic screen without changing the MAVLink or command paths. See [Phase 303](phase-303-zenoh-migration-boundary.md) and [Phase 307](phase-307-rover-json-telemetry.md). Preserve the live command gate before integration.

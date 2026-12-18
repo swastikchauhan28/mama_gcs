@@ -1,0 +1,27 @@
+# Phase 308 — offline rover watchdog status probe
+
+## Goal and scope
+
+The builder-supplied startup description says port 5766 is a plain TCP JSON watchdog available at boot. The owner confirmed that the watchdog alone starts with power; the ROS 2 stack needs a separate start request. This phase tests the status exchange against a synthetic localhost peer only. Baseline: `841edf62dc430795e14c638f3d4d6d7c1c1aaaf5`, clean isolated checkout. Model GPT-6; exact build unavailable. The description is user-supplied and the installed Jetson service has not been inspected.
+
+## Design and acceptance criteria
+
+An Android instrumentation-only probe connects to a temporary `127.0.0.1` server port, sends exactly one newline-delimited `stack_status` request, and parses a bounded UTF-8 reply. It accepts typed `STOPPED` or `RUNNING` status reports with the expected acknowledgement, and treats malformed fields, an oversized line, silence or socket close as failure. Tests use fixed timeouts and close sockets/threads. No production app file, permission, build dependency, private endpoint, credential, persistent store or rover command path changes. In particular there is no `stack_start`, `stack_stop`, `stack_restart`, arm or drive request.
+
+Expected outcome: a focused synthetic emulator run passes valid and failure cases, and the Android test APK builds. The result will not prove that port 5766 is reachable on the rover, that replies match the installed service, or that the service is authenticated. No physical operation is authorized.
+
+## Failure and recovery boundary
+
+Plain TCP status can be spoofed or intercepted by a network peer, so a future app screen must not treat it as rover identity or movement authority. A process watchdog running at boot does not establish that ROS 2 or an independent physical stop is running. If the fake peer hangs, the probe must time out rather than block a test indefinitely. The test-only addition can be reverted without app data migration; the baseline is a source recovery reference, not a verified production release. Do not execute rollback without owner authority.
+
+## Verification
+
+`$env:ANDROID_HOME='C:\Users\swastik\AppData\Local\Android\Sdk'; .\gradlew.bat :app:assembleDebugAndroidTest --offline --no-daemon --max-workers=1 --console=plain` succeeded in 1m 57s (`60` tasks: `7` executed, `53` up-to-date). Production app source and dependencies were unchanged, so this targeted APK build was used instead of claiming a fresh full JVM/lint run.
+
+The existing `Pixel_3a_API_34_extension_level_7_x86_64` initially stayed ADB-offline and was stopped without a wipe. One cold-boot attempt reached `sys.boot_completed=1` just after its 90-second cutoff and was stopped before testing. A final cold boot of that same AVD with `-no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect` reached `sys.boot_completed=1` within the longer bound. Its pretest window and recent event-log checks showed no crash/ANR. Both debug APKs were installed with `adb -e install -r`, preserving emulator app data. `adb -e shell am instrument -w -e class com.mamadrones.gcs.RoverWatchdogStatusProtocolTest com.mamadrones.gcs.test/androidx.test.runner.AndroidJUnitRunner` returned **OK (3 tests)** in 4.014 seconds. The fake peer bound `127.0.0.1` on an ephemeral port and checked the exact `stack_status` request. Cases covered typed stopped/running replies, wrong acknowledgement, malformed/coerced fields, silent peer, EOF and oversized line. No `stack_start` or live rover request was sent.
+
+The post-run Android health check did **not** pass: `sys.boot_completed` remained `1`, but `dumpsys window` showed an `Application Not Responding: com.android.systemui` dialog and the recent event log showed Google service ANRs. The AVD was stopped without dismissing dialogs, clearing logs or resetting data. The focused assertions passed, but this run is **not healthy-emulator acceptance**. No phone, Jetson, ESP32, motor, caster or physical rover test occurred.
+
+The test probe's data structure retains only a typed running flag, nonnegative uptime, auto-restart flag and restart count; it does not retain `args`, process command lines or any address. The line limit is 4096 bytes; the test client has a 1-second connection and bounded read timeout, and each fake peer closes after its case. Errors throw rather than report a false RUNNING state. The test-only source can be removed without app data migration. The last committed revision remains the recovery reference, not a verified release.
+
+Final scope review: one new `app/src/androidTest` file and this phase report, plus concise updates to decisions, handover, hardware and security records. No production source, manifest, Gradle configuration, dependency, permission, persistence or existing test was changed or removed. `git diff --check` reported no whitespace error; the new test file was inspected separately because untracked files are absent from ordinary `git diff`. A targeted scan found the only new socket output in the loopback test's fixed `stack_status` request and synthetic server replies; `stack_start` appears only as a deliberately wrong fake acknowledgement, not a sent request. No credential, private address or raw telemetry was added. There is no UI change requiring a visual check. The owner subsequently requested a commit and push; see Git history for the resulting revision.
