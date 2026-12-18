@@ -1,5 +1,12 @@
 # Current handover
 
+## 2026-12-18 — Phone map-key build correction
+
+- Done: rebuilt the current debug APK from this isolated checkout with both existing `MAPTILER_API_KEY` and `GOOGLE_MAPS_API_KEY` supplied as process-local build variables from the ignored desktop `local.properties`; installed with `adb install -r` on the A059 phone without clearing data. No key values were printed or committed, and no production source changed.
+- Verification: `:app:assembleDebug` passed; generated `BuildConfig` reported Google Maps configured; on the phone, Google map tiles loaded on Operate after the update. The earlier MapTiler satellite tiles had also loaded. The rover remained disconnected; no hardware path was tested.
+- Cause/risk: the previous isolated-checkout APK was built with only the MapTiler key, leaving Google Maps unconfigured even though its key existed in the desktop checkout. Future isolated builds need both build-time keys when both providers are expected. Google Maps loading on this debug phone does not establish release-key restrictions or customer build readiness.
+- Next: for a release build, verify the intended Google key restrictions against the release signing certificate and test both selected basemaps on the release artifact.
+
 ## 2026-12-18 — Phase 315 offline Zenoh receive-path resilience
 
 - Done: added fake-loopback Android tests for invalid/oversized samples, silence and recovery, 160-message burst, disconnect/reconnect, activity background and screen exit. No production source, dependency, permission, build setting or destination changed. See [Phase 315](phase-315-zenoh-resilience.md) and D-315-01.
