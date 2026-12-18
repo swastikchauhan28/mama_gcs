@@ -198,6 +198,7 @@ fun MamaGcsApp(
                                 ?: Text("TCP telemetry is unavailable in this preview.")
                         }
                         composable("rover-json") { RoverJsonBridgeScreen() }
+                        composable("rover-zenoh") { RoverZenohTelemetryScreen() }
                         composable("rover-watchdog") { RoverWatchdogStatusScreen() }
                         composable("spray") { SprayScreen(vehicle) }
                         composable("hydraulic") { HydraulicScreen(vehicle) }

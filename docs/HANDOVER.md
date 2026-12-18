@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-18 — Phase 314 receive-only native Zenoh telemetry
+
+- Done: owner-approved pinned Zenoh 1.10.0 production dependency, manual Systems screen, exact `rover/v1/telemetry` subscription, bounded JSON parser, local receipt-age display and session cleanup. Component states are labelled unverified reports; no command publisher, RTCM path, global vehicle-state update or saved endpoint was added. See [Phase 314](phase-314-zenoh-receive.md) and D-314-01.
+- Verification: full offline gate passed with 659 JVM tests (1 existing SITL skip), both debug APKs and lint (0 errors, 30 warnings); final exact-test-code lint rerun also passed. Initial emulator parser test failed because its fixture regex was invalid on Android; after correcting the fixture, focused Pixel 3a instrumentation returned `OK (2 tests)` for parsing and a fake loopback Zenoh feed. Landscape review found the controls readable and the footer accessible after one scroll; pre/post emulator health checks were clear. The emulator's rotation was restored and the test-started instance stopped. Final scope/secret review found no production command path or credential; `git diff --check` passed. No commit or push was requested.
+- In progress: owner diff/dependency review, secured-router integration and customer release gate. The supplied deployed hashes/source and live router behavior have not been independently verified.
+- Broken or risky: current router has no authentication/TLS and listens on all interfaces; LAN data can be spoofed. The bridge can keep cached component values while refreshing its top-level timestamp, so component freshness cannot be established. The all-ABI debug APK is 158.4 MB; release size impact and native connection timeout remain open.
+- Next: obtain authenticated router configuration and component-health source age/invalidation, then perform a separately authorized read-only rover observation. Keep control integration separate.
+- Do not touch: live rover/router, port 5766 Start/Stop/Restart, Zenoh command keys, arm/manual/goal, motor power, caster credentials, operator phone/data or the older dirty Phase 311–312 checkout.
+
 ## 2026-12-18 — Phase 313 offline startup acceptance proposal
 
 - Done: added a test-source-only startup gate and fake loopback client in an isolated checkout. A matching STARTING acknowledgement is intermediate; only a later correlated READY report with disarmed/inhibited/core-ready fields succeeds. Bad preflight, malformed/stale/unsafe replies, EOF and silence fail closed. The client refuses port 5766 and its fake labels cannot operate the deployed JSON watchdog. See [Phase 313](phase-313-offline-startup-contract.md) and D-313-01.

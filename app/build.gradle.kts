@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.maplibre.android)
     implementation(libs.play.services.maps)
     implementation(libs.okhttp)
+    implementation(libs.zenoh.kotlin.android)
     kapt(libs.hilt.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
