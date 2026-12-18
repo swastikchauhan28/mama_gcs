@@ -2,7 +2,7 @@
 
 ## 18 December 2026 — Pehelwan target communication layers
 
-The owner now specifies CAN Bus between machines, ROS 2 DDS inside the rover, and Zenoh over IP from rover to MAMA GCS, with MAVLink only as an optional compatibility adapter in the target architecture. This is a design direction, not verified readback of running Jetson/ESP32 processes. Existing app telemetry and RTCM paths remain MAVLink-based, and supplied ESP32/Jetson source contains MAVLink paths. The port 5765 JSON examples may describe a separate bridge; its relationship to Zenoh is unconfirmed. See [Phase 303](phase-303-zenoh-migration-boundary.md). Obtain the running Zenoh contract and preserve the live command gate before integration.
+The owner now specifies CAN Bus between machines, ROS 2 DDS inside the rover, and Zenoh over IP from rover to MAMA GCS, with MAVLink only as an optional compatibility adapter in the target architecture. This is a design direction, not verified readback of running Jetson/ESP32 processes. Existing app telemetry and RTCM paths remain MAVLink-based, and supplied ESP32/Jetson source contains MAVLink paths. The subsequently supplied rover description identifies port 5765 as a separate plain TCP JSON bridge and port 7447 as ROS 2 Zenoh/CDR; installed source and runtime identity remain unverified. Phase 307 adds a receive-only JSON diagnostic screen without changing the MAVLink or command paths. See [Phase 303](phase-303-zenoh-migration-boundary.md) and [Phase 307](phase-307-rover-json-telemetry.md). Preserve the live command gate before integration.
 
 ## 17 December 2026 — ESP32 target-build inputs still missing
 

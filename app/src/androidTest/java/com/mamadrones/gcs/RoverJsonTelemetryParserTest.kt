@@ -1,0 +1,29 @@
+package com.mamadrones.gcs
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mamadrones.gcs.data.transport.RoverJsonTelemetryParser
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RoverJsonTelemetryParserTest {
+    private val valid = """{"ts":1700000000.123,"mode":1,"armed":true,"estop":false,"faults":[],"gps":{"lat":0.0,"lon":0.0,"rtk":2},"vel_mps":0.45}"""
+
+    @Test fun acceptsSpecifiedTelemetry() {
+        val parsed = RoverJsonTelemetryParser.parse(valid)
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.mode)
+        assertEquals(2, parsed.rtk)
+        assertEquals(0.45, parsed.speedMps, 0.001)
+    }
+
+    @Test fun rejectsMalformedAndCoercedFields() {
+        assertNull(RoverJsonTelemetryParser.parse("{bad"))
+        assertNull(RoverJsonTelemetryParser.parse(valid.replace("\"mode\":1", "\"mode\":\"1\"")))
+        assertNull(RoverJsonTelemetryParser.parse(valid.replace("\"rtk\":2", "\"rtk\":5")))
+        assertNull(RoverJsonTelemetryParser.parse(valid.replace("\"lat\":0.0", "\"lat\":91")))
+        assertNull(RoverJsonTelemetryParser.parse(valid.replace("\"armed\":true", "\"armed\":\"true\"")))
+        assertNull(RoverJsonTelemetryParser.parse("""{"ack":true}"""))
+    }
+}

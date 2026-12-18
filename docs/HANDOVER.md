@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-18 — Phase 307 receive-only rover JSON bridge
+
+- Done: drafted D-307-01 and added a separate Systems → Rover JSON bridge screen for the owner-supplied port 5765 JSON telemetry contract. Local IPv4 only; it is receive-only, bounded, session-only, and never updates the MAVLink vehicle state or sends commands/RTCM. Navigation away closes its socket. See [Phase 307](phase-307-rover-json-telemetry.md).
+- Verification: full offline JVM/build/lint gate succeeded before the final small screen-disposal edit; final JVM/build gate succeeded afterward. The final debug APK passed 3 focused synthetic parser/loopback tests on the existing Pixel 3a. Landscape inspection showed the address field and Connect action together. Final exact-code lint, deployed rover interoperability and physical behavior remain untested. The test AVD's rotation was restored and it was stopped.
+- In progress: no further implementation in this bounded phase. The owner subsequently requested a commit and push; see Git history for the resulting revision.
+- Broken or risky: plain TCP does not authenticate the source or encrypt the feed. The supplied bridge description is not installed-source/runtime evidence. Mode/arming/ESTOP display is an unverified report, not proof of physical state or permission to operate. Existing MAVLink/NTRIP paths remain the app's live telemetry routes.
+- Next: obtain deployed bridge/source identity and an authenticated transport design before merging JSON data into customer vehicle status or adding any send path. Owner diff review and lint on the exact final code remain before any customer release.
+- Do not touch: live rover, operator phone/data, caster credentials, commands, existing MAVLink correction path or unrelated checkout work.
+
 ## 2026-12-18 — Phase 306 two-session Zenoh lifecycle probe
 
 - Done: owner-approved test-only extension of the standalone Zenoh Android probe. A second session connects to a loopback listener, delivers a synthetic sample, rejects a put after close, and delivers again after a new sender session opens. The existing single-session test also passed. See [Phase 306](phase-306-zenoh-two-peer.md) and D-306-01. Production app source, build, permissions and rover endpoint are unchanged.

@@ -31,7 +31,8 @@ private val vehiclePages = listOf(
     WorkspacePage("spray", "Spray system"), WorkspacePage("hydraulic", "Hydraulics"),
 )
 private val analyzePages = listOf(WorkspacePage("telemetry", "Instruments"), WorkspacePage("diagnostics", "Link & messages"),
-    WorkspacePage("message-inspector", "Message inspector"), WorkspacePage("rc-pwm", "RC & PWM"))
+    WorkspacePage("message-inspector", "Message inspector"), WorkspacePage("rc-pwm", "RC & PWM"),
+    WorkspacePage("rover-json", "Rover JSON"))
 private val settingsPages = listOf(
     WorkspacePage("general", "General"), WorkspacePage("settings", "UDP link"), WorkspacePage("tcp", "TCP / Wi-Fi"),
     WorkspacePage("classic-bluetooth", "Bluetooth / HC-05"),

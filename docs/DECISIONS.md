@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-307-01: Receive the rover bridge's JSON telemetry separately
+
+- Drafted 2026-12-18 before code. The owner answered "next" to the proposed receive-only port 5765 phase. Baseline `fd08ff94e6e3d48b46f8b6add6a929645080c260`, clean isolated checkout. Model GPT-6; exact build unavailable. The supplied bridge contract describes newline-delimited JSON telemetry at 5 Hz on plain TCP port 5765, while port 7447 is ROS 2 Zenoh/CDR and the current Android TCP path expects MAVLink.
+- Choice: add a separate, manually started, receive-only screen for a local IPv4 endpoint on port 5765. Bound line size, validate the listed telemetry fields, mark the source unverified, expire readings by local monotonic receipt time, and clear readings on disconnect. Keep all data session-only. A TCP socket is never a vehicle identity or command authority. Do not send arm, mode, manual, goal, RTCM or other payloads, and do not feed the MAVLink vehicle repository.
+- Alternatives: reusing the MAVLink TCP screen would misparse JSON and could expose correction output; directly subscribing to port 7447 would require the ROS 2 mangled-key/CDR contract and a production Zenoh dependency review. Neither is appropriate for this scoped phase. Plain TCP has no authentication or confidentiality, so this screen is limited to an explicitly entered local address and is not a customer-ready secure transport. Revisit after a versioned authenticated bridge contract and deployed-source review.
+
 ## D-306-01: Exercise a two-session Zenoh loopback lifecycle before app integration
 
 - Drafted 2026-12-18 before test edits. The owner approved a test-only two-peer transport and reconnect phase after Phase 305. Baseline `fac52f42504b5d36097e860a2d32ebb7ee9bd929`, clean isolated checkout. Model GPT-6; exact build unavailable.

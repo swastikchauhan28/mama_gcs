@@ -197,6 +197,7 @@ fun MamaGcsApp(
                             tcpTelemetryViewModel?.let { TcpTelemetryScreen(vehicle, it) }
                                 ?: Text("TCP telemetry is unavailable in this preview.")
                         }
+                        composable("rover-json") { RoverJsonBridgeScreen() }
                         composable("spray") { SprayScreen(vehicle) }
                         composable("hydraulic") { HydraulicScreen(vehicle) }
                         listOf("diagnostics", "diagnostics/warnings").forEach { diagnosticsRoute ->
