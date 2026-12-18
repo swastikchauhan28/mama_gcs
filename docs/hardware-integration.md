@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 18 December 2026 — Pehelwan target communication layers
+
+The owner now specifies CAN Bus between machines, ROS 2 DDS inside the rover, and Zenoh over IP from rover to MAMA GCS, with MAVLink only as an optional compatibility adapter in the target architecture. This is a design direction, not verified readback of running Jetson/ESP32 processes. Existing app telemetry and RTCM paths remain MAVLink-based, and supplied ESP32/Jetson source contains MAVLink paths. The port 5765 JSON examples may describe a separate bridge; its relationship to Zenoh is unconfirmed. See [Phase 303](phase-303-zenoh-migration-boundary.md). Obtain the running Zenoh contract and preserve the live command gate before integration.
+
 ## 17 December 2026 — ESP32 target-build inputs still missing
 
 Phase 302's [read-only inventory](phase-302-esp32-build-inputs.md) found the supplied PlatformIO project's `espressif32` platform unpinned, its include folder empty, and no local PlatformIO/Core/framework/toolchain packages or generated MAVLink headers. The staged Phase 301 source defaults physical output off under the visible config and has a recorded SHA-256; a build flag or hidden extension on another workstation could change that and must be reviewed. No target compile, artifact hash, flash or physical check occurred. The builder's exact historical build versions, full header provenance, channel mapping and Jetson route remain open before any powered acceptance.

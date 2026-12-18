@@ -175,7 +175,7 @@ UI code accesses platform transport only through presentation ViewModels; the do
 
 ## Build and run
 
-Keep the existing toolchain: AGP 8.13.2, Gradle 8.13, Kotlin 2.1.0, compile/target SDK 36, min SDK 26, JVM target 17. Use Android Studio's bundled JDK or a compatible installed JDK and an installed Android SDK 36. Set your own `sdk.dir` in ignored `local.properties` if needed.
+Keep the existing toolchain: AGP 8.13.2, Gradle 8.13, Kotlin 2.1.0, compile/target SDK 36, min SDK 30 (Android 11), JVM target 17. The app can no longer be installed or updated on Android 8–10 devices; check the operator device's Android version before distributing an update. Use Android Studio's bundled JDK or a compatible installed JDK and an installed Android SDK 36. Set your own `sdk.dir` in ignored `local.properties` if needed.
 
 ```powershell
 .\gradlew.bat :app:assembleDebug

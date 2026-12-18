@@ -1,5 +1,22 @@
 # Current handover
 
+## 2026-12-18 — Phase 304 Android minimum API 30
+
+- Done: on explicit owner request, changed `defaultConfig.minSdk` from 26 to 30, removed newly obsolete lower-API branches in foreground-service and cutout handling, and updated the current README compatibility note. See [Phase 304](phase-304-android-min-sdk.md) and D-304-01. The Phase 303 Zenoh migration contract remains pending; no Zenoh SDK or adapter was added.
+- Verification: the final offline Gradle build, fresh 648-test/105-suite JVM run and lint succeeded. The APK and both processed debug manifests declare min SDK 30; lint has 0 errors and 13 pre-existing warning categories. The first run lacked `ANDROID_HOME`; a process-only SDK path resolved it. See the [phase report](phase-304-android-min-sdk.md) for exact commands and cached-task distinctions. No phone install or rover test occurred.
+- In progress: none for this scoped SDK-floor change.
+- Broken or risky: Android 8–10 devices cannot install the updated APK. The selected Zenoh artifact's actual Android/ABI compatibility and the running rover schema are unknown.
+- Next: inventory customer Android versions and obtain the Zenoh bridge contract before choosing a dependency or integrating telemetry.
+- Do not touch: operator phone data, deployed rover, live command gate, credentials or unrelated main-checkout work.
+
+## 2026-12-18 — Pehelwan Zenoh target architecture recorded
+
+- Done: recorded the owner's intended CAN Bus / ROS 2 DDS / Zenoh over IP layering and the Android migration boundary in [Phase 303](phase-303-zenoh-migration-boundary.md). MAVLink is an optional compatibility adapter in the target design; current app and supplied source still contain MAVLink paths. This is a documentation-only correction, not a verified deployed topology.
+- In progress: obtain the running Zenoh bridge source or versioned key/payload contract, including port 5765's role. The owner will share it later.
+- Broken or risky: the app has no Zenoh adapter. Removing MAVLink or adding an SDK now would break existing telemetry/RTCM or guess the rover schema. Android min SDK 26 versus the upstream Zenoh Kotlin README's stated min SDK 30 needs artifact-specific review. Live command authority, physical stop and actual rover routes remain unverified.
+- Next: review the bridge contract, then scope a receive-only Zenoh adapter with fake-endpoint tests and a separately reviewed dependency/build decision. Keep movement and app stop unavailable.
+- Do not touch: deployed Jetson/ESP32, motor power, private endpoints/credentials, current phone data, or unrelated main-checkout work.
+
 ## 2026-12-17 — Phase 302 ESP32 target-build input inventory
 
 - Done: added a bounded, path-free [local inventory](../firmware/esp32_motor_bridge/phase302_build_inventory.py) and [build-input report](phase-302-esp32-build-inputs.md). It checks allowlisted profile/package versions, source and selected generated-header hashes, and visible physical-output flags. Phase 301 was committed/pushed as `16f435f` before this work.
