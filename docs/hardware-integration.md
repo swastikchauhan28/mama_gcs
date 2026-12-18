@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 18 December 2026 — Status-only app route to boot watchdog
+
+Phase 309 adds a manual `stack_status` screen for local port 5766. A reply is deliberately labelled unverified and does not indicate ROS 2 node readiness, motor stop, physical disarm or rover identity. No real Jetson was contacted in this phase. The installed service and its safety configuration still need readback before any process-start integration. See [Phase 309](phase-309-watchdog-status-screen.md).
+
 ## 18 December 2026 — Builder-described boot watchdog
 
 The builder's supplied startup specification and owner's clarification say that power-on starts only a watchdog listening on plain TCP port 5766. The ROS 2 stack must be started separately; port 5765 JSON telemetry and port 7447 Zenoh reportedly start with that stack. The newer description also claims native `rover/v1/*` JSON keys alongside ROS 2 Zenoh topics on 7447; neither format has been verified on the installed rover. The described 5766 service accepts status, start, stop and restart requests without OS login or a stated network authentication mechanism. This is a user-supplied protocol claim, not readback of the installed systemd unit, running process or safety interlock. Phase 308 tests only a synthetic `stack_status` exchange on emulator loopback. Do not infer motor disarm, physical stop, RC availability or rover identity from a `RUNNING` status or open port. See [Phase 308](phase-308-watchdog-status-probe.md).

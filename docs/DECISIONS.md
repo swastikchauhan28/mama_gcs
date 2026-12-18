@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-309-01: Add a manually checked, unverified watchdog status screen
+
+- Drafted 2026-12-18 before code. The owner explicitly approved a status-only production screen for the new local port 5766 destination after the builder supplied the watchdog source. Baseline `30424ebad004ff0b97a6e464748a2fd54e719e17`, clean isolated checkout. Model GPT-6; exact build unavailable. The builder reports that port 5766 starts at power-on, but the supplied server binds all interfaces with its token unset and has no server-side armed guard for stop/restart. Running Jetson identity and installed revision remain unverified.
+- Choice: add one manual `stack_status` check at a validated local IPv4 address on fixed port 5766. Bound the reply size and total time, parse only typed status fields, show the source as unverified and expire the observation quickly. Clear the socket and status when leaving the screen. Do not persist the host or reply, send a token, poll automatically, update global vehicle state or expose start/stop/restart/arm/manual/goal commands. Reuse existing line framing and local-IP validation; add no dependency, permission or manifest exception.
+- Alternatives: an automatic startup action would operate an unauthenticated process-control interface; using port 5765 would fail when the stack is stopped. A test-only probe already exists in Phase 308 but gives operators no status display. This screen is diagnostic only; a reported RUNNING child process is not ROS readiness or physical safety. Revisit control only after server authentication, server-side armed-state enforcement, safe startup/stop evidence and an approved physical procedure.
+
 ## D-308-01: Verify the watchdog status exchange with an isolated peer
 
 - Drafted 2026-12-18 before test code. The builder-supplied startup spec and owner clarification say a watchdog listens on plain TCP port 5766 at power-on, while the ROS 2 stack remains stopped until a separate `stack_start`. The owner answered "next" after a proposed offline status-only protocol check. Baseline `841edf62dc430795e14c638f3d4d6d7c1c1aaaf5`, clean phase checkout. Model GPT-6; exact build unavailable. The supplied spec is a contract claim, not deployed source or runtime evidence.

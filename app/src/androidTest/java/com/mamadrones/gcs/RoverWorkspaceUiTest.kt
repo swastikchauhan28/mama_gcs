@@ -19,6 +19,29 @@ import java.io.File
 class RoverWorkspaceUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun landscapeWatchdogScreenIsStatusOnlyAndRejectsPublicHost() {
+        val previous = compose.activity.requestedOrientation
+        try {
+            rotate(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+            compose.openWorkspace("more")
+            compose.onNodeWithTag("systems-rover-watchdog").performScrollTo().performClick()
+            compose.onNodeWithText("Rover software status").assertIsDisplayed()
+            compose.onNodeWithTag("watchdog-status").performScrollTo().assertTextEquals("No recent status")
+            val frame = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+            try {
+                val directory = requireNotNull(compose.activity.getExternalFilesDir("qa")).apply { mkdirs() }
+                File(directory, "station-watchdog-landscape-raw.png").outputStream().use {
+                    frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally { frame.recycle() }
+            compose.onNodeWithTag("watchdog-host").performScrollTo().performTextInput("8.8.8.8")
+            compose.onNodeWithTag("watchdog-check").performScrollTo().performClick()
+            compose.onNodeWithTag("watchdog-message").performScrollTo()
+                .assertTextEquals("Enter a private LAN or loopback IPv4 address.")
+            compose.onNodeWithTag("watchdog-status").performScrollTo().assertTextEquals("No recent status")
+        } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
+    }
+
     @Test fun analyzeMessageInspectorCanOpenWithoutLink() {
         compose.openWorkspace("message-inspector")
         compose.onNodeWithText("MAVLink message inspector").assertIsDisplayed()

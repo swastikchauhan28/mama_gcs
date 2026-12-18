@@ -38,6 +38,7 @@ fun MoreScreen(vehicle: VehicleState, onNavigate: (String) -> Unit, modifier: Mo
         SystemsDestination("health", "Robot health", "Battery, sensors, GPS and session events", "LIVE READINGS & HISTORY"),
         SystemsDestination("diagnostics", "Diagnostics", "Link counters, autopilot messages and packet ages", "INSPECT LINK"),
         SystemsDestination("rover-json", "Rover JSON bridge", "Read-only, unverified port 5765 telemetry", "MANUAL LOCAL CONNECTION"),
+        SystemsDestination("rover-watchdog", "Rover software status", "Manual, unverified port 5766 watchdog check", "CHECK STATUS ONLY"),
     )
     val equipment = listOf(
         SystemsDestination(

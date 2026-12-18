@@ -2,67 +2,17 @@ package com.mamadrones.gcs
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mamadrones.gcs.data.transport.RoverJsonLineFramer
+import com.mamadrones.gcs.data.transport.RoverWatchdogStatusProtocol
 import java.io.IOException
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
 import kotlin.concurrent.thread
-import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-
-/** Test-only 5766 status exchange. Its destination is fixed to emulator loopback. */
-private object LoopbackWatchdogStatusProbe {
-    private val request = """{"cmd":"stack_status"}""".plus("\n").toByteArray(StandardCharsets.UTF_8)
-
-    data class Status(val running: Boolean, val uptimeSeconds: Double, val autoRestart: Boolean, val restartCount: Int)
-
-    fun query(port: Int, readTimeoutMs: Int = 500): Status {
-        require(port in 1..65535 && readTimeoutMs in 1..2000)
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress("127.0.0.1", port), 1000)
-            socket.soTimeout = readTimeoutMs
-            socket.getOutputStream().write(request)
-            socket.getOutputStream().flush()
-            val framer = RoverJsonLineFramer(4096)
-            val input = socket.getInputStream()
-            while (true) {
-                val value = input.read()
-                if (value < 0) throw IOException("Watchdog closed before status reply")
-                val line = framer.offer(value) ?: continue
-                return parse(line) ?: throw IOException("Invalid watchdog status reply")
-            }
-        }
-    }
-
-    private fun parse(line: String): Status? {
-        return try {
-            val json = JSONObject(line)
-            if (json.opt("ack") != "stack_status" || json.opt("ok") != true) return null
-            val state = json.opt("status") as? String ?: return null
-            if (state != "RUNNING" && state != "STOPPED") return null
-            val pid = json.opt("pid")
-            if (state == "STOPPED" && pid != JSONObject.NULL) return null
-            if (state == "RUNNING" && (pid !is Number ||
-                    pid.toDouble() != pid.toLong().toDouble() || pid.toLong() <= 0)) return null
-            val uptime = (json.opt("uptime_s") as? Number)?.toDouble() ?: return null
-            val restartCount = json.opt("restart_count") as? Number ?: return null
-            val count = restartCount.toInt()
-            val autoRestart = json.opt("auto_restart") as? Boolean ?: return null
-            if (!uptime.isFinite() || uptime < 0 ||
-                restartCount.toDouble() != count.toDouble() || count < 0) return null
-            Status(state == "RUNNING", uptime, autoRestart, count)
-        } catch (_: RuntimeException) {
-            null
-        } catch (_: org.json.JSONException) {
-            null
-        }
-    }
-}
 
 @RunWith(AndroidJUnit4::class)
 class RoverWatchdogStatusProtocolTest {
@@ -109,14 +59,14 @@ class RoverWatchdogStatusProtocolTest {
 
     @Test fun acceptsOnlyTypedStoppedAndRunningReplies() {
         withFakePeer({ sendLine(it, stopped) }) { port ->
-            val result = LoopbackWatchdogStatusProbe.query(port)
+            val result = RoverWatchdogStatusProtocol.query("127.0.0.1", port)
             assertFalse(result.running)
             assertEquals(0.0, result.uptimeSeconds, 0.001)
             assertTrue(result.autoRestart)
             assertEquals(0, result.restartCount)
         }
         withFakePeer({ sendLine(it, running) }) { port ->
-            val result = LoopbackWatchdogStatusProbe.query(port)
+            val result = RoverWatchdogStatusProtocol.query("127.0.0.1", port)
             assertTrue(result.running)
             assertEquals(3.2, result.uptimeSeconds, 0.001)
             assertEquals(1, result.restartCount)
@@ -131,22 +81,52 @@ class RoverWatchdogStatusProtocolTest {
             "{broken",
         ).forEach { reply ->
             withFakePeer({ sendLine(it, reply) }) { port ->
-                assertThrows(IOException::class.java) { LoopbackWatchdogStatusProbe.query(port) }
+                assertThrows(IOException::class.java) { RoverWatchdogStatusProtocol.query("127.0.0.1", port) }
             }
         }
     }
 
     @Test fun failsClosedOnSilenceEofAndOversizedReply() {
-        withFakePeer({ Thread.sleep(650) }) { port ->
+        withFakePeer({ Thread.sleep(3300) }) { port ->
             assertThrows(SocketTimeoutException::class.java) {
-                LoopbackWatchdogStatusProbe.query(port, readTimeoutMs = 200)
+                RoverWatchdogStatusProtocol.query("127.0.0.1", port)
             }
         }
         withFakePeer({ /* close without a reply */ }) { port ->
-            assertThrows(IOException::class.java) { LoopbackWatchdogStatusProbe.query(port) }
+            assertThrows(IOException::class.java) { RoverWatchdogStatusProtocol.query("127.0.0.1", port) }
         }
         withFakePeer({ runCatching { sendLine(it, "x".repeat(4097)) } }) { port ->
-            assertThrows(IOException::class.java) { LoopbackWatchdogStatusProbe.query(port) }
+            assertThrows(IOException::class.java) { RoverWatchdogStatusProtocol.query("127.0.0.1", port) }
+        }
+    }
+
+    @Test fun totalDeadlineStopsAByteTricklingPeer() {
+        withFakePeer({ socket ->
+            repeat(12) {
+                runCatching {
+                    socket.getOutputStream().write('x'.code)
+                    socket.getOutputStream().flush()
+                }
+                Thread.sleep(300)
+            }
+        }) { port ->
+            val started = System.nanoTime()
+            assertThrows(SocketTimeoutException::class.java) {
+                RoverWatchdogStatusProtocol.query("127.0.0.1", port)
+            }
+            assertTrue("Total deadline exceeded", (System.nanoTime() - started) / 1_000_000 < 3600)
+        }
+    }
+
+    @Test fun rejectsPublicDestinationBeforeOpeningSocket() {
+        assertThrows(IllegalArgumentException::class.java) {
+            RoverWatchdogStatusProtocol.query("8.8.8.8")
+        }
+    }
+
+    @Test fun cancellationPreventsSocketConnect() {
+        assertThrows(IOException::class.java) {
+            RoverWatchdogStatusProtocol.query("127.0.0.1") { false }
         }
     }
 }

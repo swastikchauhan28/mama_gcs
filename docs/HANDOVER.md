@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-18 — Phase 309 manual rover software status
+
+- Done: added Systems → Rover software status for one explicit, fixed `stack_status` request to operator-entered local IPv4 port 5766. The reply is bounded, typed, short-lived and labelled unverified. No start/stop/restart, rover command, saved host, global connection state or safety authority was added. See [Phase 309](phase-309-watchdog-status-screen.md) and D-309-01.
+- In progress: visual acceptance on a healthy Android device. Final lint/test-APK compilation passed; 651 JVM tests and five synthetic protocol tests passed. One semantic landscape UI test passed, but its raw screenshot showed a System UI ANR. The later cancellation case compiled but did not run.
+- Broken or risky: the installed watchdog, authentication, ROS 2 readiness and physical stop remain unverified. Its builder-supplied source describes an unauthenticated cleartext listener. A spoofed LAN status can look valid. The existing Pixel 3a emulator was stopped after its ANR.
+- Next: perform visual review on a healthy device without connecting to the real watchdog; rerun the added cancellation case there. Obtain authenticated service and physical safety evidence before considering any Start path. Owner diff review and release gate remain open.
+- Do not touch: real port 5766/rover, owner phone or data, `stack_start`/stop/restart, arm/manual/goal, motor power or unrelated work. No commit or push authorized for this phase.
+
 ## 2026-12-18 — Phase 308 offline watchdog status probe
 
 - Done: added an Android instrumentation-only localhost probe for the builder-described `stack_status` exchange on the boot watchdog protocol. It sends exactly one status request to a fake ephemeral loopback peer and has no production port 5766 route or start/stop/restart command. See [Phase 308](phase-308-watchdog-status-probe.md) and D-308-01.
