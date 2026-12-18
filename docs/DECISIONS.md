@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-313-01: Specify startup acceptance without adding a live sender
+
+- Drafted 2026-12-18 before test code. The owner approved an offline, test-only startup contract after Phase 312 found that the supplied port 5766 listener is unauthenticated and its RUNNING report is process-only. Baseline `fae648b9cfed7e07a17aee12fc3c072d0690f069`, clean isolated checkout. Model GPT-6; exact build unavailable. The installed Jetson service and its protected transport design remain unknown.
+- Choice: implement a pure test-source state machine and fake loopback TCP peer. Require an externally verified peer, explicit operator intent, disarmed and inhibited preflight; accept a correlated STARTING acknowledgement only as intermediate; require a matching boot identity, disarmed/inhibited state and critical-service READY report before calling the proposal ready. Timeouts, malformed/late/replayed replies and state changes fail closed. The fake wire labels are deliberately incompatible with the deployed `stack_start` JSON so they cannot be used as a live sender.
+- Alternatives: adding a production Start button now would trust an unauthenticated service; selecting a token or TLS scheme without the builder's deployed protocol would invent security guarantees. A documentation-only state diagram would leave framing and negative paths unexercised. This experiment tests the proposed gate, not the deployed Jetson or physical stop. Revisit after builder source/readback and an authenticated protocol are reviewed.
+
 ## D-309-01: Add a manually checked, unverified watchdog status screen
 
 - Drafted 2026-12-18 before code. The owner explicitly approved a status-only production screen for the new local port 5766 destination after the builder supplied the watchdog source. Baseline `30424ebad004ff0b97a6e464748a2fd54e719e17`, clean isolated checkout. Model GPT-6; exact build unavailable. The builder reports that port 5766 starts at power-on, but the supplied server binds all interfaces with its token unset and has no server-side armed guard for stop/restart. Running Jetson identity and installed revision remain unverified.

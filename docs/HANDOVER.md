@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-18 — Phase 313 offline startup acceptance proposal
+
+- Done: added a test-source-only startup gate and fake loopback client in an isolated checkout. A matching STARTING acknowledgement is intermediate; only a later correlated READY report with disarmed/inhibited/core-ready fields succeeds. Bad preflight, malformed/stale/unsafe replies, EOF and silence fail closed. The client refuses port 5766 and its fake labels cannot operate the deployed JSON watchdog. See [Phase 313](phase-313-offline-startup-contract.md) and D-313-01.
+- Verification: 7 focused tests passed; the full offline JVM run reports 658 tests across 107 suites, 0 failures/errors and 1 skipped existing SITL case. Source compilation used cached tasks on the full run. Final `git diff --check` passed; changed-file, source-reference and credential-assignment scans found only the scoped test/docs files and no production reference or apparent secret. No Android or physical test occurred. No commit or push was requested.
+- In progress: builder confirmation of the deployed watchdog request/reply, identity, authenticated transport, independent disarmed/inhibited evidence and physical stop. Owner review and customer release gates remain open.
+- Broken or risky: the fake booleans and READY report cannot prove rover identity or motor state. The supplied real listener remains unauthenticated; process RUNNING is not ready to drive. This proposal must not be wired into the app.
+- Next: obtain the versioned installed service and a builder-reviewed protected startup contract, then scope any production integration separately.
+- Do not touch: real port 5766/rover, stack start/stop/restart, arm/manual/goal, motor power, caster credentials, phone data or the older dirty Phase 311–312 checkout.
+
 ## 2026-12-18 — Phase 310 synthetic watchdog check on phone
 
 - Done: the owner-approved data-preserving debug install and focused test ran on an authorized USB phone. Six fake-loopback watchdog protocol tests and one landscape UI test passed. Direct visual review found the status, warning, address entry, Check button and safety footer readable without an ANR. The generated phone screenshot was removed after a local QA copy was retained. See [Phase 310](phase-310-watchdog-phone-acceptance.md).
