@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-18 — Phase 310 synthetic watchdog check on phone
+
+- Done: the owner-approved data-preserving debug install and focused test ran on an authorized USB phone. Six fake-loopback watchdog protocol tests and one landscape UI test passed. Direct visual review found the status, warning, address entry, Check button and safety footer readable without an ANR. The generated phone screenshot was removed after a local QA copy was retained. See [Phase 310](phase-310-watchdog-phone-acceptance.md).
+- In progress: no app code change in this phase. Owner diff review and customer release gates remain open.
+- Broken or risky: live watchdog identity, authentication, ROS 2 readiness and physical motor-stop behavior remain unverified. The status screen must not be treated as permission to start or move the rover.
+- Next: obtain the installed port 5766 service revision and a builder-approved authenticated startup and physical-stop design before planning any app Start integration.
+- Do not touch: real port 5766/rover, stack start/stop/restart, arm/manual/goal, motor power, caster credentials or unrelated work without a separate scoped authorization.
+
 ## 2026-12-18 — Phase 309 manual rover software status
 
 - Done: added Systems → Rover software status for one explicit, fixed `stack_status` request to operator-entered local IPv4 port 5766. The reply is bounded, typed, short-lived and labelled unverified. No start/stop/restart, rover command, saved host, global connection state or safety authority was added. See [Phase 309](phase-309-watchdog-status-screen.md) and D-309-01.
