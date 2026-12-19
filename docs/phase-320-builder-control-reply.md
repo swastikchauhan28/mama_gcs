@@ -1,5 +1,11 @@
 # Phase 320 — Builder control reply intake
 
+## 2026-12-19 follow-up — protected Zenoh revision reported
+
+The owner later supplied a redacted builder note describing a newer protected Zenoh design. This supersedes the earlier *reported* unauthenticated/no-`req_id` behavior as a description of the builder's intended/current revision; it does not rewrite what was known during Phase 320 or prove what is installed. The note reports Zenoh router username/password access control with default deny, a GCS command/telemetry/ack allowlist, per-command token and `req_id`, ack echo plus `last_req_id` in telemetry, a 3-second AUTO/GUIDED app-loss hold-and-disarm default, and R12 CH7/manual-stick takeover. It also reports software/PTY timing tests and live-neutral ESP32 serial readback. The prior ROS bridge source, ESP32 PlatformIO project, command schema, key names and startup specification were already supplied; do not request them again as if absent.
+
+The attached note is still a **builder report**, not independent readback of the installed Jetson/router/ESP32 images. It explicitly leaves physical Cytron motor-output decay, ESP32 USB disconnect, and live R12 RF E-stop/takeover/loss untested. Its example requests `mode:4` while echoing `mode:1`; the meaning of the ack's `mode` field must be resolved against actual bridge behavior before using it for state confirmation. A plain `tcp/` Zenoh connection with username/password and token is not evidence of traffic encryption. No command sender or rover operation is authorized by this update.
+
 ## Scope and provenance
 
 The owner supplied a redacted builder answer to the Phase 317 request. This phase reconciles it with the existing control gate; it changes documentation only. The builder reply is a claimed description of current code and deployment. No independent Jetson/ESP32 readback, network negative test or physical motor-output measurement was provided. Baseline `4fd375c88ea78a28eb32725c4bd2ddaf0a95ca92`, clean isolated worktree. Model GPT-6; exact build unavailable. Decision D-320-01 records the choice and alternatives.

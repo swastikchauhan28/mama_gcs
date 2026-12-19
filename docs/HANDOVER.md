@@ -1,5 +1,31 @@
 # Current handover
 
+## 2026-12-19 — Builder evidence reconciliation
+
+- Done: reconciled the newly pasted redacted protected-Zenoh note with earlier Phase 320 records and already supplied ESP32/ROS bridge material. The builder reports router access control, token/`req_id` correlation, AUTO/GUIDED app-loss policy, RC takeover rules and software/serial timing checks. These are reported revision claims, not independent installed readback. See the dated [Phase 320 addendum](phase-320-builder-control-reply.md).
+- In progress: confirm the installed protected revision and physical stop/RC behavior; the app remains receive-only with Drive locked.
+- Broken or risky: the note explicitly leaves motor-driver output decay, ESP32 USB disconnect, and live R12 RF behavior untested. Its request `mode:4`/ack `mode:1` example needs interpretation. Plain `tcp/` authentication does not establish encryption.
+- Next: use the already supplied schema for offline negative tests; ask the builder only for installed-state evidence and the three physical test records when available. Do not re-request the existing bridge, PlatformIO, command-key or startup descriptions.
+- Do not touch: live command publishing, launcher installation, motor power or field operation under this evidence review.
+
+## 2026-12-19 — Phase 326 keyed satellite map check
+
+- Done: owner-approved MapTiler-key debug APK built and installed on Pixel 3a with app data preserved. Satellite selected in landscape; original Streets preference and display settings restored. No production source changed. See [Phase 326](phase-326-keyed-satellite-map-check.md).
+- Verification: Gradle assembleDebug passed; generated MapTiler key was nonempty without printing its value; pre/post emulator health checks passed. Redacted MapLibre logs showed DNS failure resolving `api.maptiler.com` for the satellite style. Ignored screenshot `app/build/phase326-satellite.png` shows the failure state.
+- In progress: actual satellite tiles and attribution remain unverified until a test device resolves the provider host. No rover command readiness conclusion.
+- Broken or risky: the map error card overlaps the disconnected-position card in Operate landscape. The ignored debug APK contains a client-side map key and must not be published as an artifact. The protected command writer and physical stop evidence remain outstanding.
+- Next: perform a networked satellite acceptance check and separately scope the card-overlap fix.
+- Do not touch: live rover commands, caster credentials, production command boundary or motor power under this map phase.
+
+## 2026-12-19 — Phase 325 wide landscape Drive check
+
+- Done: visually inspected the existing Drive side-column layout on the Pixel 3a emulator at a temporary 2800×2000 landscape viewport. The map, Zenoh status, unavailable stop, disabled actions and 12-item locked gate stayed readable. No production code changed. See [Phase 325](phase-325-wide-drive-layout-check.md).
+- Verification: pre/post 20-second emulator health checks passed. The 2400×1600 override selected the compact branch; 2800×2000 exercised the wide branch. Ignored screenshots are in `app/build/`; original display and rotation settings were verified after restoration.
+- In progress: no authenticated command-session provider or verified physical stop. No customer release or physical-operation conclusion.
+- Broken or risky: this isolated checkout's debug APK omitted both map keys although the owner's Desktop checkout has them in its ignored `local.properties`; map tiles were therefore outside the check. Disconnected synthetic data does not prove live layout. Rover status still includes legacy aircraft-oriented telemetry labels.
+- Next: scope rover-specific status copy cleanup separately, or review the builder's protected deployed command revision and propulsion-isolated stop measurements before an app sender design.
+- Do not touch: live rover commands, production command boundary, port 5766 or motor power under this visual-only check.
+
 ## 2026-12-19 — Phase 324 read-only Zenoh status on Drive
 
 - Done: Drive now shows the same unverified Zenoh receive-age chip as Operate and opens the existing Zenoh telemetry details on tap. The chip reuses the Activity-owned receive session; the MAVLink badge stays separate. `ControlScreen` still requests default-false `DriveSafetyGate` evidence and renders all drive actions disabled. See [Phase 324](phase-324-drive-zenoh-status.md) and D-324-01.
