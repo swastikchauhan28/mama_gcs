@@ -1,5 +1,21 @@
 # Current handover
 
+## 2026-12-19 — Phase 331 Android Zenoh timestamped receipt resolved in synthetic tests
+
+- Done: pinned Eclipse Zenoh Android SDK and matching JNI artifacts to 1.10.2. Added synthetic normal-timestamped protected-router and actual read-only ViewModel receipt checks. Earlier 1.10.0/1.10.1 crash records remain intact. See [Phase 331](phase-331-zenoh-sdk-resolution.md).
+- Verification: debug and Android-test APK builds passed. Pixel 3a focused timestamp tests passed; combined protected-router and read-only UI suite passed 11 tests. Pre/post 20-second emulator health observations passed. No live rover, phone or real credentials were used.
+- Broken or risky: no installed-Jetson, other-phone or release-build acceptance; 1.10.2's native behavior beyond the synthetic fixture remains unverified. Protected deployed command revision and physical stop/RC evidence are still outstanding. Drive remains locked.
+- Next: review this small dependency/test diff, then test receive-only status against the installed protected rover when available and physically isolated. Keep control integration separately gated.
+- Do not touch: production command sender, launcher, real rover movement or customer release based on this synthetic result. The owner subsequently authorized a commit and push of this scoped change.
+
+## 2026-12-19 — Phase 330 pinned Zenoh 1.10.1 trial failed
+
+- Done: owner-approved isolated trial built with `zenoh-kotlin-android:1.10.1` and matching 1.10.1 JNI artifacts. The normal timestamped synthetic sample again crashed the Pixel 3a app process with the same JNI `Timestamp` class-loading error. Restored the source pin and runnable tests exactly to 1.10.0 baseline. See [Phase 330](phase-330-zenoh-sdk-trial.md).
+- Verification: trial app/test APK builds passed and pre-test emulator health passed. Focused 1.10.1 timestamped instrumentation crashed. Source rollback was confirmed by empty diff for the version catalog and test file; restored 1.10.0 APKs rebuilt and 2 safe synthetic tests passed, followed by a 20-second health observation.
+- Broken or risky: timestamped Zenoh receipt remains a process-crash risk in the read-only app screen. The post-rollback pass does not turn the failed 1.10.1 trial into a pass. No installed-rover or physical safety evidence changed.
+- Next: review upstream JNI behavior or a later pinned SDK in a separate scoped trial; require a normal timestamped receive pass before retaining any dependency change.
+- Do not touch: Drive enablement, launcher, real rover commands or production router timestamp settings based on this trial.
+
 ## 2026-12-19 — Phase 329 Zenoh timestamped-sample crash isolation
 
 - Done: test-only comparison showed synthetic authenticated router command, forbidden-key, ack and telemetry routing pass when the fake router disables timestamps. Normal timestamped router delivery had crashed the pinned 1.10.0 JNI SDK in Phase 328. See [Phase 329](phase-329-zenoh-sample-crash.md).

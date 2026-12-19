@@ -35,12 +35,19 @@ class ProtectedZenohRouterLoopbackTest {
     }
 
     @Test(timeout = 30_000)
-    fun untimestampedFixtureRoutesAllowedCommandAndBlocksForbiddenKey() {
+    fun untimestampedFixtureRoutesAllowedCommandAndBlocksForbiddenKey() =
+        verifyRouting(disableTimestamps = true)
+
+    @Test(timeout = 30_000)
+    fun normalTimestampedFixtureRoutesAllowedCommandAndBlocksForbiddenKey() =
+        verifyRouting(disableTimestamps = false)
+
+    private fun verifyRouting(disableTimestamps: Boolean) {
         val dictionary = File.createTempFile("zenoh-fixture-users-", ".txt",
             InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
         try {
             dictionary.writeText("fixture_gcs:fixture_password\nfixture_local:fixture_local_password\n")
-            Zenoh.open(routerConfig(dictionary, disableTimestamps = true)).getOrThrow().use {
+            Zenoh.open(routerConfig(dictionary, disableTimestamps = disableTimestamps)).getOrThrow().use {
                 Zenoh.open(clientConfig("fixture_local_password", "fixture_local")).getOrThrow().use { rover ->
                     Zenoh.open(clientConfig("fixture_password")).getOrThrow().use { gcs ->
                         val permitted = ArrayBlockingQueue<String>(8)

@@ -101,6 +101,29 @@ class RoverZenohTelemetryTest {
         }
     }
 
+    @Test(timeout = 30_000) fun timestampedRouterFeedsReadOnlyTelemetryScreen() {
+        val port = 7487
+        val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
+        val router = Config.fromJson("""{
+            "mode":"router", "listen":{"endpoints":["tcp/127.0.0.1:$port"]},
+            "connect":{"endpoints":[]},
+            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}
+        }""".trimIndent()).getOrThrow()
+        Zenoh.open(router).getOrThrow().use { session ->
+            val model = RoverZenohTelemetryViewModel()
+            try {
+                model.setHost("127.0.0.1")
+                model.connect(port)
+                await { model.state.value.sessionOpen }
+                publishUntilAccepted(session, telemetryKey, model, sample, 1)
+                assertEquals("FAULT", model.state.value.report!!.components!!.values["overall"])
+            } finally {
+                model.disconnect()
+                assertNull(model.state.value.report)
+            }
+        }
+    }
+
     @Test(timeout = 45_000) fun invalidSamplesAgeOutAndAValidSampleRestoresTheDisplay() {
         val port = 7469
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
