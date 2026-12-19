@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-322-01: Make the locked Drive screen's stop guidance conditional on verification
+
+- Drafted 2026-12-19 before code. The owner requested the next offline app phase. Baseline `f426440ecf585839cac4e403af8511095231d1cd`, clean isolated worktree. Model GPT-6; exact build unavailable. The builder reports that the R12 physical E-stop is untested, so the current Drive copy's instruction to use an independent physical safety system presumes an available protection that has not been verified on this rover.
+- Choice: change the small-screen Drive subtitle, locked-panel wording and persistent safety footer. State that commands are locked and require an independently verified physical stop before operation. Leave all disabled controls, the safety gate, telemetry, map, transport and command paths unchanged.
+- Alternatives: add an operator-toggle readiness claim (could wrongly turn an unverified stop into a pass); hide the Drive page (would remove useful monitoring); redesign the whole safety gate (broader material control design). Cost/risk: longer text may wrap on landscape phones; verify layout on a healthy synthetic device before customer release. Revisit when the hardware team supplies measured stop evidence and a separate control integration is reviewed.
+
 ## D-321-01: Model reported link-loss claims in JVM test source only
 
 - Drafted 2026-12-19 before code. The owner approved offline app work while the builder's protected deployed protocol and physical-stop results are pending. Baseline `bad64501bc9ef3c6e8497e5deeea0c3c1102eac0`, clean isolated worktree. Model GPT-6; exact build unavailable.

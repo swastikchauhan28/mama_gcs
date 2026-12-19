@@ -200,7 +200,7 @@ fun StationShell(
                 Column {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Monitor only · App stop unavailable · Use physical stop",
+                    Text("Monitor only · App stop unavailable · Verify physical stop before operation",
                         Modifier.weight(1f).testTag("station-safety-status"), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { onNavigate("control") }, modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) {

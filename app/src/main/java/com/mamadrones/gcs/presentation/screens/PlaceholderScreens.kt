@@ -156,7 +156,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier) {
             }
         } else {
             ScreenBody(Modifier.fillMaxSize()) {
-                ScreenHeader("Rover operations", "Forward / reverse · ArduPilot Rover")
+                ScreenHeader("Rover operations", "Drive monitor · commands locked")
                 EmergencyStopButton(Modifier.fillMaxWidth())
                 DriveLockPanel(assessment.blockers.size)
                 UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
@@ -175,7 +175,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier) {
 private fun DriveLockPanel(unverifiedRequirements: Int) {
     Notice(
         "DRIVE LOCKED · MONITORING ONLY",
-        "Command transmission and deadman control are not implemented. $unverifiedRequirements drive-safety requirements remain unverified. The app cannot stop the vehicle; use its independent physical safety system.",
+        "Command transmission and deadman control are not implemented. $unverifiedRequirements drive-safety requirements remain unverified. The app cannot stop the rover. Verify an independent physical stop on this rover before operation.",
     )
 }
 

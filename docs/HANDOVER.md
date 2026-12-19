@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-19 — Phase 322 locked Drive wording
+
+- Done: the compact Drive header now says commands are locked, and both the lock panel and persistent footer require verification of an independent physical stop before operation instead of assuming one is available. Disabled controls, `DriveSafetyGate`, map, telemetry and transports are unchanged. See [Phase 322](phase-322-drive-stop-wording.md) and D-322-01.
+- Verification: the final `:app:assembleDebug :app:assembleDebugAndroidTest --offline --no-daemon --max-workers=1 --console=plain` build passed (79 tasks: 14 executed, 65 up-to-date), and the focused `FoundationUiTest#primaryScreensRemainNonOperational` passed (1 test) on the existing Pixel 3a emulator. Pixel 3a passed 20-second Android health gates before and after. Landscape screenshots at 2220×1080 show the warning, disabled controls and persistent footer readable; paths and exact command are in [Phase 322](phase-322-drive-stop-wording.md). The earlier `Swastik_phone` health failure remains recorded there. Pixel 3a's original rotation settings were restored and it was stopped.
+- In progress: no customer release conclusion; physical stop and control-path evidence remain outstanding.
+- Broken or risky: the builder reports the R12 E-stop remains untested, so the wording is a requirement, not proof that a stop exists. The underlying future `DriveSafetyGate` still has MAVLink-specific evidence names; any Zenoh control design needs separate review.
+- Next: obtain the protected command and measured physical-stop evidence before scoping any production control integration.
+- Do not touch: production command sender, live rover, motor power or process-control service under this copy-only phase.
+
 ## 2026-12-19 — Phase 321 offline control-loss review
 
 - Done: added a pure JVM test-source assessment of the builder-reported MANUAL and AUTO/GUIDED app-link loss, `app_only` RC stick behavior, and the distinction between an ack/software neutral output and a synthetic measured motor output. No production source, command sender, rover endpoint or stored data changed. See [Phase 321](phase-321-offline-control-loss-review.md) and D-321-01.
