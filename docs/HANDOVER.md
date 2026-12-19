@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-19 — Phase 327 offline protected-Zenoh contract fixture
+
+- Done: added test-source-only fake-peer/client review for the newer builder-reported token, `req_id`, ack/state, 400 ms manual, 3 s autonomous, ping and RC takeover rules. No production sender, endpoint, permission or Drive gate changed. See [Phase 327](phase-327-protected-zenoh-offline-contract.md).
+- Verification: focused JVM test command passed on exact-final source (7 tests, 0 failures/errors/skips); no socket or native Zenoh session exists in the new fixture. `git diff --check` passed. No live rover or emulator was used.
+- In progress: installed protected revision, boot/session replay rule, encrypted transport, and physical stop/RC proof remain open. The fixture represents reported behavior only.
+- Broken or risky: the test peer implements its own reported rules; it cannot authenticate the installed rover or measure motors. The app remains receive-only and Drive locked.
+- Next: review deployed readback and the three physical fault records when available; then separately design a fail-closed production command client with authenticated identity and negative tests.
+- Do not touch: live rover commands, launcher, motor power or Drive enablement under this offline phase.
+
 ## 2026-12-19 — Builder evidence reconciliation
 
 - Done: reconciled the newly pasted redacted protected-Zenoh note with earlier Phase 320 records and already supplied ESP32/ROS bridge material. The builder reports router access control, token/`req_id` correlation, AUTO/GUIDED app-loss policy, RC takeover rules and software/serial timing checks. These are reported revision claims, not independent installed readback. See the dated [Phase 320 addendum](phase-320-builder-control-reply.md).
