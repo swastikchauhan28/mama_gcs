@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-19 — Phase 329 Zenoh timestamped-sample crash isolation
+
+- Done: test-only comparison showed synthetic authenticated router command, forbidden-key, ack and telemetry routing pass when the fake router disables timestamps. Normal timestamped router delivery had crashed the pinned 1.10.0 JNI SDK in Phase 328. See [Phase 329](phase-329-zenoh-sample-crash.md).
+- Verification: final Android test APK build passed; 2 focused Pixel 3a tests passed, with pre/post 20-second health checks. No production dependency, runtime transport, phone or rover changed.
+- Broken or risky: timestamped sample delivery remains a process-crash risk for the read-only Zenoh screen. The fixture does not establish the exact JNI root cause or installed-router behavior.
+- Next: separately review a pinned newer Zenoh Android dependency trial, then prove normal timestamped sample delivery and existing UI behavior before updating production. Keep Drive locked.
+- Do not touch: live rover commands, launcher, motor power or production router timestamp settings based on this test-only result.
+
 ## 2026-12-19 — Builder Jetson deployed-state clarification
 
 - Done: recorded the builder's reported deployed state in the [Phase 320 addendum](phase-320-builder-control-reply.md). Protected Zenoh and the updated launcher exist in the workspace but are not installed live; 7447 and 5765 are stopped. The active older 5766 launcher accepted an unauthenticated `stack_status` without `req_id`.
