@@ -2,11 +2,14 @@ package com.mamadrones.gcs.presentation.screens
 
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -29,6 +32,7 @@ import io.zenoh.keyexpr.KeyExpr
 import io.zenoh.pubsub.Subscriber
 import java.util.Locale
 import javax.inject.Inject
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -70,13 +74,17 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
             mutable.update { it.copy(host = value.trim()) }
     }
 
-    fun connect(port: Int = ZENOH_PORT) {
+    fun connect(account: String, password: String, port: Int = ZENOH_PORT): Boolean {
         require(port in 1..65535)
         val host = state.value.host
-        if (state.value.opening || state.value.sessionOpen) return
+        if (state.value.opening || state.value.sessionOpen) return false
         if (!roverBridgeLocalHost(host)) {
             mutable.update { it.copy(message = "Enter a private or loopback IPv4 address.") }
-            return
+            return false
+        }
+        if (account.isBlank() || password.isEmpty() || account.length > 128 || password.length > 128) {
+            mutable.update { it.copy(message = "Enter a Zenoh account and password (1–128 characters each).") }
+            return false
         }
         val token = ++generation
         mutable.update { it.copy(opening = true, sessionOpen = false, report = null,
@@ -91,10 +99,12 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
             var windowCount = 0
             try {
                 // The host has passed strict IPv4 validation; it cannot alter this JSON configuration.
+                // Quote transient credentials as JSON data; never put them in UI state or an error message.
                 val config = Config.fromJson("""{
                     "mode":"client", "listen":{"endpoints":[]},
-                    "connect":{"endpoints":["tcp/$host:$port"]},
-                    "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}
+                    "connect":{"endpoints":["tcp/$host:$port"],"exit_on_failure":true},
+                    "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
+                    "transport":{"auth":{"usrpwd":{"user":${JSONObject.quote(account)},"password":${JSONObject.quote(password)}}}}
                 }""".trimIndent()).getOrThrow()
                 candidate = Zenoh.open(config).getOrThrow()
                 if (!isActive || token != generation) return@launch
@@ -157,6 +167,7 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
                     report = null, receivedAtMs = null, message = reason) }
             }
         }
+        return true
     }
 
     fun disconnect() = disconnectWithReason("Disconnected by operator.")
@@ -196,6 +207,16 @@ fun RoverZenohForegroundSession(model: RoverZenohTelemetryViewModel) {
 @Composable
 fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
+    var account by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) { account = ""; password = "" }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); account = ""; password = "" }
+    }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(state.sessionOpen) {
         while (state.sessionOpen) { now = SystemClock.elapsedRealtime(); delay(250) }
@@ -203,29 +224,47 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel) {
     val age = if (state.sessionOpen) roverZenohAge(now, state.receivedAtMs) else RoverZenohAge.LOST
     ScreenBody {
         ScreenHeader("Rover Zenoh telemetry", "Receive-only · rover/v1/telemetry · port 7447")
-        Text("This router has no authentication. Its reports cannot establish rover identity, motor safety or command authority.",
+        Text("Session credentials are not saved. Plain TCP does not encrypt the connection or prove rover identity; reports cannot establish motor safety or command authority.",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        val hostField: @Composable (Modifier) -> Unit = { fieldModifier ->
-            OutlinedTextField(state.host, model::setHost, label = { Text("Local rover IPv4 address") },
-                enabled = !state.opening && !state.sessionOpen, singleLine = true,
-                modifier = fieldModifier.testTag("rover-zenoh-host"))
-        }
-        val controls: @Composable () -> Unit = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { model.connect() }, enabled = !state.opening && !state.sessionOpen,
-                    modifier = Modifier.testTag("rover-zenoh-connect")) { Text("Connect") }
-                OutlinedButton(onClick = model::disconnect, enabled = state.opening || state.sessionOpen,
-                    modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
+        val credentialsEnabled = !state.opening && !state.sessionOpen
+        if (state.sessionOpen) {
+            OutlinedButton(onClick = model::disconnect,
+                modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(account, { if (it.length <= 128) account = it },
+                    label = { Text("Zenoh account") }, enabled = credentialsEnabled, singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("rover-zenoh-account"))
+                OutlinedTextField(password, { if (it.length <= 128) password = it },
+                    label = { Text("Zenoh password") }, enabled = credentialsEnabled, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.weight(1f).testTag("rover-zenoh-password"))
             }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 560.dp && LocalDensity.current.fontScale < 1.5f) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    hostField(Modifier.weight(1f)); controls()
+            val hostField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                OutlinedTextField(state.host, model::setHost, label = { Text("Local rover IPv4 address") },
+                    enabled = !state.opening, singleLine = true,
+                    modifier = fieldModifier.testTag("rover-zenoh-host"))
+            }
+            val controls: @Composable () -> Unit = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        if (model.connect(account, password)) { account = ""; password = "" }
+                    }, enabled = credentialsEnabled && account.isNotBlank() && password.isNotEmpty(),
+                        modifier = Modifier.testTag("rover-zenoh-connect")) { Text("Connect") }
+                    OutlinedButton(onClick = model::disconnect, enabled = state.opening,
+                        modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    hostField(Modifier.fillMaxWidth()); controls()
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 560.dp && LocalDensity.current.fontScale < 1.5f) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hostField(Modifier.weight(1f)); controls()
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hostField(Modifier.fillMaxWidth()); controls()
+                    }
                 }
             }
         }

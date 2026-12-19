@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-19 — Phase 332 read-only Zenoh session authentication
+
+- Done: added session-only Zenoh account/password entry to the fixed read-only telemetry screen, with bounded input, password masking/IME, generic failure, and form collapse while connected. The ViewModel refuses missing/oversized credentials before network open and uses the existing Zenoh `usrpwd` configuration. No command publisher, authority gate input, storage, dependency or permission changed. See [Phase 332](phase-332-zenoh-readonly-auth.md) and D-332-01.
+- Verification: final exact-source Gradle JVM/APK/lint gate passed (673 JVM tests, 1 existing skip; lint 29 warnings). The final Pixel 3a synthetic suite passed 12 Android tests against disposable authenticated loopback routers. Pre/post 20-second emulator health checks passed. Disconnected landscape form inspected; original rotation restored and emulator stopped.
+- Broken or risky: the builder reports the protected Jetson router and updated launcher are still not installed/running. No real credential, live rover, phone matrix, installed-router or physical-stop test occurred. Plain `tcp/` remains unencrypted and does not prove server identity; transient SDK/native credential handling is not independently audited. Drive stays locked.
+- Next: after the builder's supervised propulsion-isolated installation, separately verify a read-only authenticated connection and rejection on the installed stack. Keep the physical stop/R12 tests and command authority work as separate gates.
+- Do not touch: live launcher/service, real motor power, Drive enablement or customer release based on these synthetic checks. Phase 332 is uncommitted and unpushed.
+
 ## 2026-12-19 — Phase 331 Android Zenoh timestamped receipt resolved in synthetic tests
 
 - Done: pinned Eclipse Zenoh Android SDK and matching JNI artifacts to 1.10.2. Added synthetic normal-timestamped protected-router and actual read-only ViewModel receipt checks. Earlier 1.10.0/1.10.1 crash records remain intact. See [Phase 331](phase-331-zenoh-sdk-resolution.md).

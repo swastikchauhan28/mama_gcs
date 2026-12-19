@@ -23,9 +23,11 @@ import com.mamadrones.gcs.domain.model.VehicleState
 import io.zenoh.Config
 import io.zenoh.Zenoh
 import io.zenoh.keyexpr.KeyExpr
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +36,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RoverZenohTelemetryTest {
     @get:Rule val compose = createAndroidComposeRule<FixtureTestActivity>()
+    private val fixtureAccount = "fixture_gcs"
+    private val fixturePassword = "fixture_password"
     private val sample = """{"ts":1797591655.585,"mode":0,"armed":false,"estop":false,"mode_source":"init","faults":["SBUS_UNAVAILABLE"],"gps":{"lat":0.0,"lon":0.0,"rtk":0},"vel_mps":0.0,"components":{"overall":"FAULT","imu":"DISCONNECTED","gps":"DISCONNECTED","sbus":"DISCONNECTED","esp32":"DISCONNECTED","depth_cam":"DISCONNECTED","ekf":"DISCONNECTED"}}"""
 
     @Test fun driveShowsUnverifiedReceiveStatusWithoutUnlockingCommands() {
@@ -65,16 +69,24 @@ class RoverZenohTelemetryTest {
         assertNull(RoverZenohTelemetryParser.parse(withoutHealth.toByteArray())!!.components)
     }
 
+    @Test fun missingCredentialsNeverOpenReceiveSession() {
+        val model = RoverZenohTelemetryViewModel()
+        model.setHost("127.0.0.1")
+        assertFalse(model.connect("", "", 7488))
+        assertFalse(model.state.value.opening)
+        assertFalse(model.state.value.sessionOpen)
+        assertNull(model.state.value.report)
+        assertTrue(model.state.value.message.contains("account and password"))
+        assertFalse(model.connect("x".repeat(129), "fixture_password", 7488))
+        assertFalse(model.state.value.opening)
+        assertEquals(0L, model.state.value.accepted)
+    }
+
     @Test(timeout = 30_000) fun fakeLoopbackPeerFeedsOnlyTheTelemetryScreen() {
         val port = 7468
-        val listener = Config.fromJson("""{
-            "mode":"peer", "listen":{"endpoints":["tcp/127.0.0.1:$port"]},
-            "connect":{"endpoints":[]},
-            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}
-        }""".trimIndent()).getOrThrow()
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
         val commandKey = KeyExpr.tryFrom("rover/v1/cmd/**").getOrThrow()
-        Zenoh.open(listener).getOrThrow().use { peer ->
+        withFakeRouter(port) { peer ->
             val commands = ArrayBlockingQueue<String>(2)
             peer.declareSubscriber(commandKey, callback = { message ->
                 commands.offer(message.payload.toString()); Unit
@@ -82,7 +94,7 @@ class RoverZenohTelemetryTest {
                 val model = RoverZenohTelemetryViewModel()
                 try {
                     model.setHost("127.0.0.1")
-                    model.connect(port)
+                    model.connect(fixtureAccount, fixturePassword, port)
                     await { model.state.value.sessionOpen }
                     repeat(8) {
                         if (model.state.value.accepted == 0L) {
@@ -104,16 +116,15 @@ class RoverZenohTelemetryTest {
     @Test(timeout = 30_000) fun timestampedRouterFeedsReadOnlyTelemetryScreen() {
         val port = 7487
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
-        val router = Config.fromJson("""{
-            "mode":"router", "listen":{"endpoints":["tcp/127.0.0.1:$port"]},
-            "connect":{"endpoints":[]},
-            "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}
-        }""".trimIndent()).getOrThrow()
-        Zenoh.open(router).getOrThrow().use { session ->
+        withFakeRouter(port) { session ->
             val model = RoverZenohTelemetryViewModel()
             try {
                 model.setHost("127.0.0.1")
-                model.connect(port)
+                model.connect(fixtureAccount, "wrong_fixture_password", port)
+                await { !model.state.value.opening }
+                assertFalse("Wrong password must not open a session", model.state.value.sessionOpen)
+                assertNull(model.state.value.report)
+                model.connect(fixtureAccount, fixturePassword, port)
                 await { model.state.value.sessionOpen }
                 publishUntilAccepted(session, telemetryKey, model, sample, 1)
                 assertEquals("FAULT", model.state.value.report!!.components!!.values["overall"])
@@ -127,11 +138,11 @@ class RoverZenohTelemetryTest {
     @Test(timeout = 45_000) fun invalidSamplesAgeOutAndAValidSampleRestoresTheDisplay() {
         val port = 7469
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
-        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+        withFakeRouter(port) { peer ->
             val model = RoverZenohTelemetryViewModel()
             try {
                 model.setHost("127.0.0.1")
-                model.connect(port)
+                model.connect(fixtureAccount, fixturePassword, port)
                 await { model.state.value.sessionOpen }
                 repeat(8) {
                     if (model.state.value.rejected < 2) {
@@ -157,11 +168,11 @@ class RoverZenohTelemetryTest {
     @Test(timeout = 45_000) fun burstDisconnectAndReconnectDiscardOldSessionSamples() {
         val port = 7470
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
-        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+        withFakeRouter(port) { peer ->
             val model = RoverZenohTelemetryViewModel()
             try {
                 model.setHost("127.0.0.1")
-                model.connect(port)
+                model.connect(fixtureAccount, fixturePassword, port)
                 await { model.state.value.sessionOpen }
                 publishUntilAccepted(peer, telemetryKey, model, sample, 1)
                 // The burst is intentionally larger than the callback queue and one-second rate cap.
@@ -174,7 +185,7 @@ class RoverZenohTelemetryTest {
                 Thread.sleep(350)
                 assertEquals("Old callback must not change accepted count", stopped.accepted, model.state.value.accepted)
                 assertNull(model.state.value.report)
-                model.connect(port)
+                model.connect(fixtureAccount, fixturePassword, port)
                 await { model.state.value.sessionOpen }
                 publishUntilAccepted(peer, telemetryKey, model,
                     sample.replace("1797591655.585", "1797591658.585"), 1)
@@ -188,7 +199,7 @@ class RoverZenohTelemetryTest {
     @Test(timeout = 45_000) fun backgroundClosesReceiveSessionWithoutAutoReconnect() {
         val port = 7471
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
-        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+        withFakeRouter(port) { peer ->
             val model = RoverZenohTelemetryViewModel()
             try {
                 compose.setContent { MamaGcsTheme {
@@ -196,12 +207,15 @@ class RoverZenohTelemetryTest {
                     RoverZenohTelemetryScreen(model)
                 } }
                 model.setHost("127.0.0.1")
-                model.connect(port)
+                model.connect(fixtureAccount, fixturePassword, port)
                 await { model.state.value.sessionOpen }
+                compose.onNodeWithTag("rover-zenoh-account").assertDoesNotExist()
+                compose.onNodeWithTag("rover-zenoh-disconnect").assertExists()
                 publishUntilAccepted(peer, telemetryKey, model, sample, 1)
                 compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
                 await { !model.state.value.sessionOpen && model.state.value.report == null }
                 compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+                compose.onNodeWithTag("rover-zenoh-account").assertExists()
                 Thread.sleep(350)
                 assertFalse("Foreground must not reconnect automatically", model.state.value.sessionOpen)
             } finally {
@@ -214,7 +228,7 @@ class RoverZenohTelemetryTest {
     @Test(timeout = 30_000) fun leavingScreenKeepsForegroundReceiveSession() {
         val port = 7472
         val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
-        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
+        withFakeRouter(port) { peer ->
             val model = RoverZenohTelemetryViewModel()
             val visible = mutableStateOf(true)
             val opened = mutableStateOf(false)
@@ -229,7 +243,7 @@ class RoverZenohTelemetryTest {
                 } }
                 compose.onNodeWithTag("rover-zenoh-host").assertExists()
                 model.setHost("127.0.0.1")
-                model.connect(port)
+                model.connect(fixtureAccount, fixturePassword, port)
                 await { model.state.value.sessionOpen }
                 compose.runOnIdle { visible.value = false }
                 compose.onNodeWithText("Test screen closed").assertExists()
@@ -249,11 +263,22 @@ class RoverZenohTelemetryTest {
         }
     }
 
-    private fun fakeListener(port: Int) = Config.fromJson("""{
-        "mode":"peer", "listen":{"endpoints":["tcp/127.0.0.1:$port"]},
-        "connect":{"endpoints":[]},
-        "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}}
-    }""".trimIndent()).getOrThrow()
+    private fun withFakeRouter(port: Int, block: (io.zenoh.Session) -> Unit) {
+        val dictionary = File.createTempFile("zenoh-monitor-fixture-", ".txt",
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            dictionary.writeText("$fixtureAccount:$fixturePassword\n")
+            val router = Config.fromJson("""{
+                "mode":"router", "listen":{"endpoints":["tcp/127.0.0.1:$port"]},
+                "connect":{"endpoints":[]},
+                "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
+                "transport":{"auth":{"usrpwd":{"dictionary_file":${JSONObject.quote(dictionary.absolutePath)}}}}
+            }""".trimIndent()).getOrThrow()
+            Zenoh.open(router).getOrThrow().use(block)
+        } finally {
+            assertTrue("Disposable fixture credentials must be removed", dictionary.delete())
+        }
+    }
 
     private fun publishUntilAccepted(
         peer: io.zenoh.Session, key: KeyExpr, model: RoverZenohTelemetryViewModel,
