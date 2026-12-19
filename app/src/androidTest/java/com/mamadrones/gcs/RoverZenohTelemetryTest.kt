@@ -6,6 +6,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,8 +15,11 @@ import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryScreen
 import com.mamadrones.gcs.presentation.screens.RoverZenohForegroundSession
 import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
+import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryViewModel
+import com.mamadrones.gcs.presentation.screens.ControlScreen
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
+import com.mamadrones.gcs.domain.model.VehicleState
 import io.zenoh.Config
 import io.zenoh.Zenoh
 import io.zenoh.keyexpr.KeyExpr
@@ -30,6 +35,22 @@ import org.junit.runner.RunWith
 class RoverZenohTelemetryTest {
     @get:Rule val compose = createAndroidComposeRule<FixtureTestActivity>()
     private val sample = """{"ts":1797591655.585,"mode":0,"armed":false,"estop":false,"mode_source":"init","faults":["SBUS_UNAVAILABLE"],"gps":{"lat":0.0,"lon":0.0,"rtk":0},"vel_mps":0.0,"components":{"overall":"FAULT","imu":"DISCONNECTED","gps":"DISCONNECTED","sbus":"DISCONNECTED","esp32":"DISCONNECTED","depth_cam":"DISCONNECTED","ekf":"DISCONNECTED"}}"""
+
+    @Test fun driveShowsUnverifiedReceiveStatusWithoutUnlockingCommands() {
+        val status = mutableStateOf(RoverZenohUiState())
+        val opened = mutableStateOf(false)
+        compose.setContent { MamaGcsTheme {
+            ControlScreen(VehicleState(), zenohState = status.value,
+                onZenohDetails = { opened.value = true })
+        } }
+        compose.onNodeWithText("Zenoh off · unverified").assertExists()
+        compose.runOnIdle { status.value = RoverZenohUiState(
+            sessionOpen = true, receivedAtMs = android.os.SystemClock.elapsedRealtime()) }
+        compose.onNodeWithText("Zenoh recent · unverified").assertExists()
+        compose.onNodeWithTag("drive-zenoh-status").performClick()
+        compose.runOnIdle { assertTrue(opened.value) }
+        compose.onNodeWithText("Forward").performScrollTo().assertIsNotEnabled()
+    }
 
     @Test fun parsesBuilderShapeAndRejectsUnsafeVariants() {
         val parsed = RoverZenohTelemetryParser.parse(sample.toByteArray(StandardCharsets.UTF_8))

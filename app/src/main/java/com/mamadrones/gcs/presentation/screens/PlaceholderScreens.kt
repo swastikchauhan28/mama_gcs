@@ -127,7 +127,8 @@ fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Un
     }
 }
 @Composable
-fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier) {
+fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
+    zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {}) {
     val assessment = DriveSafetyGate.assess()
     var showChecks by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -148,6 +149,8 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     EmergencyStopButton(Modifier.fillMaxWidth())
+                    if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
+                        Modifier.fillMaxWidth(), tag = "drive-zenoh-status")
                     DriveStatusPanel(state)
                     DriveLockPanel(assessment.blockers.size)
                     UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
@@ -157,6 +160,8 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier) {
         } else {
             ScreenBody(Modifier.fillMaxSize()) {
                 ScreenHeader("Rover operations", "Drive monitor · commands locked")
+                if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
+                    tag = "drive-zenoh-status")
                 EmergencyStopButton(Modifier.fillMaxWidth())
                 DriveLockPanel(assessment.blockers.size)
                 UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")

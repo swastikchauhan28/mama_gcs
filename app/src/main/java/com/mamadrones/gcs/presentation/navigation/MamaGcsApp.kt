@@ -137,7 +137,8 @@ fun MamaGcsApp(
                                 onBackToMaps = { navController.popBackStack() },
                                 workingDraft = missionPlan.draft)
                         }
-                        composable("control") { ControlScreen(vehicle) }
+                        composable("control") { ControlScreen(vehicle, zenohState = zenohState,
+                            onZenohDetails = { navigate("rover-zenoh") }) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
                         composable("more") { MoreScreen(vehicle, onNavigate = navigate) }
                         composable("capabilities") { CapabilityGuideScreen() }

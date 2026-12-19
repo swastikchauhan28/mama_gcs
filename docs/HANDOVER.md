@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-19 — Phase 324 read-only Zenoh status on Drive
+
+- Done: Drive now shows the same unverified Zenoh receive-age chip as Operate and opens the existing Zenoh telemetry details on tap. The chip reuses the Activity-owned receive session; the MAVLink badge stays separate. `ControlScreen` still requests default-false `DriveSafetyGate` evidence and renders all drive actions disabled. See [Phase 324](phase-324-drive-zenoh-status.md) and D-324-01.
+- Verification: focused label JVM tests (2), debug and androidTest APK builds, and one synthetic Pixel 3a Drive UI test passed. Pixel 3a passed pre/post 20-second health checks. Landscape inspection showed the chip readable and the details page disconnected after tap; exact commands and ignored screenshots are in the phase report. Original rotation was restored and the test emulator stopped.
+- In progress: no authenticated command-session provider or verified physical stop. No customer release or physical-operation conclusion.
+- Broken or risky: the Zenoh status reports unverified receipt only; it cannot establish identity, authority or motor safety. The protected deployed writer and measured stop/RC handover evidence remain outstanding.
+- Next: review the builder's protected, correlated deployed command revision and propulsion-isolated stop measurements before a separately approved sender design.
+- Do not touch: live rover commands, the production command boundary, port 5766 or motor power under this display-only phase.
+
 ## 2026-12-19 — Phase 323 Drive gate evidence terminology
 
 - Done: renamed two MAVLink-specific categories in the pure Drive gate to authenticated command peer and fresh pinned-vehicle state for the planned Zenoh control path. All 12 evidence facts still default to false. `ControlScreen` still passes no evidence, and commands remain disabled. See [Phase 323](phase-323-drive-gate-terminology.md), [hardware integration](hardware-integration.md) and D-323-01.

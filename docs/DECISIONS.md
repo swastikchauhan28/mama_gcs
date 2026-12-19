@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-324-01: Show the existing unverified Zenoh receive status on Drive
+
+- Drafted 2026-12-19 before code. The owner approved a read-only Drive status phase. Baseline `22146bdd293423e3c6c8eea96b40789441b7de03`, clean isolated worktree. Model GPT-6; exact build unavailable. Operate already shows the shared Zenoh receive age, while Drive shows only the separate MAVLink shell badge. Phase 319 deliberately kept those sources distinct, so a Drive visitor has no local indication of the Zenoh session.
+- Choice: pass the existing `RoverZenohUiState` into `ControlScreen`, reuse `RoverZenohStatusChip` with a Drive-specific test tag, and open the existing receive-details route on tap. Show the chip in the scrollable status column on wide layouts and near the heading on compact layouts. Keep `VehicleState`, `DriveSafetyGate.assess()` and all command controls unchanged. The chip always says `unverified`, including when samples are recent.
+- Alternatives: reinterpret the global MAVLink badge as a combined rover link (would merge unrelated trust domains); derive Drive gate evidence from Zenoh receipt (would make unauthenticated data appear to authorize control); add a new Zenoh subscription in Drive (duplicates the existing foreground session). Cost/risk: an extra compact row and time-sensitive status could crowd the landscape screen or appear to imply command readiness. Verify off/recent/stale copy, tap navigation and locked controls with synthetic data, inspect landscape layout, and retain the explicit unverified label. Revisit when an authenticated command-session provider is separately approved.
+
 ## D-323-01: Name Drive admission evidence for the planned Zenoh command boundary
 
 - Drafted 2026-12-19 before code. The owner approved an offline change to the pure Drive gate. Baseline `074e42b3de306a5cb2ce72d2c66a91e6ec8adbe6`, clean isolated worktree. Model GPT-6; exact build unavailable. The future command route is Zenoh, while two gate checks still name MAVLink authentication and heartbeat. The Drive screen calls the gate with default-false evidence, and no production command sender consumes its result.

@@ -309,7 +309,7 @@ fun MapWorkspace(
 /** A separate, untrusted receive indicator; never promotes Zenoh reports to vehicle state. */
 @Composable
 internal fun RoverZenohStatusChip(state: RoverZenohUiState, onClick: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, tag: String = "operate-zenoh-status") {
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(state.sessionOpen) {
         while (state.sessionOpen) {
@@ -317,10 +317,15 @@ internal fun RoverZenohStatusChip(state: RoverZenohUiState, onClick: () -> Unit,
             delay(250)
         }
     }
-    val age = if (state.sessionOpen) roverZenohAge(
-        maxOf(now, android.os.SystemClock.elapsedRealtime()), state.receivedAtMs,
-    ) else RoverZenohAge.LOST
-    val label = when {
+    val label = roverZenohStatusLabel(state, maxOf(now, android.os.SystemClock.elapsedRealtime()))
+    ElevatedAssistChip(onClick = onClick, label = { Text(label, maxLines = 1) },
+        modifier = modifier.heightIn(min = 48.dp).testTag(tag))
+}
+
+/** Receipt age describes an unverified read-only session, never command authority. */
+internal fun roverZenohStatusLabel(state: RoverZenohUiState, nowMs: Long): String {
+    val age = if (state.sessionOpen) roverZenohAge(nowMs, state.receivedAtMs) else RoverZenohAge.LOST
+    return when {
         state.opening -> "Zenoh opening · unverified"
         !state.sessionOpen -> "Zenoh off · unverified"
         age == RoverZenohAge.FRESH -> "Zenoh recent · unverified"
@@ -328,8 +333,6 @@ internal fun RoverZenohStatusChip(state: RoverZenohUiState, onClick: () -> Unit,
         age == RoverZenohAge.WAITING -> "Zenoh waiting · unverified"
         else -> "Zenoh silent · unverified"
     }
-    ElevatedAssistChip(onClick = onClick, label = { Text(label, maxLines = 1) },
-        modifier = modifier.heightIn(min = 48.dp).testTag("operate-zenoh-status"))
 }
 
 @Composable
