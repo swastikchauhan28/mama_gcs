@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-19 — Phase 321 offline control-loss review
+
+- Done: added a pure JVM test-source assessment of the builder-reported MANUAL and AUTO/GUIDED app-link loss, `app_only` RC stick behavior, and the distinction between an ack/software neutral output and a synthetic measured motor output. No production source, command sender, rover endpoint or stored data changed. See [Phase 321](phase-321-offline-control-loss-review.md) and D-321-01.
+- Verification: the focused `SyntheticControlLossReviewTest` JVM run passed (5 cases; 35 Gradle tasks, 7 executed and 28 up-to-date). No emulator, phone, rover, caster or network peer was contacted.
+- In progress: review against the builder's eventual protected, correlated deployed protocol and propulsion-isolated measurements. This model is a proposed interpretation, not installed-rover evidence.
+- Broken or risky: current deployed command access remains builder-reported as unauthenticated; autonomous modes can continue after app-link loss; physical stop and R12 E-stop remain untested.
+- Next: obtain the builder-side protected protocol and measured bench results. Keep the production command path disabled until a separate reviewed integration phase.
+- Do not touch: production control transport, process-control port 5766 or real rover motion under this offline phase.
+
 ## 2026-12-19 — Phase 320 builder control reply intake
 
 - Done: reconciled the builder's new redacted command and safety reply with Phase 317; the command formats are already known and need not be requested again. See [Phase 320](phase-320-builder-control-reply.md), [hardware integration](hardware-integration.md) and D-320-01. No app runtime code changed.

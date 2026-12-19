@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-321-01: Model reported link-loss claims in JVM test source only
+
+- Drafted 2026-12-19 before code. The owner approved offline app work while the builder's protected deployed protocol and physical-stop results are pending. Baseline `bad64501bc9ef3c6e8497e5deeea0c3c1102eac0`, clean isolated worktree. Model GPT-6; exact build unavailable.
+- Choice: add a pure JVM test-source assessment of the builder-reported `app_only`, MANUAL, AUTO and GUIDED disconnect cases. The model must refuse to turn an accepted ack, RC stick motion or a software watchdog claim into confirmed mode, takeover or physical stop. Test synthetic cases and keep this type inaccessible to production code.
+- Alternatives: extend the Phase 316 Zenoh fake-peer test (it proves routing but not physical safety); add a production warning or sender now (would expose unverified behavior to operators and broaden the live control surface). Cost: this test records a proposed interpretation only; it cannot verify the installed arbiter, ESP32 or motor driver. Revisit when the builder supplies a protected correlated protocol and propulsion-isolated measurements.
+
 ## D-320-01: Record builder control evidence without enabling a sender
 
 - Drafted 2026-12-19 before this record update. The owner supplied a builder protocol/safety reply answering the existing Phase 317 request. Baseline `4fd375c88ea78a28eb32725c4bd2ddaf0a95ca92`, clean isolated worktree. Model GPT-6; exact build unavailable. Treat the reply as builder-reported, not independent installed or physical evidence.
