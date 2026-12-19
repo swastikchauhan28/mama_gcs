@@ -2,13 +2,17 @@ package com.mamadrones.gcs
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryScreen
+import com.mamadrones.gcs.presentation.screens.RoverZenohForegroundSession
+import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryViewModel
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import io.zenoh.Config
@@ -144,6 +148,7 @@ class RoverZenohTelemetryTest {
             val model = RoverZenohTelemetryViewModel()
             try {
                 compose.setContent { MamaGcsTheme {
+                    RoverZenohForegroundSession(model)
                     RoverZenohTelemetryScreen(model)
                 } }
                 model.setHost("127.0.0.1")
@@ -162,14 +167,21 @@ class RoverZenohTelemetryTest {
         }
     }
 
-    @Test(timeout = 30_000) fun leavingScreenClosesReceiveSession() {
+    @Test(timeout = 30_000) fun leavingScreenKeepsForegroundReceiveSession() {
         val port = 7472
-        Zenoh.open(fakeListener(port)).getOrThrow().use {
+        val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
+        Zenoh.open(fakeListener(port)).getOrThrow().use { peer ->
             val model = RoverZenohTelemetryViewModel()
             val visible = mutableStateOf(true)
+            val opened = mutableStateOf(false)
             try {
                 compose.setContent { MamaGcsTheme {
-                    if (visible.value) RoverZenohTelemetryScreen(model) else Text("Test screen closed")
+                    RoverZenohForegroundSession(model)
+                    if (visible.value) RoverZenohTelemetryScreen(model) else {
+                        val state = model.state.collectAsState().value
+                        RoverZenohStatusChip(state, onClick = { opened.value = true })
+                        Text("Test screen closed")
+                    }
                 } }
                 compose.onNodeWithTag("rover-zenoh-host").assertExists()
                 model.setHost("127.0.0.1")
@@ -177,8 +189,16 @@ class RoverZenohTelemetryTest {
                 await { model.state.value.sessionOpen }
                 compose.runOnIdle { visible.value = false }
                 compose.onNodeWithText("Test screen closed").assertExists()
-                await { !model.state.value.sessionOpen && model.state.value.report == null }
-                assertFalse(model.state.value.opening)
+                assertTrue("Foreground navigation must retain monitoring", model.state.value.sessionOpen)
+                publishUntilAccepted(peer, telemetryKey, model, sample, 1)
+                compose.onNodeWithText("Zenoh recent · unverified").assertExists()
+                compose.onNodeWithTag("operate-zenoh-status").performClick()
+                compose.runOnIdle { assertTrue(opened.value) }
+                await { model.state.value.report == null }
+                compose.onNodeWithText("Zenoh silent · unverified").assertExists()
+                model.disconnect()
+                assertNull(model.state.value.report)
+                compose.onNodeWithText("Zenoh off · unverified").assertExists()
             } finally {
                 model.disconnect()
             }

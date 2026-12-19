@@ -18,6 +18,7 @@ import com.mamadrones.gcs.presentation.mission.MissionPlanViewModel
 import com.mamadrones.gcs.presentation.screens.VescBluetoothDiscoveryViewModel
 import com.mamadrones.gcs.presentation.screens.ClassicBluetoothViewModel
 import com.mamadrones.gcs.presentation.screens.TcpTelemetryViewModel
+import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryViewModel
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private val vescBluetoothDiscoveryViewModel: VescBluetoothDiscoveryViewModel by viewModels()
     private val classicBluetoothViewModel: ClassicBluetoothViewModel by viewModels()
     private val tcpTelemetryViewModel: TcpTelemetryViewModel by viewModels()
+    private val roverZenohTelemetryViewModel: RoverZenohTelemetryViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
                     onBleResetStabilityTrial = vescBluetoothDiscoveryViewModel::resetStabilityTrial,
                     classicBluetooth = classicBluetooth,
                     tcpTelemetryViewModel = tcpTelemetryViewModel,
+                    roverZenohModel = roverZenohTelemetryViewModel,
                     onClassicRefresh = classicBluetoothViewModel::refresh,
                     onClassicPermissionDenied = classicBluetoothViewModel::permissionDenied,
                     onClassicConnect = classicBluetoothViewModel::connect,

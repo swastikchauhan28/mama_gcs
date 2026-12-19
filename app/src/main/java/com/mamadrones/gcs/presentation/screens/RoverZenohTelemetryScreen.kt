@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -160,7 +159,11 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
         }
     }
 
-    fun disconnect() {
+    fun disconnect() = disconnectWithReason("Disconnected by operator.")
+
+    fun closeForBackground() = disconnectWithReason("Monitoring stopped while app is in background.")
+
+    private fun disconnectWithReason(reason: String) {
         val active = synchronized(connectionLock) {
             generation++
             Pair(subscriber, session).also { subscriber = null; session = null }
@@ -169,7 +172,7 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
         runCatching { active.first?.close() }
         runCatching { active.second?.close() }
         mutable.update { it.copy(opening = false, sessionOpen = false, report = null,
-            receivedAtMs = null, message = "Disconnected by operator.") }
+            receivedAtMs = null, message = reason) }
     }
 
     override fun onCleared() {
@@ -179,16 +182,20 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
 }
 
 @Composable
-fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel = hiltViewModel()) {
-    val state by model.state.collectAsStateWithLifecycle()
+fun RoverZenohForegroundSession(model: RoverZenohTelemetryViewModel) {
     val owner = LocalLifecycleOwner.current
     DisposableEffect(model, owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) model.disconnect()
+            if (event == Lifecycle.Event.ON_STOP) model.closeForBackground()
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); model.disconnect() }
     }
+}
+
+@Composable
+fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel) {
+    val state by model.state.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(state.sessionOpen) {
         while (state.sessionOpen) { now = SystemClock.elapsedRealtime(); delay(250) }
@@ -247,7 +254,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel = hiltViewMode
         }
         Text("Accepted samples: ${state.accepted} · Rejected samples: ${state.rejected}",
             style = MaterialTheme.typography.bodySmall)
-        Text("Readings clear after 2.5 seconds without valid telemetry or when this screen closes. No commands or RTCM are sent.",
+        Text("Readings clear after 2.5 seconds without valid telemetry, on disconnect or when the app backgrounds. No commands or RTCM are sent.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

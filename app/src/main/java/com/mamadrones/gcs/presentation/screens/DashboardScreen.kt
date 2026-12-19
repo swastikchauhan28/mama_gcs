@@ -27,6 +27,8 @@ import com.mamadrones.gcs.domain.model.VehicleConnectionState
 import com.mamadrones.gcs.domain.model.MapPositionEvidence
 import com.mamadrones.gcs.domain.model.MapPositionStatus
 import com.mamadrones.gcs.domain.model.GpsFix
+import com.mamadrones.gcs.data.transport.RoverZenohAge
+import com.mamadrones.gcs.data.transport.roverZenohAge
 import kotlinx.coroutines.delay
 import com.mamadrones.gcs.presentation.components.*
 import com.mamadrones.gcs.presentation.dashboard.ConsolePanels
@@ -54,12 +56,14 @@ private fun aggregateBatteryText(state: VehicleState, now: Long): String =
 
 /** Map-first operation. Instruments have measured space, leaving attribution unobstructed. */
 @Composable
-fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier: Modifier = Modifier) {
+fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier: Modifier = Modifier,
+    zenohState: RoverZenohUiState? = null) {
     val live = state.forDisplay()
     val batteryClock = rememberBatteryClock()
     var showInstruments by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
-        MapWorkspace(state, Modifier.weight(1f).fillMaxWidth(), onNavigate, showOperatorTools = true)
+        MapWorkspace(state, Modifier.weight(1f).fillMaxWidth(), onNavigate,
+            showOperatorTools = true, zenohState = zenohState)
         AutopilotWarningBanner(state, onOpenMessages = { onNavigate("diagnostics/warnings") })
         RoverInstrumentBar(state, onShowInstruments = { showInstruments = true })
     }
@@ -225,6 +229,7 @@ fun MapWorkspace(
     onNavigate: (String) -> Unit = {},
     showOperatorTools: Boolean = false,
     mapStyleUrl: String? = com.mamadrones.gcs.presentation.map.MapStyleConfig.styleUrlOrNull(com.mamadrones.gcs.presentation.map.LocalBasemapStyle.current),
+    zenohState: RoverZenohUiState? = null,
 ) {
     val live = state.forDisplay()
     val position = live.position
@@ -295,7 +300,36 @@ fun MapWorkspace(
                 }
             }
         }
+        if (zenohState != null) RoverZenohStatusChip(zenohState,
+            onClick = { onNavigate("rover-zenoh") },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
     }
+}
+
+/** A separate, untrusted receive indicator; never promotes Zenoh reports to vehicle state. */
+@Composable
+internal fun RoverZenohStatusChip(state: RoverZenohUiState, onClick: () -> Unit,
+    modifier: Modifier = Modifier) {
+    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(state.sessionOpen) {
+        while (state.sessionOpen) {
+            now = android.os.SystemClock.elapsedRealtime()
+            delay(250)
+        }
+    }
+    val age = if (state.sessionOpen) roverZenohAge(
+        maxOf(now, android.os.SystemClock.elapsedRealtime()), state.receivedAtMs,
+    ) else RoverZenohAge.LOST
+    val label = when {
+        state.opening -> "Zenoh opening · unverified"
+        !state.sessionOpen -> "Zenoh off · unverified"
+        age == RoverZenohAge.FRESH -> "Zenoh recent · unverified"
+        age == RoverZenohAge.STALE -> "Zenoh stale · unverified"
+        age == RoverZenohAge.WAITING -> "Zenoh waiting · unverified"
+        else -> "Zenoh silent · unverified"
+    }
+    ElevatedAssistChip(onClick = onClick, label = { Text(label, maxLines = 1) },
+        modifier = modifier.heightIn(min = 48.dp).testTag("operate-zenoh-status"))
 }
 
 @Composable

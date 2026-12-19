@@ -1,5 +1,38 @@
 # Current handover
 
+## 2026-12-19 — Phase 318 Operate Zenoh monitor
+
+- Done: the manually connected receive-only Zenoh session now survives foreground navigation, and a compact unverified freshness chip on Operate opens its detail screen. Activity background/exit still closes the session; no auto reconnect, command publisher, global `VehicleState` merge, map position change or persisted host was added. See [Phase 318](phase-318-operate-zenoh-monitor.md) and D-318-01.
+- Verification: JVM XML reports 659 tests (0 failures/errors, 1 existing SITL skip), including stale/lost age boundaries; debug app build passed. After a test-only Compose state-access correction, Android test APK and lint passed (0 errors, 30 warnings). A healthy `Swastik_phone` emulator returned `OK (6 tests)` for the focused Zenoh class, including foreground retention, recent/silent chip states, background closure and receive-only behavior. Direct landscape screenshot review found the chip readable without resizing the map; imagery was unavailable in this isolated build. The emulator's original rotation settings were restored and it was stopped.
+- In progress: owner diff review and real-map imagery check on an appropriately configured disposable build; no real rover was contacted.
+- Broken or risky: unauthenticated LAN telemetry can be spoofed; foreground navigation now keeps that receive socket open. The chip labels all reports unverified and cannot establish rover identity, component freshness, motor safety or control authority. Phase 317 builder evidence remains pending.
+- Next: review the builder's protected, correlated command and physical-stop evidence when supplied. Keep live command integration separately gated; no repeated request for the already supplied Zenoh keys.
+- Do not touch: live rover/router, process-control port 5766, motor power, operator phone/data or caster credentials under this synthetic UI phase.
+
+## 2026-12-18 — Phase 317 rover command-authority handoff
+
+- Done: after the owner's approval, drafted a versioned **proposed** builder/app command-authority contract, acceptance matrix and short builder request. It uses the already recorded Zenoh schema and Phase 316 result; no app sender, endpoint, permission, dependency, credential or rover action was added. See [Phase 317](phase-317-control-readiness.md) and D-317-01.
+- In progress: builder review of the proposed contract and independent readback of the installed router, bridge, arbiter, ESP32 and stop path.
+- Broken or risky: current command/ack path is reported unauthenticated and uncorrelated; RC/app priority descriptions conflict; no propulsion-isolated stop timing is measured. Passing fake-peer tests do not qualify physical movement.
+- Next: obtain the specific builder acceptance packet in Phase 317, then scope a separately reviewed protected app sender and negative tests. Keep field movement behind its own hardware procedure and authorization.
+- Do not touch: live Zenoh command keys, port 5766 process control, motor power, rover configuration, phone data or caster credentials under this documentation phase.
+
+## 2026-12-18 — Phase 316 offline Zenoh command contract
+
+- Done: added Android test-source-only fake Zenoh peers for the builder-supplied mode, ack, telemetry and manual command keys. The initial fixture passed three focused tests; the full JVM/build/lint gate passed. After a timestamp-progression fixture correction, both exact-final APKs installed successfully and the focused `Swastik_phone` instrumentation returned `OK (3 tests)` with clear pre/post emulator health checks. See [Phase 316](phase-316-zenoh-command-contract.md) and D-316-01.
+- In progress: owner review; no production command sender exists.
+- Broken or risky: both existing AVDs had Google Play services ANRs on earlier attempts; a later healthy boot permitted the final run. The supplied ack has no request ID and is broadcast; router authentication, exclusive RC/app authority and physical stop remain unverified.
+- Next: establish protected, correlated command authority and independently verify the installed Jetson-to-ESP32/stop path before scoping a live app sender. The passing fake-peer test is not a physical-operation gate.
+- Do not touch: the real rover/router, port 5766 process control, Zenoh command keys on a real network, motor power, operator phone/data or caster credentials under this test-only phase.
+
+## 2026-12-18 — Rover control answers reconciled
+
+- Done: consolidated the already supplied Zenoh/TCP command, acknowledgement, watchdog, startup, RC/app and stop descriptions at the top of [hardware integration](hardware-integration.md). The prior request for these same command keys and formats was mistaken. No app code, network connection or rover command changed.
+- In progress: use the supplied Zenoh JSON bridge listing for an offline fake-peer command contract and identify the actual installed safety path before any live integration.
+- Broken or risky: the supplied router/bridges are unauthenticated; `manual` has no acknowledgement; early and later RC-priority descriptions conflict; source text and claimed hashes do not establish installed behavior or physical motor stop.
+- Next: scope an offline-only Zenoh manual-control contract test from the recorded schema, then review its command boundary and failure behavior. Installed bridge identity, protected transport, exclusive RC/app authority and propulsion-isolated stop evidence remain later real-rover gates.
+- Do not touch: real rover/router, ports 5765/5766/7447, motor power, arm/manual/goal/stack commands, caster credentials or operator phone data under this record-only correction.
+
 ## 2026-12-18 — Phone map-key build correction
 
 - Done: rebuilt the current debug APK from this isolated checkout with both existing `MAPTILER_API_KEY` and `GOOGLE_MAPS_API_KEY` supplied as process-local build variables from the ignored desktop `local.properties`; installed with `adb install -r` on the A059 phone without clearing data. No key values were printed or committed, and no production source changed.

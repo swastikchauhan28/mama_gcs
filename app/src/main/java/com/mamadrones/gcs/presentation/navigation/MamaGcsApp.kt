@@ -69,6 +69,7 @@ fun MamaGcsApp(
     onBleResetStabilityTrial: () -> Unit = {},
     classicBluetooth: ClassicBluetoothUiState = ClassicBluetoothUiState(),
     tcpTelemetryViewModel: TcpTelemetryViewModel? = null,
+    roverZenohModel: RoverZenohTelemetryViewModel? = null,
     onClassicRefresh: () -> Unit = {},
     onClassicPermissionDenied: () -> Unit = {},
     onClassicConnect: (ClassicBluetoothPeer) -> Unit = {},
@@ -81,6 +82,10 @@ fun MamaGcsApp(
         com.mamadrones.gcs.presentation.dashboard.HealthHistoryUiState(loading = false),
     onClearHealthHistory: () -> Unit = {},
 ) {
+    // Activity ownership keeps manual receive monitoring alive across foreground pages only.
+    val sharedZenohModel = roverZenohModel ?: remember { RoverZenohTelemetryViewModel() }
+    RoverZenohForegroundSession(sharedZenohModel)
+    val zenohState by sharedZenohModel.state.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     var showVehicles by remember { mutableStateOf(false) }
     val entry by navController.currentBackStackEntryAsState()
@@ -99,7 +104,7 @@ fun MamaGcsApp(
     StationShell(vehicle, if (route == "diagnostics/warnings") "diagnostics" else route,
         navigate, onVehicleDetails = { showVehicles = true }) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
-                        composable("dashboard") { DashboardScreen(vehicle, navigate) }
+                        composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }
                         composable("map") { MapScreen(vehicle, onNavigate = navigate) }
                         composable("map/browse") {
                             val context = LocalContext.current
@@ -198,7 +203,7 @@ fun MamaGcsApp(
                                 ?: Text("TCP telemetry is unavailable in this preview.")
                         }
                         composable("rover-json") { RoverJsonBridgeScreen() }
-                        composable("rover-zenoh") { RoverZenohTelemetryScreen() }
+                        composable("rover-zenoh") { RoverZenohTelemetryScreen(sharedZenohModel) }
                         composable("rover-watchdog") { RoverWatchdogStatusScreen() }
                         composable("spray") { SprayScreen(vehicle) }
                         composable("hydraulic") { HydraulicScreen(vehicle) }
