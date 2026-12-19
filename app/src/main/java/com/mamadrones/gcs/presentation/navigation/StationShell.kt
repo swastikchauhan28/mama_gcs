@@ -60,11 +60,11 @@ private fun ConnectionShortcut(status: VehicleConnectionState, onNavigate: (Stri
         AssistChip(onClick = { linksOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("connection-shortcut"),
             colors = AssistChipDefaults.assistChipColors(labelColor = statusColor), label = {
             Text(when (status) {
-                VehicleConnectionState.CONNECTED -> "● Connected"
-                VehicleConnectionState.CONNECTING -> "Connecting…"
-                VehicleConnectionState.DEGRADED -> "Link lost · Setup"
-                VehicleConnectionState.ERROR -> "Link error · Setup"
-                else -> "Disconnected · Connect"
+                VehicleConnectionState.CONNECTED -> "● MAVLink connected"
+                VehicleConnectionState.CONNECTING -> "MAVLink connecting…"
+                VehicleConnectionState.DEGRADED -> "MAVLink link lost"
+                VehicleConnectionState.ERROR -> "MAVLink link error"
+                else -> "MAVLink disconnected"
             }, style = MaterialTheme.typography.labelMedium)
         })
         DropdownMenu(expanded = linksOpen, onDismissRequest = { linksOpen = false }) {

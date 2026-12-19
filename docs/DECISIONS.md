@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-319-01: Attribute the legacy Operate link separately from Zenoh
+
+- Drafted 2026-12-19 before code. Phase 318's synthetic landscape review showed an ambiguous generic “Disconnected” header beside a separately labeled Zenoh monitor. Baseline `b2deab9d14e3bbff5adac9735af2cc8357389ad6`, clean isolated worktree; the separate Desktop checkout has unrelated dirty work and is out of scope. Model GPT-6; exact build unavailable.
+- Choice: name the existing `VehicleState` connection chip and disconnected map overlay as MAVLink, leaving Zenoh's unverified chip and all data paths unchanged. Update only tests that assert those labels. This is display copy, not a connection or authority change.
+- Alternatives: merge Zenoh status into the legacy connection indicator (would imply equivalent trust and make the map look populated when it is not); remove the legacy indicator (would hide current map telemetry state). Cost: longer labels may crowd compact landscape layouts. Revisit after a synthetic landscape visual check and when a separately reviewed source-authority model exists.
+
 ## D-318-01: Show unverified Zenoh freshness in Operate
 
 - Drafted 2026-12-19 before code. The owner approved a compact, read-only Operate indicator while deployed command-authority evidence remains pending. Baseline `718db36a9f80085e9187b9e989aa93d72f0a201c`; earlier Phase 316–317 and rover-answer edits remain uncommitted in this isolated worktree. Model GPT-6; exact build unavailable.

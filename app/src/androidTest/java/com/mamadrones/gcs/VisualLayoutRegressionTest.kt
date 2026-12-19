@@ -225,7 +225,7 @@ class VisualLayoutRegressionTest {
             }
             val titleBounds = title.fetchSemanticsNode().boundsInRoot
             val shortcut = compose.onNodeWithTag("connection-shortcut").assertIsDisplayed()
-                .assertTextEquals("Disconnected · Connect").fetchSemanticsNode().boundsInRoot
+                .assertTextEquals("MAVLink disconnected").fetchSemanticsNode().boundsInRoot
             assertTrue("Connection shortcut must be below the mobile title", shortcut.top >= titleBounds.bottom - 1f)
         }
 

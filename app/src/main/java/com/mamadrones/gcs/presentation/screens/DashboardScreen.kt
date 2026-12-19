@@ -282,7 +282,7 @@ fun MapWorkspace(
             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
                 if (live.connectionStatus == VehicleConnectionState.DISCONNECTED) {
-                    Text("Rover disconnected", style = MaterialTheme.typography.labelMedium)
+                    Text("MAVLink map disconnected", style = MaterialTheme.typography.labelMedium)
                 } else if (largeTextWide) {
                     Text("MODE ${live.mode ?: "UNKNOWN"}", style = MaterialTheme.typography.labelMedium)
                     Text(arming, style = MaterialTheme.typography.labelMedium)

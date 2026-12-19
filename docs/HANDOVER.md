@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-19 — Phase 319 Operate source labels
+
+- Done: the existing `VehicleState` connection chip and disconnected map overlay now explicitly say MAVLink, while the separate Zenoh chip still says unverified. Only UI copy and matching UI assertions changed; no transport, command, map data or source-authority logic changed. See [Phase 319](phase-319-operate-source-labels.md) and D-319-01.
+- Verification: `:app:assembleDebug :app:assembleDebugAndroidTest --offline --no-daemon --max-workers=1 --console=plain` passed, and `git diff --check` passed. Lint was stopped after a prolonged analysis step without a result. The test-started `Swastik_phone` emulator booted but failed the health gate because Android showed an error dialog; no instrumentation or landscape screenshot was taken. It was stopped.
+- In progress: synthetic landscape check of the longer labels on a healthy emulator or disposable phone before customer release. Owner diff review remains open.
+- Broken or risky: the new labels clarify source only. Zenoh telemetry remains unauthenticated and cannot establish rover identity or control authority; the MAVLink map feed remains separate.
+- Next: when a healthy test device is available, run the changed UI assertions and inspect the landscape Operate layout; rerun lint on a machine with enough resources. Builder-provided protected command and physical-stop evidence is still required before live control integration.
+- Do not touch: live rover/router, motor power, operator phone/data or caster credentials for this copy-only phase.
+
 ## 2026-12-19 — Phase 318 Operate Zenoh monitor
 
 - Done: the manually connected receive-only Zenoh session now survives foreground navigation, and a compact unverified freshness chip on Operate opens its detail screen. Activity background/exit still closes the session; no auto reconnect, command publisher, global `VehicleState` merge, map position change or persisted host was added. See [Phase 318](phase-318-operate-zenoh-monitor.md) and D-318-01.

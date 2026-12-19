@@ -58,7 +58,7 @@ class HeartbeatTimingUiTest {
         compose.onNodeWithText("Delayed heartbeat with incoming bytes · no socket, saved data, or vehicle command").assertExists()
         compose.onNodeWithText("HEARTBEAT TIMING").assertExists()
         compose.onNodeWithText("HEARTBEAT GAP IN PROGRESS").assertExists()
-        compose.onNodeWithText("Link lost · Setup").assertExists()
+        compose.onNodeWithText("MAVLink link lost").assertExists()
         compose.onNodeWithText("OPEN").assertExists()
         compose.onNodeWithText("Input after 5 seconds in current gap").assertExists()
         compose.onNodeWithText("OBSERVED").assertExists()
@@ -72,13 +72,13 @@ class HeartbeatTimingUiTest {
         val scenario = mutableStateOf(LinkHealthScenarios.steadyHeartbeat)
         compose.setContent { LinkHealthScenarioFixture(scenario.value) }
         compose.onNodeWithText("Steady accepted heartbeat · no socket, saved data, or vehicle command").assertExists()
-        compose.onNodeWithText("● Connected").assertExists()
+        compose.onNodeWithText("● MAVLink connected").assertExists()
         compose.onNodeWithText("ACCEPTED HEARTBEAT RECENT").assertExists()
         compose.onNodeWithText("OPEN").assertExists()
 
         compose.runOnIdle { scenario.value = LinkHealthScenarios.socketLoss }
         compose.onNodeWithText("Socket closed · no socket, saved data, or vehicle command").assertExists()
-        compose.onNodeWithText("Disconnected · Connect").assertExists()
+        compose.onNodeWithText("MAVLink disconnected").assertExists()
         compose.onNodeWithText("SESSION CLOSED OR NOT STARTED").assertExists()
     }
 
@@ -89,11 +89,11 @@ class HeartbeatTimingUiTest {
 
         compose.runOnIdle { scenario.value = LinkHealthScenarios.delayedHeartbeat }
         compose.onNodeWithText("HEARTBEAT GAP IN PROGRESS").assertExists()
-        compose.onNodeWithText("Link lost · Setup").assertExists()
+        compose.onNodeWithText("MAVLink link lost").assertExists()
 
         compose.runOnIdle { scenario.value = LinkHealthScenarios.recoveredLongGap }
         compose.onNodeWithText("Recovered heartbeat after long gap · no socket, saved data, or vehicle command").assertExists()
-        compose.onNodeWithText("● Connected").assertExists()
+        compose.onNodeWithText("● MAVLink connected").assertExists()
         compose.onNodeWithText("ACCEPTED HEARTBEAT RECENT").assertExists()
         compose.onNodeWithText("Completed gaps over 5 seconds").assertExists()
         compose.onNodeWithText("Completed long gaps with input before recovery").assertExists()
