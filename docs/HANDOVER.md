@@ -1,5 +1,21 @@
 # Current handover
 
+## 2026-12-19 — Builder Jetson deployed-state clarification
+
+- Done: recorded the builder's reported deployed state in the [Phase 320 addendum](phase-320-builder-control-reply.md). Protected Zenoh and the updated launcher exist in the workspace but are not installed live; 7447 and 5765 are stopped. The active older 5766 launcher accepted an unauthenticated `stack_status` without `req_id`.
+- In progress: controlled deployment planning and independent installed-state readback. No deployment or live command was executed here.
+- Broken or risky: all three physical stop/USB/R12 trials remain untested. Software/PTY and safe-neutral ESP32 timings are not wheel or driver stop measurements. The app is receive-only and Drive locked.
+- Next: plan a reversible, propulsion-isolated launcher/stack update with the builder, then verify protected access and measure the three physical fault responses before rover operation.
+- Do not touch: live service restart, port 5766 stack commands, real motor power or Drive enablement on this evidence alone.
+
+## 2026-12-19 — Phase 328 Android Zenoh loopback authentication
+
+- Done: added a test-source-only Pixel 3a loopback router check with disposable synthetic credentials and default-deny ACL configuration. Native session open rejected anonymous and wrong-password clients and accepted the fixture account. See [Phase 328](phase-328-zenoh-loopback-auth.md).
+- Verification: final Android test APK built; one focused native authentication test passed. Pre-test and final post-test 20-second emulator health observations passed. No rover or phone was contacted.
+- Broken or risky: the attempted message-routing ACL test crashed the Android process in the pinned Zenoh JNI SDK while converting a received sample (`io.zenoh.jni.time.Timestamp` class-loading error). It was removed from the final runnable suite. ACL delivery, ack/state correlation through the router, installed rover security and physical stop remain unverified. The existing receive-only Zenoh screen may share this callback risk.
+- Next: investigate the JNI callback crash in a separately scoped test, then prove allowed/denied routing before any production command integration. Inspect deployed router and physical stop/RC evidence when available.
+- Do not touch: production Zenoh transport, Drive enablement, real rover commands, secrets or motor power under this test phase.
+
 ## 2026-12-19 — Phase 327 offline protected-Zenoh contract fixture
 
 - Done: added test-source-only fake-peer/client review for the newer builder-reported token, `req_id`, ack/state, 400 ms manual, 3 s autonomous, ping and RC takeover rules. No production sender, endpoint, permission or Drive gate changed. See [Phase 327](phase-327-protected-zenoh-offline-contract.md).
