@@ -1,5 +1,13 @@
 # Hardware integration gates
 
+## 19 December 2026 — Builder control-path and physical-stop reply
+
+The owner supplied a redacted builder reply to the Phase 317 acceptance request. The builder identifies the shared ROS 2 bridge behind plain TCP 5765 and Zenoh 7447, the known `rover/v1/cmd`/typed command keys, telemetry and ack keys, and the already recorded `set_source`, arm, mode, manual, goal and restart formats. This confirms the **reported protocol**, not the installed revision, authenticated origin, command acceptance or physical motion. Do not ask the owner for those same keys or formats again. See [Phase 320](phase-320-builder-control-reply.md).
+
+The builder now gives a more precise ownership rule: `auto` permits SBUS mode/stick override; `r12_only` rejects app mode/manual commands; `app_only` ignores RC sticks and mode switches, leaving physical CH5 E-stop/failsafe as the RC stop path. No dedicated physical SBUS switch changes `control_source` back. The physical E-stop has **not** been tested because the R12 was reported non-working. Treat app-only handover as unverified on the installed rover; do not assume an operator can take over steering with RC in that state.
+
+The builder says manual commands time out after 0.4 seconds in the arbiter and ESP32 bridge, with a software PTY observation of neutral output after a 0.6-second stream stop. That is not a measured motor-driver or wheel stop. An ESP32 350 ms link cutoff is present in source and compiled but **not flashed or bench-tested**; USB/Jetson loss tests on physical hardware are also outstanding. AUTO/GUIDED continue after the phone disconnects unless an onboard stop/sensor watchdog applies. The builder reports that ports 5765, 7447 and 5766 bind on all interfaces in plaintext without authentication, TLS, token or allowlist; the host firewall was not read back. These are blockers for a production app command sender and any powered trial.
+
 ## 18 December 2026 — Consolidated rover operation answers; do not re-ask
 
 The owner has already supplied the builder's remote connection/startup specifications, a later redacted `bridge_core.py` and `zenoh_json_bridge_node.py` listing with claimed deployed file hashes, and the RC/app behavior. Treat these as **builder-supplied descriptions**, not independently observed installed behavior. Use this section before requesting rover information again; ask only about a specific conflict or genuinely new evidence.

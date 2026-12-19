@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-19 — Phase 320 builder control reply intake
+
+- Done: reconciled the builder's new redacted command and safety reply with Phase 317; the command formats are already known and need not be requested again. See [Phase 320](phase-320-builder-control-reply.md), [hardware integration](hardware-integration.md) and D-320-01. No app runtime code changed.
+- In progress: builder-side protected command access and correlated request/state protocol, deployed firmware readback, and propulsion-isolated physical stop/authority tests.
+- Broken or risky: builder reports plain unauthenticated listeners on 5765, 7447 and 5766; manual has no ack; `app_only` ignores RC sticks/mode (only the physical E-stop can override); AUTO/GUIDED continue after app-link loss. The PTY neutral-output test is software-only, the described ESP32 350 ms cutoff is not yet flashed, and Jetson/ESP32 disconnect and physical E-stop are untested on hardware. These are control blockers, not app UI defects.
+- Next: ask the builder for a protected, request-correlated deployed revision and a propulsion-isolated bench record with measured motor-driver/wheel response for the specific failure cases. Do not request the already supplied key names or JSON fields again.
+- Do not touch: production command publisher, port 5766 start/stop/restart, real rover motion or motor power based on this builder reply.
+
 ## 2026-12-19 — Phase 319 Operate source labels
 
 - Done: the existing `VehicleState` connection chip and disconnected map overlay now explicitly say MAVLink, while the separate Zenoh chip still says unverified. Only UI copy and matching UI assertions changed; no transport, command, map data or source-authority logic changed. See [Phase 319](phase-319-operate-source-labels.md) and D-319-01.

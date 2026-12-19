@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-320-01: Record builder control evidence without enabling a sender
+
+- Drafted 2026-12-19 before this record update. The owner supplied a builder protocol/safety reply answering the existing Phase 317 request. Baseline `4fd375c88ea78a28eb32725c4bd2ddaf0a95ca92`, clean isolated worktree. Model GPT-6; exact build unavailable. Treat the reply as builder-reported, not independent installed or physical evidence.
+- Choice: update the handover and hardware gate with the supplied command formats, current unauthenticated network state, RC/app ownership detail, autonomous disconnect behavior and test gaps. Keep the app receive-only. No production sender, endpoint, credential, permission, dependency or rover command is authorized by this intake.
+- Alternatives: implement against the supplied plain protocol now (any LAN client could impersonate a command writer and an uncorrelated ack could be mistaken for acceptance); infer physical stopping from PTY/compiled firmware (the described ESP32 cutoff is unflashed and the E-stop untested). Cost: live app control remains delayed. Revisit after protected deployed command access, correlated state confirmation and propulsion-isolated physical fault evidence.
+
 ## D-319-01: Attribute the legacy Operate link separately from Zenoh
 
 - Drafted 2026-12-19 before code. Phase 318's synthetic landscape review showed an ambiguous generic “Disconnected” header beside a separately labeled Zenoh monitor. Baseline `b2deab9d14e3bbff5adac9735af2cc8357389ad6`, clean isolated worktree; the separate Desktop checkout has unrelated dirty work and is out of scope. Model GPT-6; exact build unavailable.
