@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-19 — Phase 323 Drive gate evidence terminology
+
+- Done: renamed two MAVLink-specific categories in the pure Drive gate to authenticated command peer and fresh pinned-vehicle state for the planned Zenoh control path. All 12 evidence facts still default to false. `ControlScreen` still passes no evidence, and commands remain disabled. See [Phase 323](phase-323-drive-gate-terminology.md), [hardware integration](hardware-integration.md) and D-323-01.
+- Verification: focused `DriveSafetyGateTest` (3 JVM tests) and `:app:assembleDebug` passed; the Pixel 3a `FoundationUiTest#primaryScreensRemainNonOperational` passed (1 Android UI test) with the rebuilt app. A landscape visual check showed both renamed checklist rows readable and still `REQUIRED`. Both Pixel 3a cold boots had unrelated initial Google/launcher/System UI ANRs; their events were preserved, then pre/post 20-second health observations passed after Android's Wait action. Exact commands and ignored evidence paths are in the phase report. No physical hardware or live network peer was contacted.
+- In progress: protected deployed command-session contract, independent evidence providers and measured physical-stop behavior are still absent. No customer release conclusion.
+- Broken or risky: a pure synthetic gate cannot authenticate Zenoh, establish exclusive authority or prove a stop. Builder reports current command listeners are unauthenticated, while R12 E-stop and motor-output stop timing remain untested. The shell still has a legacy MAVLink connection badge and Pixel 3a's cold boot was not clean.
+- Next: obtain the protected, correlated deployed revision and propulsion-isolated measurements before designing any production command sender.
+- Do not touch: production command transport, process-control port 5766 or real rover motion under this offline gate phase.
+
 ## 2026-12-19 — Phase 322 locked Drive wording
 
 - Done: the compact Drive header now says commands are locked, and both the lock panel and persistent footer require verification of an independent physical stop before operation instead of assuming one is available. Disabled controls, `DriveSafetyGate`, map, telemetry and transports are unchanged. See [Phase 322](phase-322-drive-stop-wording.md) and D-322-01.

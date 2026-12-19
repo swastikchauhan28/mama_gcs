@@ -1,5 +1,11 @@
 # Decisions and alternatives
 
+## D-323-01: Name Drive admission evidence for the planned Zenoh command boundary
+
+- Drafted 2026-12-19 before code. The owner approved an offline change to the pure Drive gate. Baseline `074e42b3de306a5cb2ce72d2c66a91e6ec8adbe6`, clean isolated worktree. Model GPT-6; exact build unavailable. The future command route is Zenoh, while two gate checks still name MAVLink authentication and heartbeat. The Drive screen calls the gate with default-false evidence, and no production command sender consumes its result.
+- Choice: rename those two evidence fields and requirements to authenticated command peer and fresh pinned vehicle state. Keep all 12 checks, their default-false values, and the existing admission calculation. A future authenticated, rover-pinned command-session provider would have to supply these facts; untrusted or merely received telemetry cannot do so. Update the focused test and current hardware record.
+- Alternatives: leave MAVLink labels (misstates the planned control route); add a parallel Zenoh gate (duplicates policy and invites inconsistent checks); wire received Zenoh telemetry into the gate now (would turn unauthenticated observations into apparent safety evidence). Risk: a mechanical rename could drop a blocker or imply live Zenoh validation; verify all 12 blockers and the disconnected Drive screen, and document that no evidence provider or sender exists. Revisit when the builder supplies the protected deployed contract and measured stop evidence.
+
 ## D-322-01: Make the locked Drive screen's stop guidance conditional on verification
 
 - Drafted 2026-12-19 before code. The owner requested the next offline app phase. Baseline `f426440ecf585839cac4e403af8511095231d1cd`, clean isolated worktree. Model GPT-6; exact build unavailable. The builder reports that the R12 physical E-stop is untested, so the current Drive copy's instruction to use an independent physical safety system presumes an available protection that has not been verified on this rover.

@@ -1,0 +1,22 @@
+# Phase 323 — Drive gate evidence terminology
+
+## Goal and scope
+
+The owner approved an offline update of two MAVLink-specific names in the pure `DriveSafetyGate` to fit the planned Zenoh command path. Decision D-323-01 was drafted before code. Baseline `074e42b3de306a5cb2ce72d2c66a91e6ec8adbe6`, clean isolated worktree. Model GPT-6; exact build unavailable.
+
+The immutable `DriveSafetyEvidence` contains 12 default-false facts, read only by `DriveSafetyGate.assess()`. `DriveSafetyAssessment` holds a bounded list of 12 check/result pairs, with no clock, persistence, network access or mutable cache. `ControlScreen` requests the default assessment to explain its locked state; no production code supplies true evidence or sends a command. The trust boundary remains between received rover telemetry and independently established command authority. A future authenticated command-session component would have to verify and supply evidence after a separate design review. Merely receiving telemetry cannot unlock this gate.
+
+The code change renames `mavlinkPeerAuthenticated`/`AUTHENTICATED_MAVLINK` to `commandPeerAuthenticated`/`AUTHENTICATED_COMMAND_PEER`, and `heartbeatFresh`/`FRESH_HEARTBEAT` to `pinnedVehicleStateFresh`/`FRESH_PINNED_VEHICLE_STATE`. It keeps the remaining checks, admission calculation, disabled controls, and physical-stop requirement. No dependency, Android permission, endpoint, credential, configuration, storage or command transport changes.
+
+## Verification and limits
+
+- With process-local `ANDROID_HOME=C:\Users\swastik\AppData\Local\Android\Sdk`, `./gradlew.bat :app:testDebugUnitTest --tests 'com.mamadrones.gcs.core.security.DriveSafetyGateTest' :app:assembleDebug --offline --no-daemon --max-workers=1 --console=plain` passed in 1m 58s (54 tasks: 14 executed, 40 up-to-date). The focused class has three JVM tests. It asserts all 12 default blockers and that each missing fact independently blocks admission. This is not full-suite coverage.
+- On the existing Pixel 3a emulator, the first health observation failed with three boot-time Google/launcher ANRs, and the next check found a Pixel Launcher error dialog. The ANR events were saved to ignored `app/build/phase323-pixel3a-anr-events.txt`. After selecting Android's **Wait** action, a 20-second health observation passed. The rebuilt debug APK and existing androidTest APK installed without clearing data. `FoundationUiTest#primaryScreensRemainNonOperational` then passed (1 test) and a post-test 20-second health observation passed. The Pixel 3a's original free rotation (system settings 1/0) was intact, and the test-started emulator was stopped. The initial health failure remains a device-environment limitation, not an accepted pass.
+- A second cold boot for landscape inspection had two boot-time Google/System UI ANRs, preserved in ignored `app/build/phase323-pixel3a-anr-events-second-boot.txt`. After Android's **Wait** action, the 20-second pre/post health observations passed. Visual inspection at 2220×1080 showed `LOCKED · 12 REQUIRED`, both renamed rows fully readable with `REQUIRED`, disabled Drive actions and the persistent safety footer. The ignored capture is `app/build/phase323-pixel3a-drive-details2.png`. Original free rotation and system values 1/0 were restored before stopping this test-started emulator. The boot failures were not caused by an accepted app test and do not establish a healthy cold boot.
+- Source scan found no remaining `mavlinkPeerAuthenticated`, `AUTHENTICATED_MAVLINK`, `heartbeatFresh` or `FRESH_HEARTBEAT` references in app source. `ControlScreen` still calls `DriveSafetyGate.assess()` without evidence. Diff review found no new command sender, permission, endpoint, credential, storage, configuration or dependency. `git diff --check` passed. No physical phone, rover, caster or motor was contacted.
+
+A synthetic all-true test is policy coverage only; it does not establish the deployed rover's identity, protected writer, physical stop or command capability. The shell still has a separate legacy MAVLink connection badge; this phase changes only the hypothetical Drive gate.
+
+## Recovery and next step
+
+Rollback is a reviewed inverse of this terminology change and its test/docs update. There is no app-data migration. The baseline is a source recovery reference, not a qualified customer build. The protected deployed command contract and measured physical-stop evidence remain prerequisites for a separate production sender phase.
