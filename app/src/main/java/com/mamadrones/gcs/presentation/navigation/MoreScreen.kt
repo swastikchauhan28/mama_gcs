@@ -28,10 +28,9 @@ fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modi
             "App control" to "LOCKED · MONITORING ONLY"),
         "A session alone does not prove rover identity or live motor safety. Map, health and RTK integration are pending."))
     val monitor = listOf(
-        SystemsDestination("rover-zenoh", "Rover Zenoh telemetry", "Read-only, unverified port 7447 reports", "MANUAL LOCAL CONNECTION"),
-        SystemsDestination("rover-json", "TCP telemetry diagnostics", "Read-only, unverified port 5765 JSON feed", "MANUAL LOCAL CONNECTION"),
+        SystemsDestination("rover-zenoh", "Rover Zenoh telemetry", "Receive-only, mTLS port 7447 reports", "MANUAL SECURE CONNECTION"),
         SystemsDestination("ntrip-caster", "NTRIP corrections", "Caster reception and RTCM diagnostics; rover delivery unavailable", "MANUAL CASTER CONNECTION"),
-        SystemsDestination("rover-watchdog", "Rover software status", "Manual, unverified port 5766 watchdog check", "CHECK STATUS ONLY"),
+        SystemsDestination("rover-watchdog", "Rover software status", "Manual mTLS port 5766 watchdog check", "CHECK STATUS ONLY"),
     )
     val setup = listOf(
         SystemsDestination("capabilities", "Capabilities & limits", "Available software and remaining validation", "READ-ONLY GUIDE"),

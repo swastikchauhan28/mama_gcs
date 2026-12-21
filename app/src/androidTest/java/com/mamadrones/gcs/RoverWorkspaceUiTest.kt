@@ -31,16 +31,22 @@ class RoverWorkspaceUiTest {
         capture("phase334-caster-landscape")
     }
 
-    @Test fun tcpDiagnosticsOpensWithoutStartingAConnection() {
+    @Test fun obsoletePlainTcpDiagnosticsAreAbsent() {
         compose.openWorkspace("more")
-        compose.onNodeWithTag("systems-rover-json").performScrollTo().performClick()
-        compose.onNodeWithText("Rover JSON telemetry").assertIsDisplayed()
-        compose.onNodeWithTag("rover-json-freshness").performScrollTo()
-            .assertTextEquals("No fresh telemetry")
-        compose.onNodeWithTag("rover-json-disconnect").assertIsNotEnabled()
+        compose.onNodeWithTag("systems-rover-json").assertDoesNotExist()
+        compose.onNodeWithText("TCP telemetry diagnostics").assertDoesNotExist()
     }
 
-    @Test fun landscapeWatchdogScreenIsStatusOnlyAndRejectsPublicHost() {
+    @Test fun zenohPrivateCaBlockIsVisibleAndNoConnectionCanStart() {
+        compose.openWorkspace("more")
+        compose.onNodeWithTag("systems-rover-zenoh").performScrollTo().performClick()
+        compose.onNodeWithText("Secure Zenoh telemetry is unavailable in this build.").performScrollTo().assertExists()
+        compose.onNodeWithTag("rover-zenoh-host").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("rover-zenoh-connect").performScrollTo().assertIsNotEnabled()
+        capture("phase335-zenoh-unavailable")
+    }
+
+    @Test fun landscapeWatchdogScreenRequiresTlsBeforeStatusCheck() {
         val previous = compose.activity.requestedOrientation
         try {
             rotate(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
@@ -55,10 +61,11 @@ class RoverWorkspaceUiTest {
                     frame.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
             } finally { frame.recycle() }
-            compose.onNodeWithTag("watchdog-host").performScrollTo().performTextInput("8.8.8.8")
-            compose.onNodeWithTag("watchdog-check").performScrollTo().performClick()
-            compose.onNodeWithTag("watchdog-message").performScrollTo()
-                .assertTextEquals("Enter a private LAN or loopback IPv4 address.")
+            compose.onNodeWithTag("rover-tls-ca").performScrollTo().assertExists()
+            compose.onNodeWithTag("rover-tls-cert").performScrollTo().assertExists()
+            compose.onNodeWithTag("rover-tls-key").performScrollTo().assertExists()
+            compose.onNodeWithTag("watchdog-token").performScrollTo().assertExists()
+            compose.onNodeWithTag("watchdog-check").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("watchdog-status").performScrollTo().assertTextEquals("No recent status")
         } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
     }

@@ -1,5 +1,6 @@
 package com.mamadrones.gcs.presentation.screens
 
+import android.content.ContentResolver
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -7,17 +8,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mamadrones.gcs.data.transport.RoverWatchdogStatus
 import com.mamadrones.gcs.data.transport.RoverWatchdogStatusProtocol
+import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.roverBridgeLocalHost
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
+import com.mamadrones.gcs.presentation.components.RoverTlsPicker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.net.Socket
@@ -54,7 +62,7 @@ class RoverWatchdogStatusViewModel @Inject constructor() : ViewModel() {
         }
     }
 
-    fun checkStatus() {
+    fun checkStatus(resolver: ContentResolver, selection: RoverTlsSelection, authToken: String) {
         if (state.value.checking) return
         val host = state.value.host
         if (!roverBridgeLocalHost(host)) {
@@ -62,12 +70,18 @@ class RoverWatchdogStatusViewModel @Inject constructor() : ViewModel() {
                 message = "Enter a private LAN or loopback IPv4 address.") }
             return
         }
+        if (!selection.complete || authToken.isBlank() || authToken.length > 256) {
+            mutable.update { it.copy(report = null, checkedAtElapsedMs = null,
+                message = "Select the TLS files and enter the launcher token.") }
+            return
+        }
         val token = synchronized(socketLock) { ++generation }
         mutable.update { it.copy(checking = true, report = null, checkedAtElapsedMs = null,
             message = "Checking watchdog status…") }
         checkJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val result = RoverWatchdogStatusProtocol.query(host) { candidate ->
+                val tls = selection.load(resolver)
+                val result = RoverWatchdogStatusProtocol.query(host, tls, authToken) { candidate ->
                     synchronized(socketLock) {
                         if (token == generation) {
                             socket = candidate
@@ -77,13 +91,16 @@ class RoverWatchdogStatusViewModel @Inject constructor() : ViewModel() {
                 }
                 if (token == generation) mutable.update { it.copy(checking = false, report = result,
                     checkedAtElapsedMs = SystemClock.elapsedRealtime(),
-                    message = "Status received from an unverified local source.") }
+                    message = "Status received from an authenticated rover certificate.") }
             } catch (_: SocketTimeoutException) {
                 if (token == generation) mutable.update { it.copy(checking = false,
                     message = "Status timed out. Check rover power and the local network.") }
             } catch (_: IOException) {
                 if (token == generation) mutable.update { it.copy(checking = false,
-                    message = "No valid status reply. Check the address and watchdog.") }
+                    message = "Secure status check failed. Check the address, TLS files and watchdog.") }
+            } catch (_: Exception) {
+                if (token == generation) mutable.update { it.copy(checking = false,
+                    message = "Secure status check failed. Check the TLS files and token.") }
             } finally {
                 synchronized(socketLock) { if (token == generation) socket = null }
             }
@@ -109,9 +126,24 @@ class RoverWatchdogStatusViewModel @Inject constructor() : ViewModel() {
 @Composable
 fun RoverWatchdogStatusScreen(model: RoverWatchdogStatusViewModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
+    val resolver = LocalContext.current.contentResolver
+    var tlsSelection by remember { mutableStateOf(RoverTlsSelection()) }
+    var authToken by remember { mutableStateOf("") }
+    var documentPickerOpen by remember { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !documentPickerOpen) {
+                tlsSelection = RoverTlsSelection(); authToken = ""
+                model.clearSession()
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
     DisposableEffect(model) {
         // The navigation back stack can retain this ViewModel after its screen disappears.
-        onDispose { model.clearSession() }
+        onDispose { model.clearSession(); tlsSelection = RoverTlsSelection(); authToken = "" }
     }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(state.checkedAtElapsedMs) {
@@ -132,10 +164,16 @@ fun RoverWatchdogStatusScreen(model: RoverWatchdogStatusViewModel = hiltViewMode
             state.checkedAtElapsedMs != null -> "Status expired · check again"
             else -> "No recent status"
         }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("watchdog-status"))
-        if (fresh) Text("Checked ${ageMs!! / 1000} s ago · unverified source",
+        if (fresh) Text("Checked ${ageMs!! / 1000} s ago · authenticated transport; operational state unverified",
             style = MaterialTheme.typography.bodySmall)
-        Text("This plain TCP report is unverified. RUNNING means only that a launcher process was reported alive; it does not confirm ROS 2 readiness or motor safety.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Text("mTLS is required. RUNNING means only that a launcher process was reported alive; it does not confirm ROS 2 readiness or motor safety.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RoverTlsPicker(tlsSelection, !state.checking,
+            onPickingChange = { documentPickerOpen = it }, onChange = { tlsSelection = it })
+        OutlinedTextField(authToken, { if (it.length <= 256) authToken = it },
+            label = { Text("Launcher token") }, singleLine = true, enabled = !state.checking,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().testTag("watchdog-token"))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val field: @Composable (Modifier) -> Unit = { fieldModifier ->
                 OutlinedTextField(state.host, model::setHost,
@@ -144,7 +182,10 @@ fun RoverWatchdogStatusScreen(model: RoverWatchdogStatusViewModel = hiltViewMode
                     modifier = fieldModifier.testTag("watchdog-host"))
             }
             val button: @Composable () -> Unit = {
-                Button(onClick = model::checkStatus, enabled = !state.checking,
+                Button(onClick = {
+                    model.checkStatus(resolver, tlsSelection, authToken)
+                    authToken = ""; tlsSelection = RoverTlsSelection()
+                }, enabled = !state.checking && authToken.isNotBlank() && tlsSelection.complete,
                     modifier = Modifier.testTag("watchdog-check")) {
                     Text(if (state.checking) "Checking…" else "Check status")
                 }

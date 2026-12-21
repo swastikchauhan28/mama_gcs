@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-21 — Phase 335 protected rover status, Zenoh blocked by SDK trust control
+
+- Done: the obsolete plaintext rover JSON diagnostic route was removed. A session-only, CA-pinned mTLS launcher `stack_status` check now requires client certificate/key, token and echoed request ID; the UI clears inputs on exit/background and expires status after 10 seconds. The customer Zenoh connection form is disabled because its private-CA-only setting is unsupported by pinned Android SDK 1.10.2. See [Phase 335](phase-335-mtls-client.md).
+- Verification: exact-final JVM suite and debug APKs built (674 tests, 1 skip); synthetic launcher suite, public Zenoh entry-point guard, and three disconnected UI tests passed together (13/13) on Pixel 3a. Zenoh session-open tests remain red because the required setting is rejected; the exact-final config probe isolates it. No real rover, phone, credential or private endpoint was used.
+- Broken or risky: there is no working secure Zenoh telemetry receiver yet. The builder reported installed 5766 pre-mTLS until restart and protected 7447 stopped. Selected PEM and token are not persisted, but JVM/native copies are not zeroable. No physical stop, R12 or installed-stack acceptance evidence exists.
+- Next: prove private-CA-only trust with a pinned Android Zenoh implementation, then rerun the real timestamped synthetic fixture and wrong-CA rejection before a supervised read-only installed-rover test. Keep NTRIP caster-only and Drive locked.
+- Do not touch: public-PKI/unencrypted fallback, live Jetson services, propulsion, command authority or customer release. Source publication does not authorize physical operation.
+
 ## 2026-12-21 — Phase 334 caster-only NTRIP restored and phone-checked
 
 - Done: with the owner's explicit scope approval, added a separate NTRIP caster monitor in Systems → Analyze → NTRIP. It accepts a session-only masked URL, requires HTTP opt-in, offers format checking and the existing alternate caster request profile, then shows caster bytes/rate, validated and rejected RTCM, first-byte timing, bounded fixed-text events, and an explicit unavailable rover-delivery state. The receiver loop uses the existing bounded client/framer and has no rover output. GGA remains visibly disabled because no trusted fresh rover GPS-to-GGA adapter exists. The prior receive-only TCP diagnostic route remains restored. See [Phase 334](phase-334-legacy-removal.md).
