@@ -27,6 +27,7 @@ private val vehiclePages = listOf(
     WorkspacePage("control", "Drive & safety"),
 )
 private val analyzePages = listOf(WorkspacePage("rover-zenoh", "Zenoh telemetry"),
+    WorkspacePage("rover-json", "TCP diagnostics"), WorkspacePage("ntrip-caster", "NTRIP"),
     WorkspacePage("rover-watchdog", "Rover software"))
 private val settingsPages = listOf(
     WorkspacePage("general", "General"), WorkspacePage("map-settings", "Maps"),

@@ -70,6 +70,7 @@ fun MamaGcsApp(
     classicBluetooth: ClassicBluetoothUiState = ClassicBluetoothUiState(),
     tcpTelemetryViewModel: TcpTelemetryViewModel? = null,
     roverZenohModel: RoverZenohTelemetryViewModel? = null,
+    ntripCasterModel: NtripCasterMonitorViewModel? = null,
     onClassicRefresh: () -> Unit = {},
     onClassicPermissionDenied: () -> Unit = {},
     onClassicConnect: (ClassicBluetoothPeer) -> Unit = {},
@@ -204,6 +205,9 @@ fun MamaGcsApp(
                                 ?: Text("TCP telemetry is unavailable in this preview.")
                         }
                         composable("rover-json") { RoverJsonBridgeScreen() }
+                        composable("ntrip-caster") {
+                            NtripCasterMonitorScreen(ntripCasterModel ?: hiltViewModel())
+                        }
                         composable("rover-zenoh") { RoverZenohTelemetryScreen(sharedZenohModel) }
                         composable("rover-watchdog") { RoverWatchdogStatusScreen() }
                         composable("spray") { SprayScreen(vehicle) }

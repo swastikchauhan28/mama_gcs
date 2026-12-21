@@ -19,6 +19,27 @@ import java.io.File
 class RoverWorkspaceUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun casterDiagnosticsOpenDisconnectedAndKeepGgaAndDeliveryUnavailable() {
+        compose.openWorkspace("more")
+        compose.onNodeWithTag("systems-ntrip-caster").performScrollTo().performClick()
+        compose.onNodeWithText("NTRIP caster").assertIsDisplayed()
+        compose.onNodeWithTag("caster-status").performScrollTo().assertTextEquals("NTRIP stopped.")
+        compose.onNodeWithTag("caster-gga-unavailable").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("caster-delivery").performScrollTo()
+            .assertTextEquals("Rover delivery: unavailable · Receiver acceptance: unavailable")
+        compose.onNodeWithTag("caster-stop").performScrollTo().assertIsNotEnabled()
+        capture("phase334-caster-landscape")
+    }
+
+    @Test fun tcpDiagnosticsOpensWithoutStartingAConnection() {
+        compose.openWorkspace("more")
+        compose.onNodeWithTag("systems-rover-json").performScrollTo().performClick()
+        compose.onNodeWithText("Rover JSON telemetry").assertIsDisplayed()
+        compose.onNodeWithTag("rover-json-freshness").performScrollTo()
+            .assertTextEquals("No fresh telemetry")
+        compose.onNodeWithTag("rover-json-disconnect").assertIsNotEnabled()
+    }
+
     @Test fun landscapeWatchdogScreenIsStatusOnlyAndRejectsPublicHost() {
         val previous = compose.activity.requestedOrientation
         try {
