@@ -1,5 +1,9 @@
 # Hardware integration gates
 
+## 21 December 2026 — Builder reports protected stack running
+
+The owner supplied a redacted builder report that the updated mTLS launcher on 5766 is active, the protected Zenoh/ROS 2 stack is running on 7447, plaintext 5765 is disabled, authentication negatives passed, and 13 `rover/v1/telemetry` samples advanced. The builder reported mode 0 and `armed=false`; those fields are not an electrical motor-off measurement. This supersedes the 19 December *reported* stopped/plaintext runtime condition below, without altering the historical record. See the [Phase 320 dated intake](phase-320-builder-control-reply.md#2026-12-21-follow-up--builder-reports-protected-stack-running) for the exact redacted checks and file-hash prefixes. MAMA GCS has not independently received the stream, its secure Zenoh entry remains blocked, and physical stop/R12 authority trials remain untested. Keep Drive locked.
+
 ## 19 December 2026 — Builder control-path and physical-stop reply
 
 The owner supplied a redacted builder reply to the Phase 317 acceptance request. The builder identifies the shared ROS 2 bridge behind plain TCP 5765 and Zenoh 7447, the known `rover/v1/cmd`/typed command keys, telemetry and ack keys, and the already recorded `set_source`, arm, mode, manual, goal and restart formats. This confirms the **reported protocol**, not the installed revision, authenticated origin, command acceptance or physical motion. Do not ask the owner for those same keys or formats again. See [Phase 320](phase-320-builder-control-reply.md).

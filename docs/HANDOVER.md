@@ -1,5 +1,21 @@
 # Current handover
 
+## 2026-12-21 — Builder reports live protected Zenoh stack
+
+- Done: recorded the owner's redacted builder report that the mTLS launcher on 5766 accepted `stack_start`, protected Zenoh 7447 is running, plaintext 5765 is disabled, authentication negative checks passed, and 13 `rover/v1/telemetry` samples advanced. See [dated Phase 320 intake](phase-320-builder-control-reply.md#2026-12-21-follow-up--builder-reports-protected-stack-running) and [hardware integration](hardware-integration.md).
+- Verification: these are builder-reported live checks and SHA-256 prefixes, not Codex or Mama GCS readback. The reported mode 0 / `armed=false` does not independently measure motor power or stop behavior. No app network connection or hardware command was made in this intake.
+- Broken or risky: Phase 339's Android caller-isolation test is still red, so the customer Zenoh receiver remains disabled. Physical driver/wheel stop, ESP32 loss, and live R12 E-stop/takeover tests remain outstanding; Drive remains locked.
+- Next: resolve the Android secure receive-only transport gate, then perform an operator-supervised, propulsion-isolated app telemetry check against the installed stack. Keep physical fault/authority acceptance separate before any powered command trial.
+- Do not touch: live command publisher, arming/modes, motor power or customer release based on builder status alone.
+
+## 2026-12-21 — Phase 339 offline private-socket Zenoh probe
+
+- Done: test-only Android proof showed the pinned Zenoh client can use a filesystem Unix socket inside the app's private cache, and a one-use Android mTLS proxy delivered timestamped synthetic telemetry while rejecting an unselected CA with zero forwarded bytes. No production transport, dependency, customer UI or command path changed. See [Phase 339](phase-339-private-socket-probe.md).
+- Verification: test/helper APK build passed. Exact-final Pixel 3a five-test focused suite had 3 passes and 2 failures. The filesystem separate-UID test remained red because the helper reported `socket not found` rather than the strict required permission-denial result; the socket was bound and the helper's own filesystem socket worked. The new abstract-socket peer-UID test was also red: Android denied the helper connection before the server could read peer credentials. A transient test worker-leak finding was fixed and absent in the final run. No rover or outside endpoint was contacted.
+- Broken or risky: cross-UID caller isolation is not accepted by the test gate. Automatic approval review rejected weakening the filesystem assertion to accept `socket not found` because it might mask a setup error. The abstract-socket test did not establish a peer-UID policy. Hostname/public-root, process-death, other-phone and installed-rover gates remain open. Customer Zenoh stays disabled and Drive locked.
+- Next: resolve the exact cross-UID failure without weakening the gate, or independently prove caller isolation through another mechanism; only then consider a separately reviewed production transport design. The builder still must start and verify the secured installed Zenoh stack with propulsion isolated, and physical stop/RC trials remain outstanding before control.
+- Do not touch: production connection, real rover, credentials, command publisher, motor power or customer release based on this partial synthetic result.
+
 ## 2026-12-21 — Phase 338 separate-app loopback probe
 
 - Done: added a test-only Android helper with a different UID and a fixed synthetic localhost marker; no production source or network route changed. See [Phase 338](phase-338-other-app-loopback-probe.md).
