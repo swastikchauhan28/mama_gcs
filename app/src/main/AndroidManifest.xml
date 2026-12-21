@@ -30,6 +30,7 @@
         <service android:name=".data.transport.ConnectionKeepaliveService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

@@ -1,5 +1,12 @@
 # Current handover
 
+## 2026-12-21 — Phase 333 USB phone display check
+
+- Done: owner-approved data-preserving debug install on A059 USB phone using the existing private build configuration only during compilation. The temporary `local.properties` copy was removed after build. A phone screenshot exposed portrait operation, so `MainActivity` now requests landscape as the owner specified. The rebuilt app stayed 2392×1080 after the phone's original auto-rotation settings (1/0) were restored.
+- Verification: `:app:assembleDebug` passed after the manifest edit. Direct disconnected-screen inspection showed Google map imagery, `Zenoh off · unverified`, unavailable rover position and measurements, unavailable telemetry/mode/battery in Systems, and locked Drive controls. Local screenshots are in ignored `app/build/phase333-phone-*.png`; `git diff --check` passed. No Android instrumentation, live rover, caster, or physical stop test was run.
+- Broken or risky: this only checks the customer display and orientation on one phone. Legacy source removal, lint, full Android gates, Zenoh telemetry mapping, protected router acceptance and physical safety evidence remain open. This follow-up and the earlier checkpoint remain WIP, not a customer release.
+- Next: finish the legacy source migration and full verification separately. Keep Drive locked and do not operate the rover from this phone build.
+
 ## 2026-12-21 — Zenoh-only customer-shell migration in progress
 
 - Done: the owner chose removal of the legacy rover protocol/features and asked that map, health and RTK values remain unavailable until validated Zenoh integration. The Android entry point no longer starts legacy vehicle/Bluetooth/TCP view models. The shell connection shortcut now opens read-only Zenoh telemetry; the dashboard and Systems summary show unavailable measurements rather than old rover readings. Legacy setup categories were removed from the normal navigation. See [Phase 333](phase-333-zenoh-only-migration.md).
