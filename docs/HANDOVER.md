@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-21 — Phase 338 separate-app loopback probe
+
+- Done: added a test-only Android helper with a different UID and a fixed synthetic localhost marker; no production source or network route changed. See [Phase 338](phase-338-other-app-loopback-probe.md).
+- Verification: Pixel 3a API 34 focused suite passed 3/3 after the helper was moved temporarily from restricted standby bucket 50 to active bucket 10. The earlier timeout, including on closed port 1, was an emulator standby restriction, not proof of local isolation. The helper's bytes crossed the one-use listener into the GCS-owned mTLS socket. No real rover, credentials, or outside endpoint was used.
+- Broken or risky: the test-only localhost listener has no caller authentication. The byte counter does not prove the marker was parsed as a valid Zenoh message. Customer Zenoh remains disabled and Drive locked; the tunnel must not become a production route.
+- Next: design and independently test a caller-isolated local transport or a pinned Zenoh SDK with private-CA-only trust. Retest wrong/public CA, process death and timestamped telemetry before any read-only rover trial.
+- Do not touch: production tunnel, real rover connection, command authority or customer release based on this experiment.
+
 ## 2026-12-21 — Phase 337 test-only Zenoh mTLS tunnel feasibility
 
 - Done: added one Android instrumentation experiment for a one-use loopback TCP listener that performs selected-CA mTLS to a synthetic Zenoh router before forwarding bytes. Production networking, dependencies, customer Zenoh form, NTRIP and Drive were not changed. See [Phase 337](phase-337-loopback-tunnel-probe.md).

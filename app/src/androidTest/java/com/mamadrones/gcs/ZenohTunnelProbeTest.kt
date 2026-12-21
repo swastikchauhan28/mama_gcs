@@ -1,5 +1,8 @@
 package com.mamadrones.gcs
 
+import android.content.ComponentName
+import android.content.Intent
+import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mamadrones.gcs.data.transport.RoverTlsMaterial
@@ -69,6 +72,32 @@ class ZenohTunnelProbeTest {
                 tunnel.awaitFinished()
                 assertEquals("Zenoh bytes crossed an untrusted TLS link", 0L, tunnel.bytesToRouter.get())
                 assertEquals(0L, tunnel.bytesToClient.get())
+            }
+        }
+    }
+
+    @Test(timeout = 20_000) fun separateAndroidUidCanConsumeUnauthenticatedLoopbackListener() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = "com.mamadrones.localpeerprobe"
+        val packageLine = ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                "cmd package list packages -U $helper"
+            )
+        ).bufferedReader().use { it.readLine().orEmpty() }
+        val helperUid = Regex("uid:(\\d+)").find(packageLine)?.groupValues?.get(1)?.toInt()
+            ?: throw AssertionError("Separate-UID helper is not installed")
+        assertNotEquals("Probe must run in a separate Android UID", context.applicationInfo.uid, helperUid)
+        withSyntheticRouter { routerPort, _ ->
+            OneUseTunnel(routerPort, SyntheticTlsFixture.client()).use { tunnel ->
+                context.sendBroadcast(Intent("com.mamadrones.localpeerprobe.CONNECT").apply {
+                    component = ComponentName(helper, "$helper.ProbeReceiver")
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                    putExtra("port", tunnel.port)
+                })
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+                while (tunnel.bytesToRouter.get() == 0L && System.nanoTime() < deadline) Thread.sleep(50)
+                assertTrue("Other UID did not reach the mTLS-authenticated router link",
+                    tunnel.bytesToRouter.get() > 0L)
             }
         }
     }
@@ -157,9 +186,10 @@ class ZenohTunnelProbeTest {
                     val read = try { input.read(buffer) } catch (_: SocketTimeoutException) { continue }
                     if (read < 0) break
                     if (read == 0) continue
-                    if (count.addAndGet(read.toLong()) > 1_048_576) break
+                    if (count.get() + read > 1_048_576) break
                     output.write(buffer, 0, read)
                     output.flush()
+                    count.addAndGet(read.toLong())
                 }
             } catch (_: Exception) { /* A closed test socket ends this bounded copy. */ }
         }

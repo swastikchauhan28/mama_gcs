@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "mama_gcs"
 include(":app")
+include(":localPeerProbe")
