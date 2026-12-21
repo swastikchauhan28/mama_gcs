@@ -14,9 +14,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mamadrones.gcs.domain.model.VehicleConnectionState
 import com.mamadrones.gcs.domain.model.VehicleState
-import com.mamadrones.gcs.presentation.dashboard.forDisplay
+import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
+import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
 import com.mamadrones.gcs.presentation.components.ConsoleIcon
 import com.mamadrones.gcs.presentation.components.MamaIcon
 
@@ -25,59 +25,13 @@ private val vehiclePages = listOf(
     WorkspacePage("more", "Summary"), WorkspacePage("capabilities", "Capabilities"),
     WorkspacePage("demo", "Guided demo"),
     WorkspacePage("control", "Drive & safety"),
-    WorkspacePage("health", "Health"), WorkspacePage("motors", "Drive motors"),
-    WorkspacePage("parameter-review", "Parameter file"),
-    WorkspacePage("autopilot-info", "Autopilot info"),
-    WorkspacePage("spray", "Spray system"), WorkspacePage("hydraulic", "Hydraulics"),
 )
-private val analyzePages = listOf(WorkspacePage("telemetry", "Instruments"), WorkspacePage("diagnostics", "Link & messages"),
-    WorkspacePage("message-inspector", "Message inspector"), WorkspacePage("rc-pwm", "RC & PWM"),
-    WorkspacePage("rover-json", "Rover JSON"), WorkspacePage("rover-watchdog", "Rover software"))
+private val analyzePages = listOf(WorkspacePage("rover-zenoh", "Zenoh telemetry"),
+    WorkspacePage("rover-watchdog", "Rover software"))
 private val settingsPages = listOf(
-    WorkspacePage("general", "General"), WorkspacePage("settings", "UDP link"), WorkspacePage("tcp", "TCP / Wi-Fi"),
-    WorkspacePage("classic-bluetooth", "Bluetooth / HC-05"),
-    WorkspacePage("vesc-discovery", "Bluetooth / BLE"), WorkspacePage("map-settings", "Maps"),
+    WorkspacePage("general", "General"), WorkspacePage("map-settings", "Maps"),
     WorkspacePage("admin", "Accounts & audit"),
 )
-
-private val connectionPages = listOf(
-    WorkspacePage("classic-bluetooth", "Bluetooth / HC-05"),
-    WorkspacePage("tcp", "TCP / Wi-Fi"),
-    WorkspacePage("settings", "UDP link"),
-    WorkspacePage("vesc-discovery", "Bluetooth / BLE"),
-)
-
-@Composable
-private fun ConnectionShortcut(status: VehicleConnectionState, onNavigate: (String) -> Unit) {
-    var linksOpen by remember { mutableStateOf(false) }
-    val statusColor = when (status) {
-        VehicleConnectionState.CONNECTED -> MaterialTheme.colorScheme.secondary
-        VehicleConnectionState.CONNECTING, VehicleConnectionState.DEGRADED -> MaterialTheme.colorScheme.tertiary
-        VehicleConnectionState.ERROR -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Box {
-        AssistChip(onClick = { linksOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("connection-shortcut"),
-            colors = AssistChipDefaults.assistChipColors(labelColor = statusColor), label = {
-            Text(when (status) {
-                VehicleConnectionState.CONNECTED -> "● MAVLink connected"
-                VehicleConnectionState.CONNECTING -> "MAVLink connecting…"
-                VehicleConnectionState.DEGRADED -> "MAVLink link lost"
-                VehicleConnectionState.ERROR -> "MAVLink link error"
-                else -> "MAVLink disconnected"
-            }, style = MaterialTheme.typography.labelMedium)
-        })
-        DropdownMenu(expanded = linksOpen, onDismissRequest = { linksOpen = false }) {
-            Text("CHOOSE LINK SETUP", Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
-            connectionPages.forEach { page ->
-                DropdownMenuItem(text = { Text(page.title) }, onClick = {
-                    linksOpen = false
-                    onNavigate(page.route)
-                }, modifier = Modifier.testTag("connection-link-${page.route}"))
-            }
-        }
-    }
-}
 
 @Composable
 private fun VehicleSelector(vehicle: VehicleState, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -95,11 +49,11 @@ fun StationShell(
     route: String,
     onNavigate: (String) -> Unit,
     onVehicleDetails: () -> Unit,
+    zenohState: RoverZenohUiState = RoverZenohUiState(),
     content: @Composable () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val selectedTabRequester = remember { BringIntoViewRequester() }
-    val live = vehicle.forDisplay()
     val pages = when {
         vehiclePages.any { it.route == route } -> vehiclePages
         analyzePages.any { it.route == route } -> analyzePages
@@ -140,7 +94,7 @@ fun StationShell(
                                 )
                                 listOf(
                                     WorkspacePage("dashboard", "Operate rover"), WorkspacePage("mission", "Plan route"),
-                                    WorkspacePage("more", "Rover configuration"), WorkspacePage("diagnostics", "Analyze tools"),
+                                    WorkspacePage("more", "Rover configuration"), WorkspacePage("rover-zenoh", "Rover telemetry"),
                                     WorkspacePage("general", "Application settings"), WorkspacePage("admin", "Accounts & audit"),
                                 ).forEach { page ->
                                     DropdownMenuItem(text = { Text(page.title) }, onClick = {
@@ -154,11 +108,13 @@ fun StationShell(
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis)
-                        if (wide) ConnectionShortcut(live.connectionStatus, onNavigate)
+                        if (wide) RoverZenohStatusChip(zenohState, { onNavigate("rover-zenoh") },
+                            tag = "connection-shortcut")
                     }
                     if (!wide) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.End) {
-                        ConnectionShortcut(live.connectionStatus, onNavigate)
+                        RoverZenohStatusChip(zenohState, { onNavigate("rover-zenoh") },
+                            tag = "connection-shortcut")
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }

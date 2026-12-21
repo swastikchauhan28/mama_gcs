@@ -24,18 +24,18 @@ fun CapabilityGuideScreen() = ScreenBody {
         style = MaterialTheme.typography.bodyMedium,
     )
     CapabilitySection("AVAILABLE IN THE APP", listOf(
-        "Telemetry and diagnostics" to "Receive selected MAVLink messages over configured TCP, UDP, Bluetooth Classic or BLE links; inspect ages, link counters and reported warnings.",
+        "Telemetry and diagnostics" to "Inspect bounded, read-only Zenoh reports from a manually opened local session. These reports are not yet connected to the map or health screens.",
         "Local mission planning" to "Edit and save routes and field outlines, exchange GeoJSON/GPX files, and preview coverage using tool width and overlap. No route is uploaded to the rover.",
         "Map backgrounds" to "Use configured online MapLibre or Google Maps. Save selected OpenFreeMap field packs for offline viewing; Google Maps is not the offline source.",
-        "Optional RTK corrections" to "Forward validated NTRIP RTCM corrections on an active TCP or Bluetooth Classic link when explicitly started. Counters show attempted delivery, not an RTK fix.",
+        "RTK corrections" to "Unavailable until a reviewed Zenoh correction path and receiver feedback are integrated.",
     ))
     CapabilitySection("REQUIRES LIVE PROOF", listOf(
-        "Position and accuracy" to "A real GPS fix, correct field location and RTK accuracy depend on the installed Cube, antenna, correction path and field conditions.",
+        "Position and accuracy" to "Live map position and GPS/RTK accuracy are unavailable until the Zenoh feed is integrated and validated against the installed rover sensors.",
         "Link and equipment" to "Radio return path, correction acceptance, VESC telemetry, spray and hydraulic hardware still need vehicle-specific checks.",
         "Release readiness" to "Signed vehicle identity, safety profile, physical stop, failsafe and operator acceptance are not established by this guide or simulated tests.",
     ))
     CapabilitySection("UNAVAILABLE FOR ROVER CONTROL", listOf(
-        "Mission execution" to "The app does not upload or start a mission on the Cube.",
+        "Mission execution" to "The app saves local plans but does not upload or start a rover mission.",
         "Movement and equipment" to "Drive, arm, mode, motor, spray and hydraulic commands are disabled. The app cannot provide an emergency stop.",
     ))
     Text(

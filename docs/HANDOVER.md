@@ -1,12 +1,21 @@
 # Current handover
 
+## 2026-12-21 — Zenoh-only customer-shell migration in progress
+
+- Done: the owner chose removal of the legacy rover protocol/features and asked that map, health and RTK values remain unavailable until validated Zenoh integration. The Android entry point no longer starts legacy vehicle/Bluetooth/TCP view models. The shell connection shortcut now opens read-only Zenoh telemetry; the dashboard and Systems summary show unavailable measurements rather than old rover readings. Legacy setup categories were removed from the normal navigation. See [Phase 333](phase-333-zenoh-only-migration.md).
+- In progress: the old protocol implementation, internal routes, tests and source references still exist and must be removed in subsequent migration edits. This is not yet a completed source removal or releasable build.
+- Verification: current source compiled; 673 JVM tests in 111 suites passed with 1 existing skip; debug and Android-test APKs compiled. Lint was interrupted after several minutes without a result. No visual check or operator-phone install. `git diff --check` passed.
+- Broken or risky: the latest builder report says the protected launcher is installed and rejects missing tokens, but the Zenoh/ROS 2 stack is stopped; port 7447 and wrong-account rejection remain untested live. The app has no Zenoh adapter for map, battery, GPS/RTK or health. Current Bluetooth NTRIP forwarding is unavailable from the normal app flow.
+- Next: remove the remaining legacy routes and dependencies, replace required customer screens with truthful Zenoh-backed or unavailable states, and run full Android/JVM/UI gates on a healthy device. Keep Drive locked.
+- Do not touch: live rover commands, services, firmware, motor power or customer release. The owner requested a commit and push of this in-progress checkpoint; it must stay separate from a release branch.
+
 ## 2026-12-19 — Phase 332 read-only Zenoh session authentication
 
 - Done: added session-only Zenoh account/password entry to the fixed read-only telemetry screen, with bounded input, password masking/IME, generic failure, and form collapse while connected. The ViewModel refuses missing/oversized credentials before network open and uses the existing Zenoh `usrpwd` configuration. No command publisher, authority gate input, storage, dependency or permission changed. See [Phase 332](phase-332-zenoh-readonly-auth.md) and D-332-01.
 - Verification: final exact-source Gradle JVM/APK/lint gate passed (673 JVM tests, 1 existing skip; lint 29 warnings). The final Pixel 3a synthetic suite passed 12 Android tests against disposable authenticated loopback routers. Pre/post 20-second emulator health checks passed. Disconnected landscape form inspected; original rotation restored and emulator stopped.
 - Broken or risky: the builder reports the protected Jetson router and updated launcher are still not installed/running. No real credential, live rover, phone matrix, installed-router or physical-stop test occurred. Plain `tcp/` remains unencrypted and does not prove server identity; transient SDK/native credential handling is not independently audited. Drive stays locked.
 - Next: after the builder's supervised propulsion-isolated installation, separately verify a read-only authenticated connection and rejection on the installed stack. Keep the physical stop/R12 tests and command authority work as separate gates.
-- Do not touch: live launcher/service, real motor power, Drive enablement or customer release based on these synthetic checks. Phase 332 is uncommitted and unpushed.
+- Do not touch: live launcher/service, real motor power, Drive enablement or customer release based on these synthetic checks. Phase 332 was committed and pushed as `41fda15`.
 
 ## 2026-12-19 — Phase 331 Android Zenoh timestamped receipt resolved in synthetic tests
 

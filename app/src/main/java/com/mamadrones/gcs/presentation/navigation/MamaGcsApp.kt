@@ -102,7 +102,7 @@ fun MamaGcsApp(
     ) {
     // The warning entry is still the Diagnostics workspace; only its initial presentation differs.
     StationShell(vehicle, if (route == "diagnostics/warnings") "diagnostics" else route,
-        navigate, onVehicleDetails = { showVehicles = true }) {
+        navigate, onVehicleDetails = { showVehicles = true }, zenohState = zenohState) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
                         composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }
                         composable("map") { MapScreen(vehicle, onNavigate = navigate) }
@@ -140,7 +140,7 @@ fun MamaGcsApp(
                         composable("control") { ControlScreen(vehicle, zenohState = zenohState,
                             onZenohDetails = { navigate("rover-zenoh") }) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
-                        composable("more") { MoreScreen(vehicle, onNavigate = navigate) }
+                        composable("more") { MoreScreen(zenohState, onNavigate = navigate) }
                         composable("capabilities") { CapabilityGuideScreen() }
                         composable("demo") { GuidedDemoScreen() }
                         composable("telemetry") { TelemetryScreen(vehicle) }
@@ -257,22 +257,11 @@ fun MamaGcsApp(
         AlertDialog(
             onDismissRequest = { showVehicles = false }, title = { Text("Vehicle selection") },
             text = {
-                Text(
-                    if (vehicle.connected)
-                        "Receiving telemetry from system ${vehicle.systemId}, component ${vehicle.componentId}. This is an observed MAVLink identity. Secure vehicle pairing is not implemented yet."
-                    else "No live vehicle is connected. Configure the telemetry link in Connection settings. Secure vehicle pairing is not implemented yet."
-                )
+                Text("Zenoh monitoring is ${if (zenohState.sessionOpen) "open" else "off"}. " +
+                    "A received report does not verify rover identity. Map, health and RTK readings remain unavailable until the Zenoh adapter is validated.")
             },
-            confirmButton = { TextButton(onClick = { showVehicles = false; navigate("settings") }) { Text("Connection settings") } },
+            confirmButton = { TextButton(onClick = { showVehicles = false; navigate("rover-zenoh") }) { Text("Zenoh telemetry") } },
             dismissButton = { TextButton(onClick = { showVehicles = false }) { Text("Close") } },
         )
     }
-}
-
-private fun connectionLabel(state: VehicleConnectionState): String = when (state) {
-    VehicleConnectionState.DISCONNECTED -> "NOT CONNECTED"
-    VehicleConnectionState.CONNECTING -> "CONNECTING"
-    VehicleConnectionState.CONNECTED -> "CONNECTED"
-    VehicleConnectionState.DEGRADED -> "HEARTBEAT LOST"
-    VehicleConnectionState.ERROR -> "CONNECTION ERROR"
 }

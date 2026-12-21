@@ -58,36 +58,12 @@ private fun aggregateBatteryText(state: VehicleState, now: Long): String =
 @Composable
 fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier: Modifier = Modifier,
     zenohState: RoverZenohUiState? = null) {
-    val live = state.forDisplay()
-    val batteryClock = rememberBatteryClock()
-    var showInstruments by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         MapWorkspace(state, Modifier.weight(1f).fillMaxWidth(), onNavigate,
             showOperatorTools = true, zenohState = zenohState)
-        AutopilotWarningBanner(state, onOpenMessages = { onNavigate("diagnostics/warnings") })
-        RoverInstrumentBar(state, onShowInstruments = { showInstruments = true })
+        Text("Rover measurements unavailable until Zenoh telemetry is integrated.",
+            Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
     }
-    if (showInstruments) AlertDialog(
-        onDismissRequest = { showInstruments = false },
-        title = { Text("Rover instruments") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TelemetryRow("Mode", live.mode ?: "UNKNOWN")
-                TelemetryRow("Arming", live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "UNKNOWN")
-                TelemetryRow("Heading", live.headingDegrees.reading("°"))
-                TelemetryRow("Battery (system summary)", aggregateBatteryText(state, batteryClock))
-                TelemetryRow("GPS fix", live.gps.fix.name.replace('_', ' '))
-                TelemetryRow("Direction", live.direction.name)
-                TelemetryRow("Satellites", live.gps.satellites?.toString() ?: "UNKNOWN")
-                TelemetryRow("HDOP", live.gps.hdop.reading(""))
-                listOf("All telemetry" to "telemetry", "Motors" to "motors", "Spray" to "spray",
-                    "Hydraulics" to "hydraulic", "Messages" to "diagnostics").forEach { (label, route) ->
-                    OutlinedButton(onClick = { showInstruments = false; onNavigate(route) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label) }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { showInstruments = false }) { Text("Close") } },
-    )
 }
 
 /** A received message is historical evidence, not a current fault or readiness verdict. */
@@ -282,7 +258,7 @@ fun MapWorkspace(
             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
                 if (live.connectionStatus == VehicleConnectionState.DISCONNECTED) {
-                    Text("MAVLink map disconnected", style = MaterialTheme.typography.labelMedium)
+                    Text("Rover position unavailable", style = MaterialTheme.typography.labelMedium)
                 } else if (largeTextWide) {
                     Text("MODE ${live.mode ?: "UNKNOWN"}", style = MaterialTheme.typography.labelMedium)
                     Text(arming, style = MaterialTheme.typography.labelMedium)

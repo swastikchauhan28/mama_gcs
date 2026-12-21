@@ -47,7 +47,7 @@ fun MissionTimingPanel(
             }
             Text("Assumes constant speed between the listed waypoints only. Excludes travel to the first point, return travel, turns, acceleration, stops, terrain, obstacles and spray/hydraulic work. Not a completion-time promise or route-safety assessment.",
                 style = MaterialTheme.typography.bodySmall)
-            Text("This speed is a screen-local calculation input; it is not saved in the route, exported, read from the Cube or sent to the rover.",
+            Text("This speed is a screen-local calculation input; it is not saved in the route, exported, read from the rover or sent to it.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
