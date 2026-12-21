@@ -1,5 +1,21 @@
 # Current handover
 
+## 2026-12-21 — Phase 337 test-only Zenoh mTLS tunnel feasibility
+
+- Done: added one Android instrumentation experiment for a one-use loopback TCP listener that performs selected-CA mTLS to a synthetic Zenoh router before forwarding bytes. Production networking, dependencies, customer Zenoh form, NTRIP and Drive were not changed. See [Phase 337](phase-337-loopback-tunnel-probe.md).
+- Verification: final Android test APK built; Pixel 3a focused tunnel suite passed 2/2 with explicit router timestamps. The correct synthetic CA delivered telemetry; an unselected CA failed with zero forwarded bytes. No phone, real rover, private credentials or network service was used in this phase.
+- Broken or risky: any app may reach a loopback TCP listener; this test does not authenticate its local peer. Real public-WebPKI rejection, different-UID hostile peer, process-death cleanup, phone behavior and installed-rover acceptance remain untested. A passing test-only tunnel is not a production transport or physical safety evidence.
+- Next: separately design local-peer isolation and one-use authority before considering a production tunnel. Require an independently simulated other-app connection, wrong/public CA, expiry, background/process-death and timestamped receipt tests. Keep customer Zenoh disabled and Drive locked.
+- Do not touch: live rover, Jetson services, credentials, production tunnel, command authority or customer release based on this synthetic result.
+
+## 2026-12-21 — Phase 336 offline Zenoh private-trust investigation blocked
+
+- Done: compared the pinned Android SDK's configuration with upstream Zenoh and reran the exact Android config probe on Pixel 3a. Recorded the decision and evidence in [Phase 336](phase-336-zenoh-private-trust-investigation.md). No production code or dependency changed.
+- Verification: the fresh Pixel 3a probe and an owner-requested A059 USB phone probe each reported one test failure: pinned 1.10.2 rejects `use_public_pki:false` while the other probed inline TLS fields parse. The first phone attempt was invalid because its older app lacked the test's TLS class; with matching APKs it reproduced the result. The original phone APK was restored with a matching SHA-256 and its temporary backup deleted. The test companion APK remains updated. Instrument process exit 0 does not override the JUnit failure. No real certs, credentials, rover or private endpoint were used.
+- Broken or risky: the private-CA-only, wrong/public-CA and timestamped Zenoh acceptance gates remain unmet; customer connection stays disabled. An app-local mTLS tunnel is only an unreviewed alternative because it would add a local listener and authority boundary.
+- Next: identify a published pinned Android Zenoh artifact with private-roots-only control, or review a separately scoped local tunnel design. Prove all synthetic trust and telemetry gates before a supervised read-only rover trial.
+- Do not touch: public-PKI fallback, customer Zenoh enablement, live rover services, propulsion or Drive controls on this evidence.
+
 ## 2026-12-21 — Phase 335 protected rover status, Zenoh blocked by SDK trust control
 
 - Done: the obsolete plaintext rover JSON diagnostic route was removed. A session-only, CA-pinned mTLS launcher `stack_status` check now requires client certificate/key, token and echoed request ID; the UI clears inputs on exit/background and expires status after 10 seconds. The customer Zenoh connection form is disabled because its private-CA-only setting is unsupported by pinned Android SDK 1.10.2. See [Phase 335](phase-335-mtls-client.md).
