@@ -1,5 +1,13 @@
 # Hardware integration gates
 
+## 22 December 2026 — Owner update on bench tests
+
+After the builder report below, the owner said the remaining listed tests are already done. No results were supplied, so record them as **owner-reported done, results not supplied**, and do not ask again for app work that stays offline or receive-only. The owner also said that no command is needed after USB reconnect. This is read as motion resuming without a new operator action, which is an open safety gap.
+
+Before any review of the Drive gate, obtain written builder results for: live R12 takeover from `app_only`; `arm` and `set_source` blocked under `r12_only`; a stop that stays latched after USB reconnect; and AUTO/GUIDED behavior on phone-link loss.
+
+Correction to the report section below: it says an app must read the control owner from telemetry. The telemetry format the app parses today has no control-owner field, so the builder needs to add one.
+
 ## 22 December 2026 — Builder bench safety report
 
 The owner supplied a builder report of tests with the wheels off the ground and the rover secured. These are **builder-reported results**, not independent readback. The supplied text is cut off partway through the neutral-stick interlock description. This supersedes the earlier same-day "not tested" status for phone-link loss and the earlier report of no valid SBUS frames.

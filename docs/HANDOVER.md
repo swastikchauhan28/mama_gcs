@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-22 — Phase 354 offline manual-drive tests
+
+- Done: added a test-source-only manual-drive sender model and fake rover with 17 tests. Commands stream only while the control is held and every condition is known good; any loss stops them until the operator releases and presses again. The owner approved the work and a push to the review branch. See [Phase 354](phase-354-offline-manual-drive.md).
+- Verification: 702 JVM tests, 0 failures, 1 existing skip; lint 0 errors, 31 warnings. No device, emulator or rover was used.
+- In progress: nothing.
+- Broken or risky: telemetry does not report the control owner, so an app could not explain or detect an `r12_only` block. The owner reports the remaining bench tests are done, but supplied no results. The owner also says no command is needed after USB reconnect, read here as motion resuming by itself. See [hardware integration](hardware-integration.md#22-december-2026--owner-update-on-bench-tests).
+- Next: builder adds the control owner to telemetry, latches the stop after USB loss, and blocks `arm` and `set_source` under `r12_only`. App-side, the MAVLink removal plan is available as the next phase.
+- Do not touch: Drive command gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-22 — Builder bench safety report received
 
 - Done: recorded the owner-supplied builder report in [hardware integration](hardware-integration.md#22-december-2026--builder-bench-safety-report). Reported passes: manual-command loss, R12 E-stop, R12 RF loss and Jetson-to-ESP32 USB loss. Documentation only.
