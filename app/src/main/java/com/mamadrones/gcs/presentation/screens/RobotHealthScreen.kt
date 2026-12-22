@@ -109,7 +109,7 @@ private fun HealthHistoryPanel(history: HealthHistoryUiState, onClearHistory: ()
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Saved incident history", style = MaterialTheme.typography.titleMedium)
-        Text("Phone-local · last 30 days · up to 2,000 events. Gaps mean the phone or Cube was not observed.",
+        Text("Phone-local · last 30 days · up to 2,000 events. Gaps mean the app was not observing the rover.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { confirmExport = true }, enabled = history.events.isNotEmpty()) { Text("Export CSV") }

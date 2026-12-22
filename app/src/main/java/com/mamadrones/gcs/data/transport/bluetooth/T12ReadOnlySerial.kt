@@ -65,6 +65,7 @@ internal class AndroidT12DeviceSource(private val context: Context) : T12DeviceS
         return classic.filter { it.name?.lowercase(Locale.ROOT) in T12_NAMES }
     }
 
+    @SuppressLint("MissingPermission") // eligiblePeers() checks the permission before any name is read.
     override fun pairedNames(): List<String> = eligibleT12Names(eligiblePeers().map { it.name })
 
     @SuppressLint("MissingPermission") // eligiblePeers() checks the current permission again.

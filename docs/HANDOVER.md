@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-22 — Phase 353 lint, screen text and README baseline
+
+- Done: fixed the `MissingPermission` lint error at `T12ReadOnlySerial.kt` with a function-scoped, justified annotation; the runtime permission check is unchanged. Corrected outdated text in Systems, Capabilities & limits and Robot Health. The README now leads with the Zenoh system and keeps older features under a historical heading. The owner approved a commit and push to a review branch, with no merge. See [Phase 353](phase-353-truthful-baseline.md).
+- Verification: lint reports 0 errors and 31 warnings (baseline: 1 error, 31 warnings). The full JVM run had 685 tests, 1 failure and 1 existing skip. The failed test, `UdpTransportTest` datagram receipt, passed in the baseline run and in three forced re-runs of its class. Both APKs built. No phone, emulator or rover check was run.
+- In progress: nothing.
+- Broken or risky: that UDP test has a timing race (the transport delivers a datagram before updating its counter) and can fail intermittently. The new wording has not been viewed on a device. The legacy source still compiles, and no menu path to the older TCP and Analyze screens was found, although the owner asked in Phase 334 to keep those features. Physical control tests remain open.
+- Next: owner reviews this branch. Proposed Phase 354 inventories and removes the old MAVLink source and settles how TCP and Analyze should work without it.
+- Do not touch: Drive command gate, rover credentials, TLS policy, RTCM delivery, motor power or `main`.
+
 ## 2026-12-22 — Owner authorized current branch commit and push
 
 - Done: owner requested one commit for the pending Phase 352 receive-only Zenoh display work and the dated hardware-status notes, followed by a push to the already authorized GitHub repository on `phase333-zenoh-migration`. The branch baseline is `472154d`; no private configuration, certificate, key, token or environment file is part of the changed-file list. The Phase 352 focused build and phone checks are recorded below; the hardware updates are documentation of owner/builder reports, not new physical tests.

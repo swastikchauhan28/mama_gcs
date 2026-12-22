@@ -71,7 +71,7 @@ fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modi
                     "Battery" to "UNAVAILABLE",
                     "GPS / RTK (reported)" to (reportedRows["RTK (reported)"] ?: "UNAVAILABLE"),
                     "App control" to "LOCKED · MONITORING ONLY"),
-                "A session or report does not prove rover identity or motor safety. Map position and battery remain unavailable."))
+                "A session or report does not prove rover identity or motor safety. The map point is an unverified report; battery remains unavailable."))
             SystemsGroup("MONITOR", monitor, columns, onNavigate)
             SystemsGroup("CONFIGURATION", setup, columns, onNavigate)
         }
