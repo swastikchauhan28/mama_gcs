@@ -1,5 +1,23 @@
 # Hardware integration gates
 
+## 22 December 2026 — Builder bench safety report
+
+The owner supplied a builder report of tests with the wheels off the ground and the rover secured. These are **builder-reported results**, not independent readback. The supplied text is cut off partway through the neutral-stick interlock description. This supersedes the earlier same-day "not tested" status for phone-link loss and the earlier report of no valid SBUS frames.
+
+| Test | Reported result | Reported timing | What it leaves open |
+| --- | --- | --- | --- |
+| Phone-link loss (manual commands stopped) | PASS, physical stop seen at 0.35 m/s | 408.2–424.0 ms command-to-zero; 0.4 s timeout configured | Wheel coast-down not measured. The report does not say whether the network link itself was broken as well as the command stream. AUTO/GUIDED link loss is not covered. |
+| R12 E-stop (CH5 low) | PASS, latched until cycled middle then high with sticks centered | 14.8 ms command-to-zero | Wheel stop time not measured. |
+| R12 RF loss while driving | PASS, latched off after reconnect | 14.6 ms command-to-zero | Wheel stop time not measured. |
+| Jetson-to-ESP32 USB loss | PASS, wheels stopped on unplug | 350 ms ESP32 watchdog is a configured value | On replug it "resumed cleanly". Confirm that motion cannot restart without a new operator action. |
+| R12 takeover from `app_only` | Not formally run live | None | Injected SBUS check only. CH7 toggling and `r12_only` driving were seen live. This gate stays open. |
+
+Reported control contract: `rover/v1/cmd/manual` (or `rover/v1/cmd` with `"cmd":"manual"`) takes `token`, `vx`, `vy` in m/s, `omega` in rad/s and optional `req_id`, with no acknowledgement. Under `r12_only`, `set_mode` is rejected and manual commands are silently blocked, so an app must read the control owner from telemetry. **Known gap:** `r12_only` does not block `arm` or `set_source`; an authenticated command client could therefore change the control owner. Arming also needs CH5 high.
+
+Reported deployment: new ESP32 firmware flashed and hash-verified, with a 100 Hz motor/watchdog task and minimum PWM duty raised from 8 to 60; 0.25 s serial reconnect; SBUS channels throttle 2, steering 4, arm/E-stop 5, takeover 7, mode 8.
+
+The Drive gate stays locked. No app evidence flag changes because of this report.
+
 ## 22 December 2026 — Owner-reported manual-control bench test progress
 
 The owner says tests 1, 4, 5 and 6 from the latest six-item manual-control bench checklist have been run; tests **2 (R12/app control handover and app-command rejection under R12 ownership)** and **3 (phone Zenoh link loss or command-stream silence while driving)** have **not** been run. The owner has not supplied pass/fail observations, measured motor-output or wheel-stop times, installed firmware identity, or test conditions for the reported completed tests. Record them as **owner-reported done, result unverified**, not accepted passes. The physical control gate remains closed.

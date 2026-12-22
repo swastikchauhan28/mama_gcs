@@ -1,5 +1,12 @@
 # Current handover
 
+## 2026-12-22 — Builder bench safety report received
+
+- Done: recorded the owner-supplied builder report in [hardware integration](hardware-integration.md#22-december-2026--builder-bench-safety-report). Reported passes: manual-command loss, R12 E-stop, R12 RF loss and Jetson-to-ESP32 USB loss. Documentation only.
+- Broken or risky: live R12 takeover from `app_only` was not formally run; `r12_only` does not block `arm` or `set_source`; times are command-to-zero, not wheel stop; behavior after USB replug needs confirmation. The supplied report text is cut off.
+- Next: builder closes those points. App work stays offline or receive-only until then.
+- Do not touch: Drive command gate, rover credentials, TLS policy or motor power.
+
 ## 2026-12-22 — Phase 353 lint, screen text and README baseline
 
 - Done: fixed the `MissingPermission` lint error at `T12ReadOnlySerial.kt` with a function-scoped, justified annotation; the runtime permission check is unchanged. Corrected outdated text in Systems, Capabilities & limits and Robot Health. The README now leads with the Zenoh system and keeps older features under a historical heading. The owner approved a commit and push to a review branch, with no merge. See [Phase 353](phase-353-truthful-baseline.md).
