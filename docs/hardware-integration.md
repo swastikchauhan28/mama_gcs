@@ -1,5 +1,26 @@
 # Hardware integration gates
 
+## 22 December 2026 — Owner-reported manual-control bench test progress
+
+The owner says tests 1, 4, 5 and 6 from the latest six-item manual-control bench checklist have been run; tests **2 (R12/app control handover and app-command rejection under R12 ownership)** and **3 (phone Zenoh link loss or command-stream silence while driving)** have **not** been run. The owner has not supplied pass/fail observations, measured motor-output or wheel-stop times, installed firmware identity, or test conditions for the reported completed tests. Record them as **owner-reported done, result unverified**, not accepted passes. The physical control gate remains closed.
+
+Next builder bench work: with the rover secured, test R12 takeover in both directions and verify app commands are rejected during R12 ownership; separately stop manual commands while Zenoh remains connected, then break the phone link, measuring actual motor-output and wheel-stop times and confirming no unexpected restart. Preserve the independent physical stop path and record pass/fail for each. This status update supersedes earlier blanket "all untested" descriptions only as a report of claimed test execution; it does not supply acceptance evidence.
+
+## 22 December 2026 — Builder-reported Jetson interface check
+
+The owner relayed a builder's read-only Jetson check after Mama GCS showed a fresh, authenticated Zenoh session and `overall: DEGRADED`. These are **builder-reported hardware and source observations**, not independent app-side electrical or physical-stop verification. The app's disconnected/no-fix labels agree with the reported interfaces; no app connection fault is indicated by this report.
+
+| Component | Builder-reported observation | Remaining work |
+| --- | --- | --- |
+| IMU | BNO-085 opened on `/dev/i2c-7` at `0x4A`, 100 Hz; app says OK. | Live sensor quality and safety use remain unverified. |
+| ESP32 | CP2102 serial device `/dev/ttyUSB1` opened at 115200; app says OK. Motor outputs were not actuated. | A serial open is not a motor-output or stop test. |
+| GPS | u-blox opened on `/dev/ttyACM0` at 115200; app says NO_FIX and `GPS_RTK_BELOW_THRESHOLD`. | Verify clear-sky satellite fix, then the separate RTCM3 delivery path and the configured minimum RTK fix type of 2. USB presence alone does not prove a fix. |
+| SBUS | FTDI `/dev/ttyUSB0` opened at 100000 8E2; no valid SBUS frames observed. App says DISCONNECTED and `SBUS_UNAVAILABLE`. | Check R12/T12 power, binding, receiver wiring and actual frames; then bench-test physical E-stop, takeover and RF loss. |
+| Depth camera | Orbbec Gemini 335L absent from USB. No driver launched in `rover_system.launch.py`; health/navigation reportedly still watch legacy `/ascamera/...` instead of `/camera/depth/image_raw`. App says DISCONNECTED and `DEPTH_UNHEALTHY`. | Connect the camera, launch its driver, align topic contracts and test health/navigation before depth-dependent modes. |
+| Battery | Builder reports no voltage/current/SoC sensor or telemetry field in the inspected rover source or firmware. App says unavailable. | Add measurement hardware, calibrated acquisition and a versioned telemetry field before displaying battery health. |
+
+The builder considers `DEGRADED` expected under these conditions. This resolves the immediate question of why the app reports those component labels, but it does not clear the command gate. The next read-only checks are actual SBUS frames, GPS fix and corrected camera topics. Physical motor-driver stop, link-loss, E-stop and control-handover tests remain untested; keep propulsion isolated during integration.
+
 ## 21 December 2026 — Builder reports protected stack running
 
 The owner supplied a redacted builder report that the updated mTLS launcher on 5766 is active, the protected Zenoh/ROS 2 stack is running on 7447, plaintext 5765 is disabled, authentication negatives passed, and 13 `rover/v1/telemetry` samples advanced. The builder reported mode 0 and `armed=false`; those fields are not an electrical motor-off measurement. This supersedes the 19 December *reported* stopped/plaintext runtime condition below, without altering the historical record. See the [Phase 320 dated intake](phase-320-builder-control-reply.md#2026-12-21-follow-up--builder-reports-protected-stack-running) for the exact redacted checks and file-hash prefixes. MAMA GCS has not independently received the stream, its secure Zenoh entry remains blocked, and physical stop/R12 authority trials remain untested. Keep Drive locked.

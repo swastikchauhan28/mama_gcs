@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
-/** Session-only observations from the unverified port 5765 bridge, never vehicle authority. */
+/** Session-only rover report fields; transport validation does not grant vehicle authority. */
 data class RoverJsonTelemetry(
     val sourceEpochSeconds: Double,
     val mode: Int,
@@ -17,6 +17,9 @@ data class RoverJsonTelemetry(
     val faults: List<String>,
     val rtk: Int,
     val speedMps: Double,
+    // Validated report coordinates. The bridge does not supply their own source age.
+    val latitude: Double,
+    val longitude: Double,
 )
 
 object RoverJsonTelemetryParser {
@@ -47,7 +50,8 @@ object RoverJsonTelemetryParser {
                 !lon.toDouble().isFinite() || lon.toDouble() !in -180.0..180.0 ||
                 !speed.toDouble().isFinite() || speed.toDouble() !in 0.0..100.0 ||
                 faultNames.size > 16 || faultNames.any { it !in faults }) return null
-            RoverJsonTelemetry(ts.toDouble(), modeValue, armed, estop, faultNames, rtkValue, speed.toDouble())
+            RoverJsonTelemetry(ts.toDouble(), modeValue, armed, estop, faultNames, rtkValue,
+                speed.toDouble(), lat.toDouble(), lon.toDouble())
         } catch (_: RuntimeException) {
             null
         } catch (_: org.json.JSONException) {

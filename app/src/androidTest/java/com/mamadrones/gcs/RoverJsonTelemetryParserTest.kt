@@ -16,6 +16,8 @@ class RoverJsonTelemetryParserTest {
         assertEquals(1, parsed!!.mode)
         assertEquals(2, parsed.rtk)
         assertEquals(0.45, parsed.speedMps, 0.001)
+        assertEquals(0.0, parsed.latitude, 0.0)
+        assertEquals(0.0, parsed.longitude, 0.0)
     }
 
     @Test fun rejectsMalformedAndCoercedFields() {

@@ -2,10 +2,13 @@ package com.mamadrones.gcs
 
 import android.app.NotificationManager
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,6 +24,7 @@ import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
 import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryViewModel
 import com.mamadrones.gcs.presentation.screens.ControlScreen
+import com.mamadrones.gcs.presentation.screens.MapWorkspace
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import com.mamadrones.gcs.domain.model.VehicleState
 import io.zenoh.Config
@@ -93,6 +97,29 @@ class RoverZenohTelemetryTest {
         compose.onNodeWithTag("drive-zenoh-status").performClick()
         compose.runOnIdle { assertTrue(opened.value) }
         compose.onNodeWithText("Forward").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun mapStatusShowsReportedPointThenClearsOnStaleOrDisconnect() {
+        val status = mutableStateOf(RoverZenohUiState())
+        val located = sample.replace("\"lat\":0.0,\"lon\":0.0,\"rtk\":0",
+            "\"lat\":18.5204,\"lon\":73.8567,\"rtk\":2")
+            .replace("\"gps\":\"DISCONNECTED\"", "\"gps\":\"RTK_FLOAT\"")
+        val report = RoverZenohTelemetryParser.parse(located.toByteArray(StandardCharsets.UTF_8))!!
+        compose.setContent { MamaGcsTheme {
+            MapWorkspace(VehicleState(), Modifier.fillMaxSize(), mapStyleUrl = null,
+                zenohState = status.value)
+        } }
+        compose.runOnIdle { status.value = RoverZenohUiState(sessionOpen = true,
+            report = report, receivedAtMs = android.os.SystemClock.elapsedRealtime()) }
+        compose.onNodeWithTag("operation-position-status")
+            .assertTextContains("Reported 18.5204000, 73.8567000 · GPS source age unverified")
+        compose.runOnIdle { status.value = status.value.copy(
+            receivedAtMs = android.os.SystemClock.elapsedRealtime() - 2_501) }
+        compose.onNodeWithTag("operation-position-status")
+            .assertTextContains("Reported position unavailable")
+        compose.runOnIdle { status.value = status.value.copy(sessionOpen = false) }
+        compose.onNodeWithTag("operation-position-status")
+            .assertTextContains("Reported position unavailable")
     }
 
     @Test fun parsesBuilderShapeAndRejectsUnsafeVariants() {
@@ -213,6 +240,7 @@ class RoverZenohTelemetryTest {
         withFakeRouter(port) { session ->
         val model = newModel()
             try {
+                compose.setContent { MamaGcsTheme { RoverZenohTelemetryScreen(model) } }
                 model.setHost("127.0.0.1")
                 model.connectWithMaterial(fixtureAccount, "wrong_fixture_password", { SyntheticTlsFixture.client() }, port = port)
                 await { !model.state.value.opening }
@@ -224,6 +252,7 @@ class RoverZenohTelemetryTest {
                     model.state.value.sessionOpen)
                 publishUntilAccepted(session, telemetryKey, model, sample, 1)
                 assertEquals("FAULT", model.state.value.report!!.components!!.values["overall"])
+                compose.onNodeWithText("Recent telemetry · unverified source").assertExists()
             } finally {
                 model.disconnect()
                 assertNull(model.state.value.report)

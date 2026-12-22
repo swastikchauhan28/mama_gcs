@@ -89,6 +89,7 @@ internal fun GoogleVehicleMap(
     basemap: BasemapStyle,
     initialFitDraft: Boolean,
     readOnlyPlan: Boolean,
+    reportedZenohPosition: ReportedZenohPosition?,
 ) {
     val context = LocalContext.current
     val playAvailable = remember(context) {
@@ -120,6 +121,7 @@ internal fun GoogleVehicleMap(
     val selected by rememberUpdatedState(onWaypointSelected)
     val currentPlanning by rememberUpdatedState(planningMode)
     val vehicleOverlays = remember(mapView) { GoogleOverlayBag() }
+    val reportedZenohOverlays = remember(mapView) { GoogleOverlayBag() }
     val homeOverlays = remember(mapView) { GoogleOverlayBag() }
     val draftOverlays = remember(mapView) { GoogleOverlayBag() }
     val coverageOverlays = remember(mapView) { GoogleOverlayBag() }
@@ -160,6 +162,7 @@ internal fun GoogleVehicleMap(
             map?.setOnMarkerClickListener(null)
             map?.setOnCameraMoveStartedListener(null)
             vehicleOverlays.clear()
+            reportedZenohOverlays.clear()
             homeOverlays.clear()
             draftOverlays.clear()
             coverageOverlays.clear()
@@ -179,6 +182,8 @@ internal fun GoogleVehicleMap(
     val visiblePosition = if (MapPositionEvidence.status(state, clockTick) == MapPositionStatus.FRESH) {
         validPoint(state.position.latitude, state.position.longitude)
     } else null
+    val reportedPoint = reportedZenohPosition?.let { validPoint(it.latitude, it.longitude) }
+    val focusPosition = visiblePosition ?: reportedPoint
     val visibleHome = HomePositionEvidence.visibleOnMap(state, System.currentTimeMillis())
     LaunchedEffect(map, visibleHome) {
         homeOverlays.clear()
@@ -209,6 +214,21 @@ internal fun GoogleVehicleMap(
                 PolylineOptions().add(point, end).color(Color.rgb(255, 193, 7)).width(4f))
         }
         if (planningMode && draftWaypoints.isNotEmpty() && !followVehicle) return@LaunchedEffect
+        if (!cameraInitialized) {
+            ready.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 17f))
+            cameraInitialized = true
+        } else if (followVehicle) ready.animateCamera(CameraUpdateFactory.newLatLng(point), 350, null)
+    }
+    LaunchedEffect(map, reportedZenohPosition, visiblePosition, planningMode) {
+        reportedZenohOverlays.clear()
+        val ready = map ?: return@LaunchedEffect
+        // Keep this report separate from the established vehicle marker and planning geometry.
+        if (planningMode || visiblePosition != null) return@LaunchedEffect
+        val point = reportedPoint ?: return@LaunchedEffect
+        ready.addMarker(MarkerOptions().position(point)
+            .title("Reported Zenoh position · GPS source age unverified")
+            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)))
+            ?.let(reportedZenohOverlays.markers::add)
         if (!cameraInitialized) {
             ready.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 17f))
             cameraInitialized = true
@@ -335,16 +355,18 @@ internal fun GoogleVehicleMap(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilledTonalButton(onClick = {
-                            visiblePosition?.let { followVehicle = false; map?.animateCamera(CameraUpdateFactory.newLatLngZoom(it, 17f)) }
-                        }, enabled = tilesLoaded && visiblePosition != null, colors = buttonColors,
+                            focusPosition?.let { followVehicle = false; map?.animateCamera(CameraUpdateFactory.newLatLngZoom(it, 17f)) }
+                        }, enabled = tilesLoaded && focusPosition != null, colors = buttonColors,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("map-center"),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text("Center") }
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text(if (visiblePosition == null && reportedPoint != null) "Center report" else "Center") }
                         FilledTonalButton(onClick = {
-                            visiblePosition?.let { followVehicle = true; map?.animateCamera(CameraUpdateFactory.newLatLngZoom(it, 17f)) }
-                        }, enabled = tilesLoaded && visiblePosition != null, colors = buttonColors,
+                            focusPosition?.let { followVehicle = true; map?.animateCamera(CameraUpdateFactory.newLatLngZoom(it, 17f)) }
+                        }, enabled = tilesLoaded && focusPosition != null, colors = buttonColors,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("map-follow"),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                            Text(if (followVehicle && visiblePosition != null && tilesLoaded) "Following" else "Follow")
+                            Text(if (followVehicle && focusPosition != null && tilesLoaded) "Following"
+                                else if (visiblePosition == null && reportedPoint != null) "Follow report" else "Follow")
                         }
                     }
                 }

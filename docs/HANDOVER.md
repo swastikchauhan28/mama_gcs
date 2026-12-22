@@ -1,5 +1,34 @@
 # Current handover
 
+## 2026-12-22 — Owner authorized current branch commit and push
+
+- Done: owner requested one commit for the pending Phase 352 receive-only Zenoh display work and the dated hardware-status notes, followed by a push to the already authorized GitHub repository on `phase333-zenoh-migration`. The branch baseline is `472154d`; no private configuration, certificate, key, token or environment file is part of the changed-file list. The Phase 352 focused build and phone checks are recorded below; the hardware updates are documentation of owner/builder reports, not new physical tests.
+- Broken or risky: the existing lint permission error and the unverified physical control tests remain open. Pushing source does not authorize rover operation or customer release.
+- Next: retain the locked Drive gate and obtain measured bench-test results for control handover and link/command loss before command integration.
+- Do not touch: rover credentials, TLS policy, motor power, and unrelated Desktop-branch history.
+
+## 2026-12-22 — Owner reports manual-control bench test progress
+
+- Done: owner reports items 1, 4, 5 and 6 of the latest six-item bench checklist were run. No measured results or test record were provided, so pass status is unverified. See [hardware integration](hardware-integration.md#22-december-2026--owner-reported-manual-control-bench-test-progress).
+- Broken or risky: item 2, R12/app control handover and rejection of app commands under R12 ownership, and item 3, phone-link loss plus command-stream silence, have not been tested. These directly gate manual phone control. Actual physical stop times for all claimed tests remain undocumented.
+- Next: builder runs items 2 and 3 on a secured bench and supplies sanitized pass/fail plus measured motor-output and wheel-stop times; provide the same result summary for items 1, 4, 5 and 6. Keep Drive locked until those results and command-route integration are reviewed.
+- Do not touch: propulsion power, Drive command gate, private credentials or TLS policy. No app code change was part of that hardware-status update.
+
+## 2026-12-22 — Builder explains current DEGRADED rover telemetry
+
+- Done: owner relayed the builder's read-only Jetson check. IMU and ESP32 interfaces opened; GPS is present over USB but has no fix; the SBUS USB adapter opened but receives no valid frames; depth camera is unplugged and its driver/topic integration is missing; battery measurement and telemetry are absent. These explain the app's recent `DEGRADED`, `NO_FIX`, `SBUS_UNAVAILABLE` and `DEPTH_UNHEALTHY` labels without implying an app connection fault. See [hardware integration](hardware-integration.md#22-december-2026--builder-reported-jetson-interface-check).
+- Broken or risky: the checks are builder-reported, and opened ports do not establish valid sensor measurements, motor output, physical stop or safe command authority. The app remains receive-only for this rover. The GPS correction delivery path, R12 frames and physical safety tests are outstanding.
+- Next: builder restores/verifies R12 SBUS frames and independent stop/takeover, obtains a clear-sky GPS fix and traces RTCM delivery, and integrates the depth driver/topics before depth-based autonomy. Add a measured battery path before claiming battery health. Only then revisit a separately reviewed phone command sender and supervised bench acceptance.
+- Do not touch: Drive command gate, motor power, private rover credentials or TLS policy. No code change was part of that builder-status update.
+
+## 2026-12-22 — Phase 352 reported Zenoh telemetry on Operate and Map
+
+- Done: the bounded receive-only Zenoh report retains validated coordinates for a separate, labelled map marker. Operate and Map show fresh reported mode, arming, RTK and speed; battery stays unavailable. The point disappears on stale receipt, disconnect, no fix or a conflicting disconnected/no-fix GPS component report. Center/Follow can target the reported point without adding it to command or planning state. The detail-screen clock race is fixed. See [Phase 352](phase-352-zenoh-operate-map.md).
+- Verification: full offline JVM suite before the final review correction had 685 tests, 0 failures/errors and 1 existing skip; debug APKs built. After the correction, the focused observation test and both APK builds passed. The debug app and test APK installed with `adb install -r` on the A059 USB phone; two final landscape synthetic map/status tests passed, and disconnected plus marker captures were visually inspected. Original phone rotation was restored. The Pixel 3a emulator could not start with available disk space. Lint has one unchanged baseline `MissingPermission` error at `T12ReadOnlySerial.kt:68`; no rule was suppressed.
+- Broken or risky: live rover GPS source age and physical position are unverified. Centering online maps can expose approximate area to the existing provider. Google Maps marker code compiled but was not visually tested. Drive commands and RTCM delivery remain unavailable for this rover; physical stop and R12 handover acceptance are still pending.
+- Next: owner-entered, stationary live Zenoh display check with propulsion isolated, then builder-supplied GPS source-age and battery schema before claiming those readings as current. Resolve the independent lint finding before release. Commit and push authorization arrived after this phase was implemented.
+- Do not touch: rover credentials, TLS policy, NTRIP, motor power, Drive command gate, or main-branch history.
+
 ## 2026-12-22 — Receive-only telemetry commit checkpoint
 
 - Done: owner requested commit and push of the accumulated, mutually dependent receive-only Zenoh/T12 work in phases 340–351 on the current `phase333-zenoh-migration` branch. The staged file list contains app code, synthetic tests, handover/security records and phase notes only; no certificate, private-key, environment or properties file is staged. The changed-file secret-pattern scan found only fixture password assignments and PEM marker checks, with no key or token value. `git diff --cached --check` passed.

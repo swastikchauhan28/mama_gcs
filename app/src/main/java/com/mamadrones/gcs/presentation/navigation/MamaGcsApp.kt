@@ -109,7 +109,8 @@ fun MamaGcsApp(
         navigate, onVehicleDetails = { showVehicles = true }, zenohState = zenohState, t12State = t12State) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
                         composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }
-                        composable("map") { MapScreen(vehicle, onNavigate = navigate) }
+                        composable("map") { MapScreen(vehicle, onNavigate = navigate,
+                            zenohState = zenohState) }
                         composable("map/browse") {
                             val context = LocalContext.current
                             val savedMaps by OfflineFieldMaps.state.collectAsState()
@@ -268,7 +269,7 @@ fun MamaGcsApp(
             onDismissRequest = { showVehicles = false }, title = { Text("Vehicle selection") },
             text = {
                 Text("Zenoh monitoring is ${if (zenohState.sessionOpen) "open" else "off"}. " +
-                    "A received report does not verify rover identity or control safety. Drive and Robot Health show recent Zenoh observations; map position and battery remain unavailable.")
+                    "A received report does not verify rover identity or control safety. Operate, Map, Drive and Robot Health show recent Zenoh observations. GPS source age and battery remain unavailable.")
             },
             confirmButton = { TextButton(onClick = { showVehicles = false; navigate("rover-zenoh") }) { Text("Zenoh telemetry") } },
             dismissButton = { TextButton(onClick = { showVehicles = false }) { Text("Close") } },

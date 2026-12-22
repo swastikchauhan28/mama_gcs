@@ -9,7 +9,8 @@ import org.junit.Test
 
 class RoverZenohObservationPanelTest {
     private val report = RoverZenohTelemetry(
-        RoverJsonTelemetry(1.0, 1, true, false, listOf("IMU_STALE"), 2, 0.4),
+        RoverJsonTelemetry(1.0, 1, true, false, listOf("IMU_STALE"), 2, 0.4,
+            18.5204, 73.8567),
         "zenoh_remote", RoverComponentReport(mapOf("gps" to "RTK_FLOAT")))
 
     @Test fun freshReportShowsOnlyReportedStateAndUnavailableBattery() {
@@ -28,5 +29,22 @@ class RoverZenohObservationPanelTest {
         assertEquals(emptyList<Pair<String, String>>(), zenohObservation(state, 3_501, true).rows)
         assertEquals(emptyList<Pair<String, String>>(),
             zenohObservation(state.copy(sessionOpen = false), 1_100, true).rows)
+    }
+
+    @Test fun mapPointAndOperateSummaryRequireFreshReportedFix() {
+        val state = RoverZenohUiState(sessionOpen = true, report = report, receivedAtMs = 1_000)
+        assertEquals(18.5204, reportedZenohPosition(state, 1_500)!!.latitude, 0.0)
+        assertTrue(reportedZenohSummary(state, 1_500).contains("RTK Float · 0.40 m/s"))
+        assertTrue(reportedZenohSummary(state, 1_500).contains("Battery unavailable"))
+        assertEquals(null, reportedZenohPosition(state, 2_001))
+        assertEquals(null, reportedZenohPosition(state.copy(sessionOpen = false), 1_500))
+        assertEquals(null, reportedZenohPosition(state.copy(
+            report = report.copy(base = report.base.copy(rtk = 0))), 1_500))
+        assertEquals(null, reportedZenohPosition(state.copy(
+            report = report.copy(components = RoverComponentReport(mapOf("gps" to "NO_FIX")))), 1_500))
+        assertEquals(null, reportedZenohPosition(state.copy(
+            report = report.copy(components = RoverComponentReport(mapOf("gps" to "DISCONNECTED")))), 1_500))
+        assertEquals(null, reportedZenohPosition(state.copy(
+            report = report.copy(base = report.base.copy(latitude = 0.0, longitude = 0.0))), 1_500))
     }
 }

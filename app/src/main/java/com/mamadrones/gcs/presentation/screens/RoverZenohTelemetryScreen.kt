@@ -328,10 +328,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); account = ""; password = ""; tlsSelection = RoverTlsSelection() }
     }
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(state.sessionOpen) {
-        while (state.sessionOpen) { now = SystemClock.elapsedRealtime(); delay(250) }
-    }
+    val now = rememberZenohDisplayNow(state.sessionOpen)
     val age = if (state.sessionOpen) roverZenohAge(now, state.receivedAtMs) else RoverZenohAge.LOST
     ScreenBody {
         ScreenHeader("Rover Zenoh telemetry", "Receive-only · rover/v1/telemetry · port 7447")

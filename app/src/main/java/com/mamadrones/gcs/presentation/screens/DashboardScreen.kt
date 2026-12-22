@@ -58,11 +58,14 @@ private fun aggregateBatteryText(state: VehicleState, now: Long): String =
 @Composable
 fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier: Modifier = Modifier,
     zenohState: RoverZenohUiState? = null) {
+    val zenohNow = rememberZenohDisplayNow(zenohState?.sessionOpen == true)
     Column(modifier.fillMaxSize()) {
         MapWorkspace(state, Modifier.weight(1f).fillMaxWidth(), onNavigate,
             showOperatorTools = true, zenohState = zenohState)
-        Text("Drive and Robot Health show recent Zenoh reports. Rover map position and battery remain unavailable.",
-            Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(if (zenohState == null) "Rover telemetry unavailable · Battery unavailable"
+            else reportedZenohSummary(zenohState, zenohNow),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("operate-zenoh-summary"), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -207,8 +210,11 @@ fun MapWorkspace(
     mapStyleUrl: String? = com.mamadrones.gcs.presentation.map.MapStyleConfig.styleUrlOrNull(com.mamadrones.gcs.presentation.map.LocalBasemapStyle.current),
     zenohState: RoverZenohUiState? = null,
 ) {
-    val live = state.forDisplay()
+    // Keep the unverified Zenoh point out of the legacy vehicle state and its other consumers.
+    val live = if (zenohState == null) state.forDisplay() else VehicleState()
     val position = live.position
+    val zenohNow = rememberZenohDisplayNow(zenohState?.sessionOpen == true)
+    val reportedPosition = reportedZenohPosition(zenohState, zenohNow)
     val clockTick by produceState(android.os.SystemClock.elapsedRealtime()) {
         while (true) { delay(1_000); value = android.os.SystemClock.elapsedRealtime() }
     }
@@ -218,7 +224,8 @@ fun MapWorkspace(
         val largeTextOnPhone = showOperatorTools && maxWidth < 600.dp && enlargedText
         val largeTextWide = showOperatorTools && maxWidth >= 600.dp && enlargedText
         val toolbarWidth = if (largeTextOnPhone) 120.dp else 72.dp
-        VehicleMap(live, Modifier.fillMaxSize().testTag("operation-map-viewport"), styleUrl = mapStyleUrl)
+        VehicleMap(live, Modifier.fillMaxSize().testTag("operation-map-viewport"),
+            styleUrl = mapStyleUrl, reportedZenohPosition = reportedPosition)
         if (largeTextWide) {
             var actionsOpen by remember { mutableStateOf(false) }
             Box(Modifier.align(Alignment.TopStart).padding(8.dp).testTag("operation-toolbar")) {
@@ -257,13 +264,22 @@ fun MapWorkspace(
         ) {
             Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
-                if (live.connectionStatus == VehicleConnectionState.DISCONNECTED) {
+                if (zenohState != null) {
+                    val report = currentZenohReport(zenohState, zenohNow)
+                    Text(if (report == null) "No current Zenoh telemetry"
+                        else "Zenoh reported · ${if (report.base.armed) "ARMED" else "DISARMED"}",
+                        style = MaterialTheme.typography.labelMedium)
+                } else if (live.connectionStatus == VehicleConnectionState.DISCONNECTED) {
                     Text("Rover position unavailable", style = MaterialTheme.typography.labelMedium)
                 } else if (largeTextWide) {
                     Text("MODE ${live.mode ?: "UNKNOWN"}", style = MaterialTheme.typography.labelMedium)
                     Text(arming, style = MaterialTheme.typography.labelMedium)
                 } else Text("${live.mode ?: "MODE UNKNOWN"} · $arming", style = MaterialTheme.typography.labelMedium)
-                Text(when (positionStatus) {
+                Text(if (zenohState != null) {
+                    if (reportedPosition == null) "Reported position unavailable"
+                    else String.format(Locale.US, "Reported %.7f, %.7f · GPS source age unverified",
+                        reportedPosition.latitude, reportedPosition.longitude)
+                } else when (positionStatus) {
                     MapPositionStatus.FRESH -> String.format(Locale.US, "%.7f, %.7f", position.latitude, position.longitude)
                     MapPositionStatus.STALE -> "Position stale · no update within 5 s"
                     MapPositionStatus.UNAVAILABLE -> if (live.gps.fix == GpsFix.NO_FIX)

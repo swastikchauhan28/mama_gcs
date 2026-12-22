@@ -37,8 +37,9 @@ import com.mamadrones.gcs.presentation.map.findPlanOutsideSavedArea
 import com.mamadrones.gcs.presentation.settings.ConnectionUiState
 
 @Composable
-fun MapScreen(state: VehicleState, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}) =
-    DashboardScreen(state, onNavigate, modifier)
+fun MapScreen(state: VehicleState, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {},
+    zenohState: RoverZenohUiState? = null) =
+    DashboardScreen(state, onNavigate, modifier, zenohState)
 
 @Composable
 fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Unit,
@@ -130,6 +131,9 @@ fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Un
 fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
     zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {}) {
     val assessment = DriveSafetyGate.assess()
+    val zenohNow = rememberZenohDisplayNow(zenohState?.sessionOpen == true)
+    val reportedPosition = reportedZenohPosition(zenohState, zenohNow)
+    val mapState = if (zenohState == null) state.forDisplay() else VehicleState()
     var showChecks by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wideDrive = maxWidth >= 760.dp && maxHeight >= 480.dp
@@ -138,9 +142,10 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ScreenHeader("Rover operations", "Live map and drive telemetry · commands locked")
                     Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-                        VehicleMap(state.forDisplay(), Modifier.fillMaxSize())
+                        VehicleMap(mapState, Modifier.fillMaxSize(),
+                            reportedZenohPosition = reportedPosition)
                     }
-                    Text("Rover map position remains unavailable until the Zenoh location feed is validated.",
+                    Text("Map point is a Zenoh report; GPS source age and physical location are unverified.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(
@@ -172,7 +177,8 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                 }
                 if (showChecks) SafetyGatePanel(assessment.checks)
                 if (zenohState == null) DriveStatusPanel(state)
-                VehicleMap(state.forDisplay(), Modifier.fillMaxWidth().height(300.dp))
+                VehicleMap(mapState, Modifier.fillMaxWidth().height(300.dp),
+                    reportedZenohPosition = reportedPosition)
             }
         }
     }
