@@ -67,7 +67,7 @@ class ProbeReceiver : BroadcastReceiver() {
                     Log.i("LocalPeerProbe", "filesystem attempt")
                     LocalSocket().use { socket ->
                         socket.connect(LocalSocketAddress(socketPath, LocalSocketAddress.Namespace.FILESYSTEM))
-                        Log.i("LocalPeerProbe", "filesystem connected")
+                        Log.i("LocalPeerProbe", "target filesystem connected")
                         socket.outputStream.write("SYNTHETIC_OTHER_UID\n".toByteArray(Charsets.US_ASCII))
                         socket.outputStream.flush()
                     }

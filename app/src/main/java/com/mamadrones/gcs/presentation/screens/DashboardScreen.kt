@@ -61,7 +61,7 @@ fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier:
     Column(modifier.fillMaxSize()) {
         MapWorkspace(state, Modifier.weight(1f).fillMaxWidth(), onNavigate,
             showOperatorTools = true, zenohState = zenohState)
-        Text("Rover measurements unavailable until Zenoh telemetry is integrated.",
+        Text("Drive and Robot Health show recent Zenoh reports. Rover map position and battery remain unavailable.",
             Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }

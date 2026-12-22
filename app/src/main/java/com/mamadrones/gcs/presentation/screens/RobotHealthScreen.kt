@@ -29,7 +29,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun RobotHealthScreen(snapshot: RobotHealthSnapshot, vehicle: VehicleState, modifier: Modifier = Modifier,
-    history: HealthHistoryUiState = HealthHistoryUiState(loading = false), onClearHistory: () -> Unit = {}) {
+    history: HealthHistoryUiState = HealthHistoryUiState(loading = false), onClearHistory: () -> Unit = {},
+    zenohState: RoverZenohUiState? = null) {
     var pane by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -48,7 +49,15 @@ fun RobotHealthScreen(snapshot: RobotHealthSnapshot, vehicle: VehicleState, modi
             }
         }
         if (pane == 1) {
-            HealthScreen(vehicle, Modifier.weight(1f))
+            if (zenohState != null) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth(), components = true)
+                    Text("Additional receiver and battery evidence is unavailable from the current Zenoh feed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else HealthScreen(vehicle, Modifier.weight(1f))
         } else if (pane == 2) {
             HealthHistoryPanel(history, onClearHistory, Modifier.weight(1f))
         } else {
@@ -56,11 +65,13 @@ fun RobotHealthScreen(snapshot: RobotHealthSnapshot, vehicle: VehicleState, modi
                 val wide = maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.3f
                 if (wide) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HealthReadings(snapshot, Modifier.weight(1.4f))
+                        HealthReadings(snapshot, zenohState, Modifier.weight(1.4f))
                         HealthTimeline(snapshot, Modifier.weight(1f))
                     }
                 } else {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (zenohState != null) RoverZenohObservationPanel(zenohState,
+                            Modifier.fillMaxWidth(), components = true)
                         ReadingsContent(snapshot)
                         TimelineContent(snapshot)
                     }
@@ -141,8 +152,10 @@ private fun HealthHistoryPanel(history: HealthHistoryUiState, onClearHistory: ()
 }
 
 @Composable
-private fun HealthReadings(snapshot: RobotHealthSnapshot, modifier: Modifier) {
+private fun HealthReadings(snapshot: RobotHealthSnapshot, zenohState: RoverZenohUiState?, modifier: Modifier) {
     Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (zenohState != null) RoverZenohObservationPanel(zenohState,
+            Modifier.fillMaxWidth(), components = true)
         ReadingsContent(snapshot)
     }
 }

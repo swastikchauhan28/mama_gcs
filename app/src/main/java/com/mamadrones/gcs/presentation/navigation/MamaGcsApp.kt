@@ -83,10 +83,13 @@ fun MamaGcsApp(
         com.mamadrones.gcs.presentation.dashboard.HealthHistoryUiState(loading = false),
     onClearHealthHistory: () -> Unit = {},
 ) {
-    // Activity ownership keeps manual receive monitoring alive across foreground pages only.
-    val sharedZenohModel = roverZenohModel ?: remember { RoverZenohTelemetryViewModel() }
-    RoverZenohForegroundSession(sharedZenohModel)
+    // Activity ownership shares one operator-started receive session across app pages.
+    val appContext = LocalContext.current.applicationContext
+    val sharedZenohModel = roverZenohModel ?: remember(appContext) { RoverZenohTelemetryViewModel(appContext) }
     val zenohState by sharedZenohModel.state.collectAsStateWithLifecycle()
+    val t12Model = remember(appContext) { T12BluetoothReceiveViewModel(appContext) }
+    DisposableEffect(t12Model) { onDispose { t12Model.disconnect() } }
+    val t12State by t12Model.state.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     var showVehicles by remember { mutableStateOf(false) }
     val entry by navController.currentBackStackEntryAsState()
@@ -103,7 +106,7 @@ fun MamaGcsApp(
     ) {
     // The warning entry is still the Diagnostics workspace; only its initial presentation differs.
     StationShell(vehicle, if (route == "diagnostics/warnings") "diagnostics" else route,
-        navigate, onVehicleDetails = { showVehicles = true }, zenohState = zenohState) {
+        navigate, onVehicleDetails = { showVehicles = true }, zenohState = zenohState, t12State = t12State) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
                         composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }
                         composable("map") { MapScreen(vehicle, onNavigate = navigate) }
@@ -141,14 +144,15 @@ fun MamaGcsApp(
                         composable("control") { ControlScreen(vehicle, zenohState = zenohState,
                             onZenohDetails = { navigate("rover-zenoh") }) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
-                        composable("more") { MoreScreen(zenohState, onNavigate = navigate) }
+                        composable("more") { MoreScreen(zenohState, onNavigate = navigate, t12State = t12State) }
                         composable("capabilities") { CapabilityGuideScreen() }
                         composable("demo") { GuidedDemoScreen() }
                         composable("telemetry") { TelemetryScreen(vehicle) }
                         composable("rc-pwm") { RcPwmScreen(vehicle) }
                         composable("message-inspector") { MavlinkInspectorScreen(vehicle.mavlinkDiagnostics) }
                         composable("health") { RobotHealthScreen(robotHealth, vehicle,
-                            history = healthHistory, onClearHistory = onClearHealthHistory) }
+                            history = healthHistory, onClearHistory = onClearHealthHistory,
+                            zenohState = zenohState) }
                         composable("parameter-review") { ParameterReviewRoute(hiltViewModel()) }
                         composable("autopilot-info") { AutopilotVersionScreen(vehicle) }
                         composable("motors") { MotorScreen(vehicle) }
@@ -207,7 +211,10 @@ fun MamaGcsApp(
                         composable("ntrip-caster") {
                             NtripCasterMonitorScreen(ntripCasterModel ?: hiltViewModel())
                         }
-                        composable("rover-zenoh") { RoverZenohTelemetryScreen(sharedZenohModel) }
+                        composable("rover-zenoh") { RoverZenohTelemetryScreen(sharedZenohModel,
+                            t12Busy = t12State.connecting || t12State.connected) }
+                        composable("t12-bluetooth") { T12BluetoothReceiveScreen(t12Model,
+                            secureTcpBusy = zenohState.opening || zenohState.sessionOpen) }
                         composable("rover-watchdog") { RoverWatchdogStatusScreen() }
                         composable("spray") { SprayScreen(vehicle) }
                         composable("hydraulic") { HydraulicScreen(vehicle) }
@@ -261,7 +268,7 @@ fun MamaGcsApp(
             onDismissRequest = { showVehicles = false }, title = { Text("Vehicle selection") },
             text = {
                 Text("Zenoh monitoring is ${if (zenohState.sessionOpen) "open" else "off"}. " +
-                    "A received report does not verify rover identity. Map, health and RTK readings remain unavailable until the Zenoh adapter is validated.")
+                    "A received report does not verify rover identity or control safety. Drive and Robot Health show recent Zenoh observations; map position and battery remain unavailable.")
             },
             confirmButton = { TextButton(onClick = { showVehicles = false; navigate("rover-zenoh") }) { Text("Zenoh telemetry") } },
             dismissButton = { TextButton(onClick = { showVehicles = false }) { Text("Close") } },

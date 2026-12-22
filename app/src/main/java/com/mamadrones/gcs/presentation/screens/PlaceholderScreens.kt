@@ -140,7 +140,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                     Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                         VehicleMap(state.forDisplay(), Modifier.fillMaxSize())
                     }
-                    Text("Map position follows the received rover telemetry. It is not a command or navigation target.",
+                    Text("Rover map position remains unavailable until the Zenoh location feed is validated.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(
@@ -151,7 +151,8 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                     EmergencyStopButton(Modifier.fillMaxWidth())
                     if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                         Modifier.fillMaxWidth(), tag = "drive-zenoh-status")
-                    DriveStatusPanel(state)
+                    if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
+                    if (zenohState == null) DriveStatusPanel(state)
                     DriveLockPanel(assessment.blockers.size)
                     UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                     SafetyGatePanel(assessment.checks)
@@ -162,6 +163,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                 ScreenHeader("Rover operations", "Drive monitor · commands locked")
                 if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                     tag = "drive-zenoh-status")
+                if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
                 EmergencyStopButton(Modifier.fillMaxWidth())
                 DriveLockPanel(assessment.blockers.size)
                 UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
@@ -169,7 +171,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                     Text(if (showChecks) "Hide safety requirements" else "Why locked? · ${assessment.blockers.size} unverified requirements")
                 }
                 if (showChecks) SafetyGatePanel(assessment.checks)
-                DriveStatusPanel(state)
+                if (zenohState == null) DriveStatusPanel(state)
                 VehicleMap(state.forDisplay(), Modifier.fillMaxWidth().height(300.dp))
             }
         }

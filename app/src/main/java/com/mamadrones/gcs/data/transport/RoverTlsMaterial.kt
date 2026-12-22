@@ -12,8 +12,12 @@ import java.security.KeyStore
 import java.security.SecureRandom
 import java.security.Signature
 import java.security.cert.CertificateFactory
+import java.security.cert.CertificateException
+import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.InvalidKeySpecException
 import java.util.Base64
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
@@ -54,6 +58,23 @@ data class RoverTlsSelection(val ca: Uri? = null, val clientCert: Uri? = null, v
         }
         throw IOException("TLS file unavailable")
     }
+}
+
+/** Fixed messages only: provider exceptions may contain private URI paths or document names. */
+internal fun roverTlsLoadFailureMessage(failure: Exception): String = when {
+    failure is CertificateExpiredException -> "A selected certificate has expired. Request renewed rover certificates."
+    failure is CertificateNotYetValidException -> "A selected certificate is not valid yet. Check the phone date and certificates."
+    failure.message == "CA certificate missing" -> "The selected rover CA is not an X.509 certificate. Select ca.crt."
+    failure.message == "Client certificate missing" -> "The selected client certificate is not an X.509 certificate. Select mama_gcs.crt."
+    failure.message == "CA certificate is not a CA" -> "The selected CA file is not a CA certificate. Select ca.crt."
+    failure.message == "Client key does not match certificate" -> "The client key does not match the client certificate. Select the matching mama_gcs files."
+    failure.message == "Use an unencrypted EC private key in PEM format" ||
+        failure.message == "Invalid PEM block" || failure is InvalidKeySpecException ->
+        "The selected client key is not a supported unencrypted EC PEM key. Select mama_gcs.key."
+    failure is CertificateException -> "A selected certificate is invalid. Re-select the rover CA and client certificate."
+    failure is IOException || failure is SecurityException ->
+        "A selected certificate file could not be read. Re-select the three files from phone storage."
+    else -> "Certificate files could not be validated. Re-select ca.crt, mama_gcs.crt and mama_gcs.key."
 }
 
 /** Never log, persist, or include this object in a UI state. */

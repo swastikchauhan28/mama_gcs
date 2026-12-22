@@ -9,11 +9,13 @@ import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mamadrones.gcs.data.transport.RoverTlsMaterial
+import com.mamadrones.gcs.data.transport.RoverZenohPrivateTunnel
 import io.zenoh.Config
 import io.zenoh.Session
 import io.zenoh.Zenoh
 import io.zenoh.keyexpr.KeyExpr
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -41,6 +43,151 @@ class ZenohPrivateSocketProbeTest {
     private val key = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
     private val account = "fixture_gcs"
     private val password = "fixture_password"
+
+    @Test(timeout = 5_000) fun localSocketReadTimeoutClassOnDevice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val socketFile = File.createTempFile("zen-timeout-", ".sock", context.cacheDir)
+        assertTrue(socketFile.delete())
+        val serverSocket = LocalSocket()
+        try {
+            serverSocket.bind(LocalSocketAddress(socketFile.absolutePath,
+                LocalSocketAddress.Namespace.FILESYSTEM))
+            LocalServerSocket(serverSocket.fileDescriptor).use { listener ->
+                LocalSocket().use { client ->
+                    client.connect(LocalSocketAddress(socketFile.absolutePath,
+                        LocalSocketAddress.Namespace.FILESYSTEM))
+                    listener.accept().use { accepted ->
+                        accepted.soTimeout = 250
+                        val failure = runCatching { accepted.inputStream.read(ByteArray(1)) }
+                            .exceptionOrNull()
+                        assertTrue("Idle local socket did not raise IOException", failure is IOException)
+                        assertFalse("Idle local socket raised SocketTimeoutException",
+                            failure is SocketTimeoutException)
+                    }
+                }
+            }
+        } finally {
+            serverSocket.close()
+            socketFile.delete()
+        }
+    }
+
+    @Test(timeout = 40_000) fun productionReceiveOnlyTunnelDeliversSyntheticTelemetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withSyntheticTlsRouter { routerPort, router ->
+            RoverZenohPrivateTunnel(context, "127.0.0.1", routerPort, SyntheticTlsFixture.client()).use { tunnel ->
+                assertTrue("Production private socket is not bound", File(tunnel.privateSocketPath).exists())
+                val client = runCatching { Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow() }
+                    .getOrElse { throw AssertionError("Production tunnel stage: ${tunnel.diagnosticStage}", it) }
+                client.use {
+                    val received = ArrayBlockingQueue<ByteArray>(2)
+                    client.declareSubscriber(key, callback = { sample ->
+                        received.offer(sample.payload.toBytes())
+                        Unit
+                    }).getOrThrow().use {
+                        val payload = """{"ts":1797591655.585,"mode":0,"armed":false}"""
+                        var result: ByteArray? = null
+                        // A newly declared subscriber can need several seconds to propagate
+                        // through the synthetic router under a full instrumentation run.
+                        repeat(20) {
+                            if (result == null) {
+                                router.put(key, payload).getOrThrow()
+                                result = received.poll(500, TimeUnit.MILLISECONDS)
+                            }
+                        }
+                        assertEquals("Production tunnel stage: ${tunnel.diagnosticStage}; open=${tunnel.isOpen}; " +
+                            "to=${tunnel.forwardedToRover}; from=${tunnel.forwardedFromRover}", payload,
+                            result?.toString(Charsets.UTF_8))
+                        assertTrue(tunnel.forwardedToRover > 0)
+                        assertTrue(tunnel.forwardedFromRover > 0)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test(timeout = 35_000) fun productionTunnelForwardsIdleKeepalivesBeyondLeaseAndStopsOnClose() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withSyntheticTlsRouter { routerPort, _ ->
+            val tunnel = RoverZenohPrivateTunnel(context, "127.0.0.1", routerPort,
+                SyntheticTlsFixture.client())
+            val client = try { Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow() }
+                catch (failure: Exception) { tunnel.close(); throw failure }
+            try {
+                val initialOutbound = tunnel.forwardedToRover
+                Thread.sleep(12_000)
+                assertTrue("Production tunnel ended during idle Zenoh lease; first=${tunnel.endSnapshot.first}",
+                    tunnel.isOpen)
+                assertTrue("No later Zenoh frames reached router", tunnel.forwardedToRover > initialOutbound)
+                assertEquals(null, tunnel.endSnapshot.first)
+                tunnel.close()
+                assertTrue("Blocking local uplink did not stop on explicit close", tunnel.awaitStopped(3_000))
+            } finally {
+                tunnel.close()
+                client.close()
+            }
+        }
+    }
+
+    @Test(timeout = 20_000) fun productionTunnelRejectsWrongCaWithoutForwarding() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withSyntheticTlsRouter { routerPort, _ ->
+            val tunnel = RoverZenohPrivateTunnel(context, "127.0.0.1", routerPort,
+                SyntheticTlsFixture.wrongCaClient())
+            try {
+                assertTrue("Wrong CA unexpectedly opened Zenoh", runCatching {
+                    Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow().close()
+                }.isFailure)
+            } finally { tunnel.close() }
+            assertTrue("Wrong-CA tunnel worker remained active", tunnel.awaitStopped(3_000))
+            assertEquals(0L, tunnel.forwardedToRover)
+            assertEquals(0L, tunnel.forwardedFromRover)
+        }
+    }
+
+    @Test(timeout = 20_000) fun productionTunnelRejectsMissingClientKeyWithoutForwarding() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withSyntheticTlsRouter { routerPort, _ ->
+            val missingKey = RoverTlsMaterial(SyntheticTlsFixture.bytes("ca.crt"),
+                SyntheticTlsFixture.bytes("client.crt"), ByteArray(0))
+            val tunnel = RoverZenohPrivateTunnel(context, "127.0.0.1", routerPort, missingKey)
+            try {
+                assertTrue("Missing client key unexpectedly opened Zenoh", runCatching {
+                    Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow().close()
+                }.isFailure)
+            } finally { tunnel.close() }
+            assertTrue("Missing-key tunnel worker remained active", tunnel.awaitStopped(3_000))
+            assertEquals(0L, tunnel.forwardedToRover)
+        }
+    }
+
+    @Test(timeout = 20_000) fun productionTunnelRejectsWrongServerIpSanWithoutForwarding() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        withSyntheticTlsRouter(listenHost = "0.0.0.0", fixedPort = 7447) { routerPort, _ ->
+            val tunnel = RoverZenohPrivateTunnel(context, "127.0.0.2", routerPort,
+                SyntheticTlsFixture.client())
+            try {
+                assertTrue("Wrong server IP SAN unexpectedly opened Zenoh", runCatching {
+                    Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow().close()
+                }.isFailure)
+            } finally { tunnel.close() }
+            assertTrue("Wrong-SAN tunnel worker remained active", tunnel.awaitStopped(3_000))
+            assertEquals(0L, tunnel.forwardedToRover)
+            assertEquals(0L, tunnel.forwardedFromRover)
+        }
+    }
+
+    @Test(timeout = 20_000) fun productionTunnelClosesUnusedPrivateSocket() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val tunnel = RoverZenohPrivateTunnel(context, "127.0.0.1", 7447,
+            SyntheticTlsFixture.client())
+        val path = tunnel.privateSocketPath
+        assertTrue(File(path).exists())
+        tunnel.close()
+        assertTrue("Idle tunnel worker did not stop", tunnel.awaitStopped(3_000))
+        assertFalse("Private socket path was retained", File(path).exists())
+        assertEquals(0L, tunnel.forwardedToRover)
+    }
 
     @Test(timeout = 20_000) fun pinnedAndroidClientReceivesTimestampedSampleOverPrivateUnixSocket() {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
@@ -125,7 +272,7 @@ class ZenohPrivateSocketProbeTest {
         }
     }
 
-    @Test(timeout = 20_000) fun separateAndroidUidCannotReachPrivateFilesystemSocket() {
+    @Test(timeout = 30_000) fun separateAndroidUidCannotReachPrivateFilesystemSocket() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val helper = "com.mamadrones.localpeerprobe"
         val packageLine = shellText("cmd package list packages -U $helper")
@@ -133,7 +280,7 @@ class ZenohPrivateSocketProbeTest {
             ?: throw AssertionError("Separate-UID helper is not installed")
         assertNotEquals(context.applicationInfo.uid, helperUid)
         shellText("logcat -c")
-        withSyntheticTlsRouter { routerPort, _ ->
+        withSyntheticTlsRouter { routerPort, router ->
             PrivateUnixTunnel(routerPort, SyntheticTlsFixture.client()).use { tunnel ->
                 assertTrue("Private filesystem socket was not bound", tunnel.socketPresent)
                 context.sendBroadcast(Intent("com.mamadrones.localpeerprobe.CONNECT").apply {
@@ -143,21 +290,103 @@ class ZenohPrivateSocketProbeTest {
                 })
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
                 var logs = ""
-                while (!logs.contains("failed: permission denied") && System.nanoTime() < deadline) {
+                while (!logs.contains("failed:") && System.nanoTime() < deadline) {
                     Thread.sleep(100)
                     logs = shellText("logcat -d -s LocalPeerProbe:I")
                 }
                 assertTrue("Helper could not connect to its own filesystem socket",
                     logs.contains("self filesystem connected"))
                 assertTrue("Separate UID did not attempt the filesystem socket", logs.contains("filesystem attempt"))
-                assertTrue("Separate UID did not receive permission denial", logs.contains("failed: permission denied"))
+                assertTrue("Separate UID did not report a bounded path-access failure",
+                    logs.contains("failed: permission denied") || logs.contains("failed: socket not found"))
+                assertFalse("Separate UID connected to the private socket",
+                    logs.contains("target filesystem connected"))
                 assertFalse("Separate UID consumed the listener", tunnel.accepted.get())
                 assertEquals(0L, tunnel.bytesToRouter.get())
+                // This exact, still-bound socket must now work for its owning UID. A separate
+                // helper error alone cannot distinguish access isolation from a broken path.
+                Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow().use { client ->
+                    val received = ArrayBlockingQueue<ByteArray>(2)
+                    client.declareSubscriber(key, callback = { sample ->
+                        received.offer(sample.payload.toBytes())
+                        Unit
+                    }).getOrThrow().use {
+                        val payload = """{"ts":1797591655.585,"mode":0,"armed":false}"""
+                        var result: ByteArray? = null
+                        repeat(8) {
+                            if (result == null) {
+                                router.put(key, payload).getOrThrow()
+                                result = received.poll(500, TimeUnit.MILLISECONDS)
+                            }
+                        }
+                        assertEquals("Owning UID could not use the same socket", payload,
+                            result?.toString(Charsets.UTF_8))
+                    }
+                }
+                assertTrue("Owning UID did not consume the listener", tunnel.accepted.get())
+                assertTrue("Owning UID did not forward Zenoh bytes", tunnel.bytesToRouter.get() > 0)
             }
         }
     }
 
-    @Test(timeout = 20_000) fun abstractSocketExposesDifferentAppUidBeforeAnyTlsForwarding() {
+    @Test(timeout = 30_000) fun separateAndroidUidCannotConsumeProductionTunnel() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val helper = "com.mamadrones.localpeerprobe"
+        val packageLine = shellText("cmd package list packages -U $helper")
+        val helperUid = Regex("uid:(\\d+)").find(packageLine)?.groupValues?.get(1)?.toInt()
+            ?: throw AssertionError("Separate-UID helper is not installed")
+        assertNotEquals(context.applicationInfo.uid, helperUid)
+        shellText("logcat -c")
+        withSyntheticTlsRouter { routerPort, router ->
+            val tunnel = RoverZenohPrivateTunnel(context, "127.0.0.1", routerPort,
+                SyntheticTlsFixture.client())
+            try {
+                assertTrue(File(tunnel.privateSocketPath).exists())
+                context.sendBroadcast(Intent("com.mamadrones.localpeerprobe.CONNECT").apply {
+                    component = ComponentName(helper, "$helper.ProbeReceiver")
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                    putExtra("socket_path", tunnel.privateSocketPath)
+                })
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                var logs = ""
+                while (!logs.contains("failed:") && System.nanoTime() < deadline) {
+                    Thread.sleep(100)
+                    logs = shellText("logcat -d -s LocalPeerProbe:I")
+                }
+                assertTrue("Helper own-socket positive control did not work",
+                    logs.contains("self filesystem connected"))
+                assertTrue("Helper never attempted the GCS socket", logs.contains("filesystem attempt"))
+                assertTrue("Helper did not report a bounded access failure",
+                    logs.contains("failed: permission denied") || logs.contains("failed: socket not found"))
+                assertFalse("Other UID connected to production listener",
+                    logs.contains("target filesystem connected"))
+                assertEquals(0L, tunnel.forwardedToRover)
+
+                // The owning UID must consume this exact listener after the helper is denied.
+                Zenoh.open(unixClientConfig(tunnel.endpoint)).getOrThrow().use { client ->
+                    val received = ArrayBlockingQueue<ByteArray>(2)
+                    client.declareSubscriber(key, callback = { sample ->
+                        received.offer(sample.payload.toBytes())
+                        Unit
+                    }).getOrThrow().use {
+                        val payload = """{"ts":1797591655.585,"mode":0,"armed":false}"""
+                        var result: ByteArray? = null
+                        repeat(8) {
+                            if (result == null) {
+                                router.put(key, payload).getOrThrow()
+                                result = received.poll(500, TimeUnit.MILLISECONDS)
+                            }
+                        }
+                        assertEquals(payload, result?.toString(Charsets.UTF_8))
+                    }
+                }
+                assertTrue("Owning UID did not forward Zenoh bytes", tunnel.forwardedToRover > 0)
+            } finally { tunnel.close() }
+            assertTrue("Production tunnel worker remained active", tunnel.awaitStopped(3_000))
+        }
+    }
+
+    @Test(timeout = 20_000) fun abstractSocketDeniesOtherUidAndReportsOwningUid() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val helper = "com.mamadrones.localpeerprobe"
         val packageLine = shellText("cmd package list packages -U $helper")
@@ -166,6 +395,7 @@ class ZenohPrivateSocketProbeTest {
         assertNotEquals(context.applicationInfo.uid, helperUid)
         val name = "mama-gcs-probe-${System.nanoTime()}"
         val observedUid = ArrayBlockingQueue<Int>(1)
+        shellText("logcat -c")
         LocalServerSocket(name).use { server ->
             val acceptor = thread(name = "synthetic-peer-credential-check") {
                 runCatching { server.accept().use { observedUid.offer(it.peerCredentials.uid) } }
@@ -175,10 +405,23 @@ class ZenohPrivateSocketProbeTest {
                 addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 putExtra("abstract_name", name)
             })
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            var logs = ""
+            while (!logs.contains("failed:") && System.nanoTime() < deadline) {
+                Thread.sleep(100)
+                logs = shellText("logcat -d -s LocalPeerProbe:I")
+            }
+            assertTrue("Other UID did not attempt the abstract socket", logs.contains("abstract attempt"))
+            assertTrue("Other UID was not denied by Android", logs.contains("failed: permission denied"))
+            assertFalse("Other UID connected to the abstract socket", logs.contains("abstract connected"))
+            assertEquals("Other UID reached the server before TLS", null, observedUid.poll())
+            LocalSocket().use { own ->
+                own.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT))
+            }
             val uid = observedUid.poll(3, TimeUnit.SECONDS)
-            assertNotNull("Other app did not reach the intentionally open abstract socket", uid)
-            assertEquals("Peer credentials did not identify the helper app", helperUid, uid)
-            assertNotEquals("Other app was accepted as the GCS UID", context.applicationInfo.uid, uid)
+            assertNotNull("Owning UID could not reach the same abstract socket", uid)
+            assertEquals("Peer credentials did not identify the owning UID", context.applicationInfo.uid, uid)
+            assertNotEquals("Other UID was accepted as the GCS UID", helperUid, uid)
             acceptor.join(1_000)
             assertFalse("Peer-credential test worker leaked", acceptor.isAlive)
         }
@@ -196,20 +439,22 @@ class ZenohPrivateSocketProbeTest {
             "auth":{"usrpwd":{"user":"$account","password":"$password"}}}
     }""".trimIndent()).getOrThrow()
 
-    private fun withSyntheticTlsRouter(block: (Int, Session) -> Unit) {
+    private fun withSyntheticTlsRouter(
+        listenHost: String = "127.0.0.1", fixedPort: Int? = null, block: (Int, Session) -> Unit,
+    ) {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val dictionary = File.createTempFile("unix-users-", ".txt", cache)
         val ca = File.createTempFile("unix-ca-", ".crt", cache)
         val cert = File.createTempFile("unix-cert-", ".crt", cache)
         val keyFile = File.createTempFile("unix-key-", ".key", cache)
-        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val port = fixedPort ?: ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         try {
             dictionary.writeText("$account:$password\n")
             ca.writeBytes(SyntheticTlsFixture.bytes("ca.crt"))
             cert.writeBytes(SyntheticTlsFixture.bytes("server.crt"))
             keyFile.writeBytes(SyntheticTlsFixture.bytes("server.key"))
             val config = Config.fromJson("""{
-                "mode":"router", "listen":{"endpoints":["tls/127.0.0.1:$port"]},
+                "mode":"router", "listen":{"endpoints":["tls/$listenHost:$port"]},
                 "connect":{"endpoints":[]}, "timestamping":{"enabled":true},
                 "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
                 "transport":{"link":{"tls":{
