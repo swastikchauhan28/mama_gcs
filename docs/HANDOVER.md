@@ -3,9 +3,9 @@
 ## 2026-12-23 — Phase 356 unreachable code removed
 
 - Done: deleted the old UDP, TCP, BLE, Classic, VESC, MAVLink, parameter-review and health-history code and its tests, and added Robot health to the menu showing the current Zenoh report. The owner approved this and a push to the review branch. See [Phase 356](phase-356-remove-unreachable-code.md).
-- Verification: 267 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were not run; no phone or rover was used.
+- Verification: 267 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests on the owner's phone (Nothing A059, Android 17, separate `.devicetest` copy): 272 run, 232 passed, 37 failed, 3 skipped, no app crash. Failures: 17 outdated checks, 9 route-file picker timeouts (cause unknown), 6 need large system font, 4 need a helper app, 1 screenshot timeout. The live T12 test was left out.
 - In progress: nothing.
-- Broken or risky: the screens have not been viewed on a device. Older device tests may still fail for reasons that predate this phase. The manifest still declares what the removed connections needed. Earlier entries below that describe MAVLink, UDP, BLE, Classic or parameter screens are history.
+- Broken or risky: route file import is unproven on the phone, and the outdated device checks above need updating (one expects a single "Robot health" text and finds three). The manifest still declares what the removed connections needed. Earlier entries below that describe MAVLink, UDP, BLE, Classic or parameter screens are history.
 - Next: owner installs the debug build and checks the menu, Robot health, settings and maps. Then Phase 357 (replace `VehicleState`, remove leftover wording, review unused permissions), which needs approval.
 - Do not touch: Drive command gate, rover credentials, TLS policy, motor power or `main`.
 

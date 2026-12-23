@@ -21,7 +21,7 @@ Date: 23 December 2026. The owner approved "Delete, keep Robot Health": delete t
 ## Verification
 
 - Unit tests: 267 run, 0 failures, 0 skipped (was 702 with 1 skip). Lint: 0 errors, 30 warnings (was 31). Debug APK and device-test APK build.
-- Device tests were compiled, not run. No emulator, phone or rover was used.
+- Device tests on the owner's phone (Nothing A059, Android 17, separate `.devicetest` copy): 272 run, 232 passed, 37 failed, 3 skipped, no app crash. Failures: 17 outdated checks, 9 route-file picker timeouts (cause unknown), 6 need large system font, 4 need a helper app, 1 screenshot timeout. The live T12 test was left out. No rover commands were sent.
 - Three of the removed unit tests covered `ConsolePanels` formatting that still exists but is shown on no screen.
 - Some removed device tests were already out of date before this phase: they looked for tabs and a link chooser the app no longer had.
 
