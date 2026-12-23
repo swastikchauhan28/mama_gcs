@@ -4,7 +4,7 @@ Landscape-only Android ground control station for the Mama autonomous rover. It 
 
 **Do not use this build to operate machinery.** Drive controls and the in-app emergency stop are locked, and the app has no rover command sender. Use an independently verified physical stop.
 
-## Current state (Phase 353, 22 December 2026)
+## Current state (Phase 356, 23 December 2026)
 
 Start with the [current handover](docs/HANDOVER.md) for the latest evidence and open work, and the [hardware record](docs/hardware-integration.md) for answers already supplied about the rover. ArduPilot and MAVLink are no longer part of the intended system.
 
@@ -15,7 +15,7 @@ Start with the [current handover](docs/HANDOVER.md) for the latest evidence and 
 - **Rover software status:** a manual, mutual-TLS `stack_status` check on port 5766. It cannot start or stop anything. See [Phase 335](docs/phase-335-mtls-client.md).
 - **Local planning:** routes, field outlines, coverage previews, GeoJSON/GPX exchange and offline field maps. Nothing is uploaded to the rover. See the [mission-planning walkthrough](docs/mission-planning-walkthrough.md).
 
-The older MAVLink, UDP, BLE and Bluetooth Classic code still compiles, but the app no longer starts those sessions. Its removal is a separate phase.
+Robot health is in the menu and shows the current Zenoh report. The older MAVLink, UDP, TCP, BLE, Bluetooth Classic, VESC, parameter-review and health-history code was removed in [Phase 356](docs/phase-356-remove-unreachable-code.md). Some MAVLink-shaped data types remain until a later phase.
 
 ## Historical feature record (before the Zenoh migration)
 
@@ -147,7 +147,7 @@ Opening a configured UDP socket starts the receive session and accepts datagrams
 
 ## Architecture
 
-Current rover data path: rover ROS 2 bridge → `rover/v1/telemetry` over mutual-TLS Zenoh → bounded parser → in-memory session state → labelled reports on screen. It does not feed `VehicleState`, saved plans or the Drive safety gate. Descriptions below of rover markers, heartbeats and MAVLink sessions apply to the older source.
+Current rover data path: rover ROS 2 bridge → `rover/v1/telemetry` over mutual-TLS Zenoh → bounded parser → in-memory session state → labelled reports on screen. It does not feed `VehicleState`, saved plans or the Drive safety gate. Descriptions below of rover markers, heartbeats and MAVLink sessions are historical; that code is mostly removed.
 
 The map hides the rover marker, heading and track when position is missing or older than the app's five-second diagnostic window, even while heartbeats continue; the operation map labels stale position. This window is not a validated hardware rate or safety threshold. Heartbeat and map-position expiry use monotonic elapsed time; other age displays may still use wall-clock timestamps. See [Phase 92](docs/phase-92-report.md) and [Phase 93](docs/phase-93-report.md).
 
@@ -178,9 +178,8 @@ presentation/    stateless Compose screens/components, navigation, design system
                 lifecycle-aware Dashboard/Settings ViewModels
 domain/          immutable models, repository contracts, use cases
 core/            command outcomes/errors, pure authorization policy
-data/            theme/UDP endpoint DataStore, vehicle repository,
-                local mission draft DataStore, foreground-owned UDP transport,
-                allowlisted MAVLink telemetry session
+data/            settings and local mission draft DataStore, Zenoh receive
+                transport, T12 serial, NTRIP, rover software status
 di/              Hilt bindings
 ```
 

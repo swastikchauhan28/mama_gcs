@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-23 — Phase 356 unreachable code removed
+
+- Done: deleted the old UDP, TCP, BLE, Classic, VESC, MAVLink, parameter-review and health-history code and its tests, and added Robot health to the menu showing the current Zenoh report. The owner approved this and a push to the review branch. See [Phase 356](phase-356-remove-unreachable-code.md).
+- Verification: 267 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were not run; no phone or rover was used.
+- In progress: nothing.
+- Broken or risky: the screens have not been viewed on a device. Older device tests may still fail for reasons that predate this phase. The manifest still declares what the removed connections needed. Earlier entries below that describe MAVLink, UDP, BLE, Classic or parameter screens are history.
+- Next: owner installs the debug build and checks the menu, Robot health, settings and maps. Then Phase 357 (replace `VehicleState`, remove leftover wording, review unused permissions), which needs approval.
+- Do not touch: Drive command gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-22 — Phase 354 offline manual-drive tests
 
 - Done: added a test-source-only manual-drive sender model and fake rover with 17 tests. Commands stream only while the control is held and every condition is known good; any loss stops them until the operator releases and presses again. The owner approved the work and a push to the review branch. See [Phase 354](phase-354-offline-manual-drive.md).

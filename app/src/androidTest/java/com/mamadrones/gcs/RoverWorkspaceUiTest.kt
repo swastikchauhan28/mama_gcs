@@ -70,16 +70,6 @@ class RoverWorkspaceUiTest {
         } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
     }
 
-    @Test fun analyzeMessageInspectorCanOpenWithoutLink() {
-        compose.openWorkspace("message-inspector")
-        compose.onNodeWithText("MAVLink message inspector").assertIsDisplayed()
-        compose.onNodeWithTag("inspector-session").assertTextEquals("NO RECEIVE SESSION")
-        compose.onNodeWithTag("inspector-observed-only").performScrollTo().performClick()
-        compose.onNodeWithTag("inspector-result-count").performScrollTo().assertTextEquals("Message types shown: 0")
-        compose.onNodeWithTag("category-diagnostics").performScrollTo().performClick()
-        compose.onNodeWithText("Vehicle and communication inspection").assertIsDisplayed()
-    }
-
     @Test fun landscapeDaylightWorkspaceAndCategories() {
         val repository = LocalSettingsRepository(compose.activity)
         val previousTheme = runBlocking { repository.preferences.first().theme }
@@ -98,25 +88,11 @@ class RoverWorkspaceUiTest {
             capture("station-main-menu")
             compose.onNodeWithTag("menu-more").performClick()
             compose.onNodeWithText("Rover summary").assertIsDisplayed()
-            compose.onNodeWithTag("category-spray").performScrollTo().performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Pump, nozzles and application flow").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Start spray").performScrollTo().assertIsNotEnabled()
-            capture("station-spray-landscape")
             compose.openWorkspace("general")
             compose.onNodeWithText("Appearance").assertIsDisplayed()
             capture("station-settings-landscape-light")
-            compose.onNodeWithTag("category-settings").performScrollTo().performClick()
-            compose.onNodeWithTag("udp-remote-host").performScrollTo().assertExists()
-            compose.onNodeWithTag("category-classic-bluetooth").performScrollTo().performClick()
-            compose.onNodeWithText("Bluetooth Classic / HC-05").assertIsDisplayed()
-            compose.onNodeWithTag("classic-refresh").performScrollTo().assertIsDisplayed()
-            capture("station-classic-landscape")
             compose.onNodeWithTag("category-map-settings").performScrollTo().performClick()
             compose.onNodeWithText("Offline field maps").performScrollTo().assertIsDisplayed()
-            compose.openWorkspace("diagnostics")
-            compose.onNodeWithTag("category-telemetry").performScrollTo().performClick()
-            compose.onNodeWithText("Vehicle measurements and receive ages").assertIsDisplayed()
-            capture("station-analyze-landscape")
         } finally {
             runBlocking { repository.setTheme(previousTheme) }
             compose.activityRule.scenario.onActivity { it.requestedOrientation = previousOrientation }
@@ -163,9 +139,6 @@ class RoverWorkspaceUiTest {
             compose.openWorkspace("general")
             compose.onNodeWithText("Appearance").assertIsDisplayed()
             capture("station-settings-portrait")
-            compose.openWorkspace("classic-bluetooth")
-            compose.onNodeWithText("Bluetooth Classic / HC-05").assertIsDisplayed()
-            compose.onNodeWithTag("classic-refresh").performScrollTo().assertIsEnabled()
             compose.assertMonitoringOnlySafety()
         } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
     }

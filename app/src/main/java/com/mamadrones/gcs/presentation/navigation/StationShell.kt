@@ -30,7 +30,8 @@ private val vehiclePages = listOf(
 private val analyzePages = listOf(WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
     WorkspacePage("rover-zenoh", "Zenoh telemetry"),
     WorkspacePage("ntrip-caster", "NTRIP"),
-    WorkspacePage("rover-watchdog", "Rover software"))
+    WorkspacePage("rover-watchdog", "Rover software"),
+    WorkspacePage("health", "Robot health"))
 private val settingsPages = listOf(
     WorkspacePage("general", "General"), WorkspacePage("map-settings", "Maps"),
     WorkspacePage("admin", "Accounts & audit"),
@@ -115,6 +116,7 @@ fun StationShell(
                                     WorkspacePage("dashboard", "Operate rover"), WorkspacePage("mission", "Plan route"),
                                     WorkspacePage("more", "Rover configuration"), WorkspacePage("rover-zenoh", "Rover telemetry"),
                                     WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
+                                    WorkspacePage("health", "Robot health"),
                                     WorkspacePage("general", "Application settings"), WorkspacePage("admin", "Accounts & audit"),
                                 ).forEach { page ->
                                     DropdownMenuItem(text = { Text(page.title) }, onClick = {

@@ -11,12 +11,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mamadrones.gcs.domain.model.*
 import com.mamadrones.gcs.presentation.navigation.MamaGcsApp
 import com.mamadrones.gcs.presentation.settings.SettingsUiState
-import com.mamadrones.gcs.presentation.settings.ConnectionUiState
-import com.mamadrones.gcs.data.transport.TransportSessionState
-import com.mamadrones.gcs.data.transport.bluetooth.BleNotifyCharacteristic
-import com.mamadrones.gcs.data.transport.bluetooth.BleReceiveSelection
-import com.mamadrones.gcs.presentation.screens.VescDiscoveryUiState
-import com.mamadrones.gcs.presentation.screens.VescBluetoothDiscoveryScreen
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import org.junit.Rule
 import org.junit.Test
@@ -24,8 +18,6 @@ import java.io.File
 
 class FoundationUiTest {
     @get:Rule val compose = createAndroidComposeRule<FixtureTestActivity>()
-    private val bleCharacteristic = BleNotifyCharacteristic("service", "characteristic", false)
-
     @Test fun encryptedBackupRestoreRemainsAvailableWhenLocalRouteCannotLoad() {
         val plan = mutableStateOf(com.mamadrones.gcs.presentation.mission.MissionPlanUiState(
             loading = false, loadFailed = true,
@@ -108,47 +100,6 @@ class FoundationUiTest {
             com.mamadrones.gcs.presentation.mission.MissionPlanAction.Save, action) }
     }
 
-    @Test fun connectedBleCanStartReceiveThroughAppNavigation() {
-        var selected: BleReceiveSelection? = null
-        compose.setContent {
-            MamaGcsTheme(ThemeMode.DARK) {
-                MamaGcsApp(VehicleState(), SettingsUiState(), {},
-                    vescDiscovery = VescDiscoveryUiState(gattConnected = true, successfulConnections = 1,
-                        selectedDeviceName = "Test radio", notifyCharacteristics = listOf(bleCharacteristic)),
-                    onBleStartMavlinkReceive = { selected = it })
-            }
-        }
-        compose.openWorkspace("vesc-discovery")
-        compose.onNodeWithTag("ble-receive-characteristic").performScrollTo().assertIsEnabled().performClick()
-        compose.runOnIdle { org.junit.Assert.assertNull(selected) }
-        compose.onNodeWithTag("ble-confirm-receive").performClick()
-        compose.runOnIdle { org.junit.Assert.assertEquals(BleReceiveSelection(bleCharacteristic, 1), selected) }
-    }
-
-    @Test fun bleSubscriptionDoesNotClaimBytesOrEnableAnotherSubscription() {
-        compose.setContent {
-            MamaGcsTheme(ThemeMode.DARK) {
-                VescBluetoothDiscoveryScreen(state = VescDiscoveryUiState(gattConnected = true,
-                    selectedDeviceName = "Test radio", receivingFrom = bleCharacteristic,
-                    notifyCharacteristics = listOf(bleCharacteristic, bleCharacteristic.copy(characteristicUuid = "other"))))
-            }
-        }
-        compose.onNodeWithText("SUBSCRIBED · WAITING FOR BYTES").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("ble-receive-other").performScrollTo().assertIsNotEnabled()
-    }
-
-    @Test fun bleConnectingCanBeCancelled() {
-        var cancelled = false
-        compose.setContent {
-            MamaGcsTheme(ThemeMode.DARK) {
-                VescBluetoothDiscoveryScreen(state = VescDiscoveryUiState(gattConnecting = true),
-                    onDisconnectGatt = { cancelled = true })
-            }
-        }
-        compose.onNodeWithTag("ble-disconnect").performScrollTo().assertIsEnabled().performClick()
-        compose.runOnIdle { org.junit.Assert.assertTrue(cancelled) }
-    }
-
     private fun capture(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = requireNotNull(context.getExternalFilesDir("qa")).apply { mkdirs() }
@@ -189,11 +140,11 @@ class FoundationUiTest {
             }
         }
     }
-    private fun launch(vehicle: VehicleState = VehicleState(), connection: ConnectionUiState = ConnectionUiState()) {
+    private fun launch(vehicle: VehicleState = VehicleState()) {
         compose.setContent {
             var theme by remember { mutableStateOf(ThemeMode.DARK) }
             MamaGcsTheme(theme) {
-                MamaGcsApp(vehicle, SettingsUiState(AppPreferences(theme), loading = false), { theme = it }, connection)
+                MamaGcsApp(vehicle, SettingsUiState(AppPreferences(theme), loading = false), { theme = it })
             }
         }
     }
@@ -212,39 +163,6 @@ class FoundationUiTest {
         compose.onNodeWithText("Arm", substring = false).assertIsNotEnabled()
     }
 
-    @Test fun diagnosticsShowsSessionCounters() {
-        launch(connection = ConnectionUiState(session = TransportSessionState(connection = ConnectionState(
-            status = TransportStatus.OPEN, packetStatistics = PacketStatistics(receivedPackets = 1234, transmittedPackets = 0)))))
-        compose.openWorkspace("diagnostics")
-        compose.onNodeWithText("1234").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("NO MAVLINK SESSION").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test fun diagnosticsRetainsClosedBleSessionWithoutShowingLiveVehicleData() {
-        launch(vehicle = VehicleState(mavlinkDiagnostics = MavlinkDiagnostics(
-            linkKind = TelemetryLinkKind.BLE, startedAtEpochMillis = 100,
-            receivedChunks = 77, receivedBytes = 8888, checksumFailures = 3, signedPacketsRejected = 2)))
-        compose.openWorkspace("diagnostics")
-        compose.onNodeWithText("LAST SESSION · BLE · CLOSED").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("8888").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Signed packets rejected").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Do not disable a live rover's signing", substring = true).assertExists()
-        compose.assertMonitoringOnlySafety()
-    }
-
-    @Test fun bleScreenShowsDecoderCountersButNotAnotherTransportsHistory() {
-        var kind by mutableStateOf(TelemetryLinkKind.BLE)
-        compose.setContent {
-            MamaGcsTheme(ThemeMode.DARK) {
-                VescBluetoothDiscoveryScreen(diagnostics = MavlinkDiagnostics(
-                    active = true, linkKind = kind, startedAtEpochMillis = 100, receivedBytes = 5432))
-            }
-        }
-        compose.onNodeWithText("ACTIVE SESSION · BLE").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("5432").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { kind = TelemetryLinkKind.UDP }
-        compose.onNodeWithText("MAVLINK DECODER").assertDoesNotExist()
-    }
     @Test fun initialDashboardDoesNotEnableStop() {
         launch()
         compose.onNodeWithText("Disconnected", substring = true).assertIsDisplayed()
@@ -257,15 +175,11 @@ class FoundationUiTest {
     }
     @Test fun secondaryScreensAndThemeAreReachable() {
         launch()
-        val destinations = listOf("health" to "Vehicle health", "motors" to "VESC drive system", "spray" to "Pump, nozzles and application flow", "hydraulic" to "Pump, valves and pressure", "diagnostics" to "Vehicle and communication inspection", "admin" to "Device accounts and local access history")
+        val destinations = listOf("health" to "Robot health", "admin" to "Device accounts and local access history")
         destinations.forEach { (route, heading) ->
             compose.openWorkspace(route)
             compose.onNodeWithText(heading).assertIsDisplayed()
         }
-        compose.openWorkspace("vesc-discovery")
-        compose.onNodeWithText("BLE MAVLink link").assertIsDisplayed()
-        compose.onNodeWithText("READ-ONLY · NO VEHICLE COMMANDS").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Scan for BLE devices").performScrollTo().assertIsNotEnabled()
         compose.openWorkspace("mission")
         compose.openMissionFiles()
         compose.onNodeWithText("Import route file").performScrollTo().assertIsDisplayed()
@@ -296,14 +210,5 @@ class FoundationUiTest {
         compose.openWorkspace("mission")
         compose.onNodeWithTag("mission-editor").performScrollToNode(hasText("Start mission"))
         compose.onNodeWithText("Start mission").assertIsNotEnabled()
-    }
-    @Test fun transportSettingsDoNotOpenWithoutASavedEndpoint() {
-        launch()
-        compose.onNodeWithTag("connection-shortcut").performClick()
-        compose.onNodeWithText("CHOOSE LINK SETUP").assertIsDisplayed()
-        compose.onNodeWithTag("connection-link-settings").performClick()
-        compose.onNodeWithText("UDP + MAVLINK SESSION").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("udp-open-socket").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("MAVLINK SECURITY").performScrollTo().assertIsDisplayed()
     }
 }

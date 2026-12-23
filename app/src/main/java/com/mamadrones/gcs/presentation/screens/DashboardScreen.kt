@@ -32,27 +32,11 @@ import com.mamadrones.gcs.data.transport.roverZenohAge
 import kotlinx.coroutines.delay
 import com.mamadrones.gcs.presentation.components.*
 import com.mamadrones.gcs.presentation.dashboard.ConsolePanels
-import com.mamadrones.gcs.presentation.dashboard.autopilotWarningAge
 import com.mamadrones.gcs.presentation.dashboard.forDisplay
-import com.mamadrones.gcs.presentation.dashboard.latestAutopilotWarning
-import com.mamadrones.gcs.presentation.dashboard.currentAutopilotWarningReportCount
 import com.mamadrones.gcs.presentation.dashboard.reading
 import com.mamadrones.gcs.presentation.dashboard.severityName
 import com.mamadrones.gcs.presentation.map.VehicleMap
 import java.util.Locale
-
-@Composable
-internal fun rememberBatteryClock(): Long {
-    val now by produceState(android.os.SystemClock.elapsedRealtime()) {
-        while (true) { delay(1_000L); value = android.os.SystemClock.elapsedRealtime() }
-    }
-    return now
-}
-
-private fun aggregateBatteryText(state: VehicleState, now: Long): String =
-    if (BatteryEvidence.freshness(state.battery, state.connected, now) == BatteryFreshness.FRESH)
-        state.battery.percentage?.let { "$it %" } ?: "UNKNOWN"
-    else "UNKNOWN"
 
 /** Map-first operation. Instruments have measured space, leaving attribution unobstructed. */
 @Composable
@@ -66,138 +50,6 @@ fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier:
             else reportedZenohSummary(zenohState, zenohNow),
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                 .testTag("operate-zenoh-summary"), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-/** A received message is historical evidence, not a current fault or readiness verdict. */
-@Composable
-internal fun AutopilotWarningBanner(state: VehicleState, onOpenMessages: () -> Unit) {
-    val message = latestAutopilotWarning(state) ?: return
-    val reportCount = currentAutopilotWarningReportCount(state)
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) { delay(1_000L); value = System.currentTimeMillis() }
-    }
-    // A new message can arrive between ticks; read a fresh clock for that state change.
-    val displayNow = remember(message, now) { System.currentTimeMillis() }
-    val enlargedText = LocalDensity.current.fontScale >= 1.8f
-    Surface(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Open warning history", onClick = onOpenMessages)
-            .testTag("autopilot-warning-banner"),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Text("Autopilot reported ${severityName(message.severity)}", style = MaterialTheme.typography.labelMedium)
-            Text("$reportCount warning report${if (reportCount == 1) "" else "s"} retained (last 50 messages)",
-                style = MaterialTheme.typography.labelSmall)
-            Text(message.text, style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (enlargedText) 4 else 2, overflow = TextOverflow.Ellipsis)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Last reported · ${autopilotWarningAge(message, displayNow)}", style = MaterialTheme.typography.labelSmall)
-                Text("Messages ›", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-/** Keep the primary heading fully visible without scrolling on narrow displays. */
-@Composable
-internal fun RoverInstrumentBar(state: VehicleState, onShowInstruments: () -> Unit) {
-    val live = state.forDisplay()
-    val batteryClock = rememberBatteryClock()
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        BoxWithConstraints(Modifier.fillMaxWidth().testTag("rover-instrument-bar")) {
-            if (maxWidth < 600.dp) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { RoverSpeedMonitorPanel(state, compact = true) }
-                        MoreInstrumentsButton(onShowInstruments)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Instrument("Heading", live.headingDegrees.reading("°"),
-                            Modifier.weight(1f).testTag("rover-heading-reading"))
-                        HeadingInstrument(live.headingDegrees)
-                    }
-                }
-            } else {
-                val enlargedWideText = LocalDensity.current.fontScale >= 1.8f
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RoverSpeedMonitorPanel(state, compact = true, dense = enlargedWideText)
-                        if (enlargedWideText) {
-                            // The fixed compass carries heading. GPS remains visible next to speed;
-                            // battery and other full readings stay in More instead of clipping.
-                            Instrument("GPS / RTK", live.gps.fix.name.replace('_', ' '), Modifier.testTag("rover-gps-reading"))
-                        } else {
-                            Instrument("Heading", live.headingDegrees.reading("°"), Modifier.testTag("rover-heading-reading"))
-                            Instrument("System battery", aggregateBatteryText(state, batteryClock))
-                            Instrument("GPS / RTK", live.gps.fix.name.replace('_', ' '))
-                            // Direction remains in More; this duplicate clipped behind the fixed dial.
-                        }
-                    }
-                    HeadingInstrument(live.headingDegrees)
-                    MoreInstrumentsButton(onShowInstruments)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoreInstrumentsButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag("show-instruments")) {
-        Text("More", style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-fun Instrument(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier.semantics(mergeDescendants = true) {}, color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.small) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
-        }
-    }
-}
-
-/** North-fixed heading dial, not a phone compass. Missing telemetry never draws a north-pointing rover. */
-@Composable
-private fun HeadingInstrument(heading: Double?) {
-    val validHeading = heading?.takeIf { it.isFinite() }
-    val ink = MaterialTheme.colorScheme.onSurfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
-    val enlargedText = LocalDensity.current.fontScale >= 1.8f
-    val dialAlignment = if (enlargedText) Alignment.BottomCenter else Alignment.Center
-    Box(Modifier.width(64.dp).height(if (enlargedText) 96.dp else 64.dp).testTag("rover-heading").semantics(mergeDescendants = true) {
-        contentDescription = validHeading?.let { "Rover heading ${it.reading("degrees")}; north fixed" } ?: "Rover heading unknown"
-    }) {
-        Canvas(Modifier.size(64.dp).align(dialAlignment).padding(5.dp)) {
-            val radius = size.minDimension / 2f
-            drawCircle(ink.copy(alpha = 0.45f), radius, style = Stroke(1.dp.toPx()))
-            repeat(12) { index ->
-                rotate(index * 30f) {
-                    drawLine(ink, Offset(center.x, 0f), Offset(center.x, if (index % 3 == 0) 7.dp.toPx() else 3.dp.toPx()), 1.dp.toPx())
-                }
-            }
-            validHeading?.let {
-                rotate(it.toFloat()) {
-                    val arrow = Path().apply {
-                        moveTo(center.x, center.y - radius * 0.6f)
-                        lineTo(center.x + radius * 0.3f, center.y + radius * 0.4f)
-                        lineTo(center.x, center.y + radius * 0.15f)
-                        lineTo(center.x - radius * 0.3f, center.y + radius * 0.4f)
-                        close()
-                    }
-                    drawPath(arrow, accent)
-                }
-            }
-        }
-        if (validHeading == null) Box(Modifier.size(64.dp).align(dialAlignment), contentAlignment = Alignment.Center) {
-            Text("?", Modifier.testTag("rover-heading-unknown"), style = MaterialTheme.typography.titleMedium)
-        }
-        Text("N", Modifier.align(Alignment.TopCenter).testTag("rover-heading-north"),
-            style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -339,17 +191,4 @@ private fun MapAction(label: String, icon: ConsoleIcon, onClick: () -> Unit) {
                 modifier = Modifier.testTag("map-action-$label"))
         }
     }
-}
-
-@Composable
-fun TelemetryScreen(state: VehicleState, modifier: Modifier = Modifier) = ScreenBody(modifier) {
-    val batteryClock = rememberBatteryClock()
-    ScreenHeader("Telemetry", "Vehicle measurements and receive ages")
-    RoverSpeedMonitorPanel(state)
-    com.mamadrones.gcs.presentation.dashboard.HomePositionCard(state)
-    CardGrid(listOf(
-        ConsolePanels.vehicle(state), ConsolePanels.gps(state), ConsolePanels.position(state),
-        ConsolePanels.battery(state, batteryClock), ConsolePanels.attitude(state), ConsolePanels.systemStatus(state),
-        ConsolePanels.spray(state), ConsolePanels.hydraulic(state), ConsolePanels.motors(state),
-    ))
 }

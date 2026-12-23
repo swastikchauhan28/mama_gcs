@@ -91,6 +91,7 @@ internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components:
 @Composable
 internal fun RoverZenohObservationPanel(state: RoverZenohUiState, modifier: Modifier = Modifier,
     components: Boolean = false) {
-    SubsystemCard(zenohObservation(state, SystemClock.elapsedRealtime(), components),
+    val now = rememberZenohDisplayNow(state.sessionOpen)
+    SubsystemCard(zenohObservation(state, now, components),
         modifier.testTag("zenoh-observation"))
 }
