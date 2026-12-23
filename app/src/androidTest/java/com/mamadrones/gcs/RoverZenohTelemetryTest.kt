@@ -66,7 +66,7 @@ class RoverZenohTelemetryTest {
         compose.onNodeWithTag("rover-zenoh-account").assertIsEnabled()
         compose.onNodeWithTag("rover-zenoh-password").assertIsEnabled()
         compose.onNodeWithTag("rover-zenoh-connect").assertIsNotEnabled()
-        compose.onNodeWithText("This screen never sends drive commands.", substring = true).assertExists()
+        compose.onNodeWithText("This screen sends no commands.", substring = true).assertExists()
     }
 
     @Test fun pinnedSdkRejectsDirectPrivateTrustAndAcceptsPrivateUnixProfile() {

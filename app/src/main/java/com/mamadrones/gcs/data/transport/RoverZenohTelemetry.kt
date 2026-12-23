@@ -12,12 +12,18 @@ data class RoverZenohTelemetry(
     val base: RoverJsonTelemetry,
     val modeSource: String,
     val components: RoverComponentReport?,
+    /** `auto`, `app_only` or `r12_only`; null when missing or unrecognized, which keeps control locked. */
+    val controlOwner: String? = null,
 )
 
 object RoverZenohTelemetryParser {
     const val MAX_BYTES = 4096
+
+    /** Field name confirmed by the rover builder on 2026-12-23. Older rover software omits it. */
+    const val CONTROL_OWNER_FIELD = "control_owner"
+    private val owners = setOf("auto", "app_only", "r12_only")
     private val sources = setOf("init", "sbus_switch", "sbus_override", "tcp_remote",
-        "zenoh_remote", "r12_t12_app", "r12_uart_json", "remote_service", "sbus")
+        "zenoh_remote", "r12_t12_app", "r12_uart_json", "remote_service", "sbus", "sbus_takeover", "esp32_watchdog")
     private val statuses = linkedMapOf(
         "overall" to setOf("OK", "DEGRADED", "FAULT"),
         "imu" to setOf("OK", "DISCONNECTED"),
@@ -28,7 +34,63 @@ object RoverZenohTelemetryParser {
         "ekf" to setOf("OK", "DISCONNECTED"),
     )
 
-    fun parse(payload: ByteArray): RoverZenohTelemetry? {
+    private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
+        CONTROL_OWNER_FIELD)
+    private val fieldName = Regex("[A-Za-z0-9_]{1,40}")
+
+    /**
+     * Names of fields this app does not know, to help identify the control-owner field. A value is
+     * shown only when it is a control-owner word, so coordinates and secrets cannot appear.
+     * Display only: the result never sets the owner or unlocks anything.
+     */
+    fun unknownFields(payload: ByteArray): String? {
+        if (payload.isEmpty() || payload.size > MAX_BYTES) return null
+        return try {
+            val root = JSONObject(String(payload, StandardCharsets.UTF_8))
+            val found = mutableListOf<String>()
+            fun describe(path: String, value: Any?) {
+                val word = (value as? String)?.takeIf { it.lowercase(java.util.Locale.ROOT) in owners }
+                found += if (word == null) path else "$path = $word"
+            }
+            for (name in root.keys().asSequence().filter(fieldName::matches).sorted()) {
+                val value = root.opt(name)
+                val known = if (name == "components") statuses.keys else setOf("lat", "lon", "rtk")
+                if (name !in knownFields) describe(name, value)
+                if (value is JSONObject) value.keys().asSequence().filter(fieldName::matches).sorted()
+                    .filter { name !in knownFields || it !in known }.forEach { describe("$name.$it", value.opt(it)) }
+            }
+            found.take(24).joinToString().ifEmpty { null }
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * Why [parse] refused a message, for display only; it never makes a message acceptable. Only short
+     * status words and the mode number are quoted, so coordinates and secrets cannot appear.
+     */
+    fun rejectReason(payload: ByteArray): String {
+        if (payload.isEmpty() || payload.size > MAX_BYTES) return "message size ${payload.size} bytes"
+        return try {
+            val root = JSONObject(String(payload, StandardCharsets.UTF_8))
+            fun word(value: Any?) = (value as? String)?.takeIf(fieldName::matches) ?: "missing or not a plain word"
+            val found = mutableListOf<String>()
+            for (name in knownFields) if (name != CONTROL_OWNER_FIELD && !root.has(name)) found += "$name is missing"
+            val mode = root.opt("mode") as? Number
+            if (mode == null || mode.toInt() !in RoverJsonTelemetryParser.modes) found += "mode = ${mode?.toInt()}"
+            if (root.opt("mode_source") !in sources) found += "mode_source = ${word(root.opt("mode_source"))}"
+            root.optJSONArray("faults")?.let { list ->
+                for (i in 0 until list.length()) if (list.opt(i) !in RoverJsonTelemetryParser.faults)
+                    found += "fault = ${word(list.opt(i))}"
+            }
+            root.optJSONObject("components")?.takeIf { it.length() > 0 }?.let { raw ->
+                for ((name, allowed) in statuses) if (raw.opt(name) !in allowed)
+                    found += "components.$name = ${word(raw.opt(name))}"
+                for (name in raw.keys()) if (name !in statuses) found += "extra component ${word(name)}"
+            }
+            found.take(12).joinToString().ifEmpty { "a number is missing, out of range, or the time did not advance" }
+        } catch (_: Exception) { "not valid JSON" }
+    }
+
+    fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
         if (payload.isEmpty() || payload.size > MAX_BYTES) return null
         return try {
             val json = StandardCharsets.UTF_8.newDecoder()
@@ -50,10 +112,32 @@ object RoverZenohTelemetryParser {
                 }
                 RoverComponentReport(values)
             }
-            RoverZenohTelemetry(base, source, components)
+            // An unknown owner blocks control but must not hide otherwise valid telemetry.
+            val owner = (root.opt(ownerField) as? String)?.takeIf { it in owners }
+            RoverZenohTelemetry(base, source, components, owner)
         } catch (_: Exception) {
             null
         }
+    }
+}
+
+/** One reply on `rover/v1/ack`. A reply is receipt only; telemetry still decides every state. */
+data class RoverCommandReply(val requestId: String, val command: String, val ok: Boolean, val reason: String)
+
+object RoverCommandReplyParser {
+    private val plainText = Regex("[^A-Za-z0-9 _.,:;()'/=<>+-]")
+
+    fun parse(payload: ByteArray): RoverCommandReply? {
+        if (payload.isEmpty() || payload.size > 1024) return null
+        return try {
+            val root = JSONObject(String(payload, StandardCharsets.UTF_8))
+            val id = root.opt("req_id") as? String ?: return null
+            val command = root.opt("ack") as? String ?: return null
+            val ok = root.opt("ok") as? Boolean ?: return null
+            val text = listOf("msg", "error", "reason").mapNotNull { root.opt(it) as? String }.joinToString(": ")
+            RoverCommandReply(id.take(64), command.replace(plainText, "").take(32), ok,
+                text.replace(plainText, " ").trim().take(160).ifEmpty { "no reason given" })
+        } catch (_: Exception) { null }
     }
 }
 

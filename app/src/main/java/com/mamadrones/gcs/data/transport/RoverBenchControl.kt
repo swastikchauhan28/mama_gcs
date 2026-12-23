@@ -1,0 +1,416 @@
+package com.mamadrones.gcs.data.transport
+
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.abs
+
+/** Bench-only limits. The turn limit is an app choice, not a rover-approved value. */
+const val BENCH_MAX_SPEED_MPS = 0.35
+const val BENCH_MAX_TURN_RADPS = 0.5
+
+/** [toString] leaves out the payload because it carries the command token. */
+internal class RoverBenchCommand(val key: String, val payload: String) {
+    override fun toString() = "RoverBenchCommand($key)"
+}
+
+/** The parts of one telemetry report that decide whether a command may be sent. */
+internal data class RoverBenchReport(
+    val receivedAtMs: Long,
+    val mode: Int,
+    val armed: Boolean,
+    val estop: Boolean,
+    val esp32Ok: Boolean,
+    val controlOwner: String?,
+) {
+    companion object {
+        fun from(report: RoverZenohTelemetry, receivedAtMs: Long) = RoverBenchReport(
+            receivedAtMs, report.base.mode, report.base.armed,
+            // Any one of these stop indications is enough to block.
+            estop = report.base.estop || report.base.mode == 255 ||
+                report.base.faults.any { it == "ESTOP_ACTIVE" || it == "ESP32_USB_LOST_LATCHED" },
+            esp32Ok = report.components?.values?.get("esp32") == "OK",
+            controlOwner = report.controlOwner,
+        )
+    }
+}
+
+/**
+ * [sendsZero]: end a running stream with one zero command.
+ * [disarms]: ask the rover to disarm if this session armed it. Neither happens after an E-stop or a
+ * change of owner, because the rover or the R12 operator is then in charge.
+ */
+enum class RoverBenchBlock(val text: String, internal val sendsZero: Boolean, internal val disarms: Boolean) {
+    NO_REPORT("No rover telemetry", true, true),
+    STALE_REPORT("Rover telemetry is over 1 second old", true, true),
+    ESTOP("The rover reports an emergency stop", false, false),
+    OWNER_UNKNOWN("The rover does not report who has control", false, false),
+    NOT_OWNER("The rover does not report app_only control", false, false),
+    ESP32_LOST("The ESP32 motor controller is not reported OK", false, true),
+    NOT_MANUAL("The rover is not in Manual mode", false, false),
+    NOT_ARMED("The rover is not armed", false, false),
+    NOT_ARMED_HERE("The rover was armed elsewhere. Disarm it, then arm it here", false, false),
+    INVALID_INPUT("Drive input is outside the bench limits", true, false),
+    APP_STALLED("The app paused while driving", true, false),
+    LEFT_SCREEN("The Drive screen was closed or paused", true, true),
+    OPERATOR_LOCKED("Locked by the operator", true, true),
+    SESSION_CLOSED("The rover connection closed", true, true),
+}
+
+data class RoverBenchStatus(
+    val unlocked: Boolean = false,
+    /** Why the rover link cannot be used now; null only when every link condition holds. */
+    val linkBlock: RoverBenchBlock? = RoverBenchBlock.NO_REPORT,
+    val reportedArmed: Boolean = false,
+    val reportedManual: Boolean = false,
+    /** The rover reports `auto` and everything else is in order, so app control may be requested. */
+    val reportedAuto: Boolean = false,
+    val canTakeControl: Boolean = false,
+    val canArm: Boolean = false,
+    /** Why driving is refused now; null only when a held control may move the rover. */
+    val driveBlock: RoverBenchBlock? = RoverBenchBlock.NO_REPORT,
+    val driving: Boolean = false,
+    val message: String = "Locked. Nothing is sent to the rover.",
+    /** The rover's own reason for refusing this session's last refused request. Display only. */
+    val refusal: String? = null,
+) {
+    val canDrive: Boolean get() = unlocked && driveBlock == null
+    val canUnlock: Boolean get() = linkBlock == null || reportedAuto
+}
+
+/**
+ * Wheels-off bench control. This class decides what may be sent; it opens no connection itself.
+ *
+ * Invariants:
+ * - Locked at construction and after any lost link condition. Only [unlock] unlocks it.
+ * - Motion is streamed only while a control is held. A lost condition stops it until release.
+ * - Unknown always means no. In particular, a missing control owner blocks everything.
+ * - The only control owner it ever requests is `app_only`, on a tap, from `auto`, while disarmed.
+ *   It never asks while the R12 has control, and never releases or retries the request.
+ *
+ * App checks cannot replace the rover's own command timeout or the physical E-stop.
+ * Callers must serialize access and send the returned commands in order.
+ */
+internal class RoverBenchControl(
+    private val requestPrefix: String = UUID.randomUUID().toString().take(8),
+) {
+    private var token: String? = null
+    private var report: RoverBenchReport? = null
+    private var message = RoverBenchStatus().message
+    private var sequence = 0L
+    private var refusal: Pair<String, String>? = null
+
+    private var ownerSentAtMs: Long? = null
+    // Set once app_only is seen in this unlocked session; losing it afterwards always locks.
+    private var hadControl = false
+    private var armSentAtMs: Long? = null
+    private var armedHere = false
+
+    // Kept apart from [token] so that a locked session can only finish its own disarm.
+    private var disarmToken: String? = null
+    private var disarmStartedAtMs = 0L
+    private var disarmLastSentAtMs = 0L
+
+    private var holder: String? = null
+    private var latched = false
+    private var streaming = false
+    private var vx = 0.0
+    private var omega = 0.0
+    private var lastSentMs: Long? = null
+    private var lastTickMs: Long? = null
+
+    fun status(nowMs: Long): RoverBenchStatus {
+        val link = linkBlock(nowMs)
+        val current = report.takeIf { link != RoverBenchBlock.NO_REPORT && link != RoverBenchBlock.STALE_REPORT }
+        val unlocked = token != null
+        return RoverBenchStatus(
+            unlocked = unlocked,
+            linkBlock = link,
+            reportedArmed = current?.armed == true,
+            reportedManual = current?.mode == MODE_MANUAL,
+            reportedAuto = offersControl(nowMs),
+            canTakeControl = unlocked && takeControlBlock(nowMs) == null,
+            canArm = unlocked && armBlock(nowMs) == null,
+            driveBlock = driveBlock(nowMs),
+            driving = streaming,
+            message = message,
+            refusal = refusal?.let { "${it.first}: ${it.second}" },
+        )
+    }
+
+    /** Keeps a refusal until the same command is accepted. It never changes what may be sent. */
+    fun observeReply(reply: RoverCommandReply) {
+        if (!reply.requestId.startsWith("$requestPrefix-")) return
+        if (!reply.ok) refusal = reply.command to (token?.let { reply.reason.replace(it, "[hidden]") } ?: reply.reason)
+        else if (refusal?.first == reply.command && reply.command != "arm") refusal = null
+    }
+
+    fun observe(value: RoverBenchReport, nowMs: Long): List<RoverBenchCommand> {
+        report = value
+        if (token != null && value.controlOwner == "app_only") {
+            if (ownerSentAtMs != null) message = "The rover reports app control."
+            ownerSentAtMs = null
+            hadControl = true
+        }
+        val armSent = armSentAtMs
+        if (armSent != null && value.armed && value.receivedAtMs > armSent) {
+            armSentAtMs = null
+            armedHere = true
+            message = "The rover reports armed."
+        } else if (armSent == null && !value.armed) {
+            armedHere = false
+        }
+        return checkLink(nowMs)
+    }
+
+    /** The token stays in memory only and is dropped on every lock. */
+    fun unlock(candidate: String, nowMs: Long): Boolean {
+        if (token != null) return false
+        val refusal = when {
+            disarmToken != null -> "Wait for the disarm request to finish."
+            // Refusing quotes, backslashes and control characters keeps the JSON payload unambiguous.
+            candidate.length !in 1..128 || candidate.any { it !in ' '..'~' || it == '"' || it == '\\' } ->
+                "Enter a valid rover command token."
+            else -> linkBlock(nowMs)?.takeUnless { offersControl(nowMs) }?.text
+        }
+        if (refusal != null) { message = refusal; return false }
+        token = candidate
+        hadControl = linkBlock(nowMs) == null
+        message = if (hadControl) "Unlocked for a wheels-off bench test."
+            else "Unlocked. The rover is in auto: take app control before arming."
+        return true
+    }
+
+    fun lock(reason: RoverBenchBlock, nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        val commands = mutableListOf<RoverBenchCommand>()
+        commands += endStream(reason.sendsZero)
+        if (reason.disarms && (armedHere || armSentAtMs != null)) commands += startDisarm(held, nowMs)
+        token = null
+        armSentAtMs = null
+        ownerSentAtMs = null
+        hadControl = false
+        armedHere = false
+        // A finger still on a control must not start motion after a later unlock.
+        latched = holder != null
+        message = "Locked: ${reason.text}."
+        return commands
+    }
+
+    /** The connection is going away, so there is no later chance to retry a disarm. */
+    fun sessionClosed(nowMs: Long): List<RoverBenchCommand> {
+        val commands = lock(RoverBenchBlock.SESSION_CLOSED, nowMs)
+        disarmToken = null
+        report = null
+        lastTickMs = null
+        return commands
+    }
+
+    fun takeControl(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        takeControlBlock(nowMs)?.let { message = it; return emptyList() }
+        ownerSentAtMs = nowMs
+        message = "App control requested. Waiting for the rover to report app_only."
+        return listOf(command(held, "set_source", "\"source\":\"app_only\""))
+    }
+
+    fun arm(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        armBlock(nowMs)?.let { message = it; return emptyList() }
+        armSentAtMs = nowMs
+        refusal = null
+        message = "Arm requested. Waiting for the rover to report armed."
+        return listOf(command(held, "arm", "\"arm\":true"))
+    }
+
+    fun disarm(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        val commands = endStream(sendsZero = true) + startDisarm(held, nowMs)
+        latched = holder != null
+        armSentAtMs = null
+        message = "Disarm requested. Waiting for the rover to report disarmed."
+        return commands
+    }
+
+    fun manualMode(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        if (linkBlock(nowMs) != null || disarmToken != null) return emptyList()
+        message = "Manual mode requested. Waiting for the rover to report it."
+        return listOf(command(held, "set_mode", "\"mode\":$MODE_MANUAL"))
+    }
+
+    /** One control at a time: a second finger is ignored rather than mixed in. */
+    fun hold(id: String, forwardMps: Double, turnRadps: Double) {
+        if (token == null || (holder != null && holder != id)) return
+        holder = id
+        vx = forwardMps
+        omega = turnRadps
+    }
+
+    /** Release is the only way to clear a latched stop. */
+    fun release(id: String): List<RoverBenchCommand> {
+        if (holder != id) return emptyList()
+        holder = null
+        latched = false
+        vx = 0.0
+        omega = 0.0
+        return endStream(sendsZero = true)
+    }
+
+    /** Sends at most one motion command per call, so a late tick cannot cause a burst. */
+    fun tick(nowMs: Long): List<RoverBenchCommand> {
+        val gap = lastTickMs?.let { nowMs - it }
+        lastTickMs = nowMs
+        val commands = mutableListOf<RoverBenchCommand>()
+        commands += checkLink(nowMs)
+        commands += continueDisarm(nowMs)
+        val held = token ?: return commands
+
+        ownerSentAtMs?.let { sent ->
+            if (nowMs - sent >= CONFIRM_MS) {
+                ownerSentAtMs = null
+                message = "The rover did not report app control."
+            }
+        }
+
+        armSentAtMs?.let { sent ->
+            if (nowMs - sent >= CONFIRM_MS) {
+                // Withdraw the request so that it cannot take effect unnoticed later.
+                armSentAtMs = null
+                commands += startDisarm(held, nowMs)
+                message = "The rover did not report armed. Check that R12 CH5 is high, then try again."
+            }
+        }
+
+        if (holder == null || latched) return commands
+        val block = if (streaming && gap != null && gap !in 0..MAX_TICK_GAP_MS) RoverBenchBlock.APP_STALLED
+            else driveBlock(nowMs)
+        if (block != null) {
+            commands += endStream(block.sendsZero)
+            latched = true
+            message = "Stopped: ${block.text}. Release the control before driving again."
+            return commands
+        }
+        if (lastSentMs?.let { nowMs - it < SEND_PERIOD_MS } == true) return commands
+        lastSentMs = nowMs
+        streaming = true
+        message = "Driving. Release to stop."
+        commands += motion(held, vx, omega)
+        return commands
+    }
+
+    private fun checkLink(nowMs: Long): List<RoverBenchCommand> =
+        if (token == null || (!hadControl && offersControl(nowMs))) emptyList()
+        else linkBlock(nowMs)?.let { lock(it, nowMs) }.orEmpty()
+
+    /** True only when `auto` ownership is the single reason the link cannot be used. */
+    private fun offersControl(nowMs: Long): Boolean {
+        val current = report ?: return false
+        return current.controlOwner == "auto" && linkBlock(nowMs) == RoverBenchBlock.NOT_OWNER && current.esp32Ok
+    }
+
+    private fun takeControlBlock(nowMs: Long): String? = when {
+        !offersControl(nowMs) -> linkBlock(nowMs)?.text ?: "The app already has control."
+        ownerSentAtMs != null || disarmToken != null -> "Wait for the last request to finish."
+        report?.armed != false -> "Disarm the rover before taking control."
+        else -> null
+    }
+
+    private fun linkBlock(nowMs: Long): RoverBenchBlock? {
+        val current = report ?: return RoverBenchBlock.NO_REPORT
+        return when {
+            nowMs - current.receivedAtMs !in 0..MAX_REPORT_AGE_MS -> RoverBenchBlock.STALE_REPORT
+            current.estop -> RoverBenchBlock.ESTOP
+            current.controlOwner == null -> RoverBenchBlock.OWNER_UNKNOWN
+            current.controlOwner != "app_only" -> RoverBenchBlock.NOT_OWNER
+            !current.esp32Ok -> RoverBenchBlock.ESP32_LOST
+            else -> null
+        }
+    }
+
+    private fun armBlock(nowMs: Long): String? {
+        val current = report
+        return when {
+            linkBlock(nowMs) != null || current == null -> linkBlock(nowMs)?.text
+            armSentAtMs != null || disarmToken != null -> "Wait for the last request to finish."
+            current.armed -> RoverBenchBlock.NOT_ARMED_HERE.text
+            current.mode !in setOf(MODE_DISARMED, MODE_MANUAL) -> RoverBenchBlock.NOT_MANUAL.text
+            else -> null
+        }
+    }
+
+    private fun driveBlock(nowMs: Long): RoverBenchBlock? {
+        linkBlock(nowMs)?.let { return it }
+        val current = report ?: return RoverBenchBlock.NO_REPORT
+        return when {
+            !current.armed || disarmToken != null -> RoverBenchBlock.NOT_ARMED
+            !armedHere -> RoverBenchBlock.NOT_ARMED_HERE
+            current.mode != MODE_MANUAL -> RoverBenchBlock.NOT_MANUAL
+            !vx.isFinite() || !omega.isFinite() ||
+                abs(vx) > BENCH_MAX_SPEED_MPS || abs(omega) > BENCH_MAX_TURN_RADPS -> RoverBenchBlock.INVALID_INPUT
+            else -> null
+        }
+    }
+
+    private fun startDisarm(held: String, nowMs: Long): RoverBenchCommand {
+        disarmToken = held
+        disarmStartedAtMs = nowMs
+        disarmLastSentAtMs = nowMs
+        return command(held, "arm", "\"arm\":false")
+    }
+
+    /** Repeats a disarm until telemetry confirms it, another owner takes over, or time runs out. */
+    private fun continueDisarm(nowMs: Long): List<RoverBenchCommand> {
+        val held = disarmToken ?: return emptyList()
+        val fresh = report?.takeIf { nowMs - it.receivedAtMs in 0..MAX_REPORT_AGE_MS && it.receivedAtMs > disarmStartedAtMs }
+        return when {
+            // The rover clears a latched USB-loss stop on arm=false, so a retry must not reach it.
+            // This check comes first because a latched rover also reports disarmed.
+            fresh != null && fresh.estop -> { disarmToken = null; emptyList() }
+            fresh != null && !fresh.armed -> {
+                disarmToken = null
+                message = "The rover reports disarmed."
+                emptyList()
+            }
+            fresh != null && fresh.controlOwner != "app_only" -> { disarmToken = null; emptyList() }
+            nowMs - disarmStartedAtMs >= CONFIRM_MS -> {
+                disarmToken = null
+                message = "Disarm was not confirmed. Use the R12 E-stop."
+                emptyList()
+            }
+            nowMs - disarmLastSentAtMs >= DISARM_RETRY_MS -> {
+                disarmLastSentAtMs = nowMs
+                listOf(command(held, "arm", "\"arm\":false"))
+            }
+            else -> emptyList()
+        }
+    }
+
+    /** A zero only ends a stream that was running; it is never sent unprompted. */
+    private fun endStream(sendsZero: Boolean): List<RoverBenchCommand> {
+        val wasStreaming = streaming
+        streaming = false
+        lastSentMs = null
+        val held = token
+        return if (wasStreaming && sendsZero && held != null) listOf(motion(held, 0.0, 0.0)) else emptyList()
+    }
+
+    private fun motion(held: String, forward: Double, turn: Double) = command(held, "manual",
+        "\"vx\":%.3f,\"vy\":0.000,\"omega\":%.3f".format(Locale.ROOT, forward, turn))
+
+    /** Request IDs carry a random prefix because the rover rejects IDs it has already seen. */
+    private fun command(held: String, name: String, fields: String): RoverBenchCommand {
+        sequence++
+        return RoverBenchCommand("rover/v1/cmd/$name",
+            "{\"cmd\":\"$name\",\"token\":\"$held\",$fields,\"req_id\":\"$requestPrefix-$sequence\"}")
+    }
+
+    private companion object {
+        const val MODE_DISARMED = 0
+        const val MODE_MANUAL = 1
+        const val SEND_PERIOD_MS = 100L
+        const val MAX_TICK_GAP_MS = 300L
+        const val MAX_REPORT_AGE_MS = 1_000L
+        const val CONFIRM_MS = 3_000L
+        const val DISARM_RETRY_MS = 500L
+    }
+}

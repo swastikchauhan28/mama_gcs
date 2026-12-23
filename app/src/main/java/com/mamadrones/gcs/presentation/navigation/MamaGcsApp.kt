@@ -53,6 +53,7 @@ fun MamaGcsApp(
     val appContext = LocalContext.current.applicationContext
     val sharedZenohModel = roverZenohModel ?: remember(appContext) { RoverZenohTelemetryViewModel(appContext) }
     val zenohState by sharedZenohModel.state.collectAsStateWithLifecycle()
+    val benchState by sharedZenohModel.benchState.collectAsStateWithLifecycle()
     val t12Model = remember(appContext) { T12BluetoothReceiveViewModel(appContext) }
     DisposableEffect(t12Model) { onDispose { t12Model.disconnect() } }
     val t12State by t12Model.state.collectAsStateWithLifecycle()
@@ -108,7 +109,8 @@ fun MamaGcsApp(
                                 workingDraft = missionPlan.draft)
                         }
                         composable("control") { ControlScreen(vehicle, zenohState = zenohState,
-                            onZenohDetails = { navigate("rover-zenoh") }) }
+                            onZenohDetails = { navigate("rover-zenoh") },
+                            bench = benchState, benchActions = sharedZenohModel.benchActions) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
                         composable("more") { MoreScreen(zenohState, onNavigate = navigate, t12State = t12State) }
                         composable("capabilities") { CapabilityGuideScreen() }

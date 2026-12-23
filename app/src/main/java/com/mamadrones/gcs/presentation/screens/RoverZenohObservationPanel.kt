@@ -65,7 +65,7 @@ internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components:
             RoverZenohAge.STALE -> "STALE · VALUES HIDDEN"
             RoverZenohAge.FRESH -> "WAITING FOR VALID REPORT"
             RoverZenohAge.LOST -> "NO CURRENT TELEMETRY"
-        }, emptyList(), "No retained value is presented as live. Rover commands remain locked.")
+        }, emptyList(), "No retained value is presented as live. Rover commands stay locked without current telemetry.")
 
     val base = report.base
     val mode = when (base.mode) {

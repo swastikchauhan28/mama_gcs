@@ -36,7 +36,7 @@ fun CapabilityGuideScreen() = ScreenBody {
     ))
     CapabilitySection("UNAVAILABLE FOR ROVER CONTROL", listOf(
         "Mission execution" to "The app saves local plans but does not upload or start a rover mission.",
-        "Movement and equipment" to "Drive, arm, mode, motor, spray and hydraulic commands are disabled. The app cannot provide an emergency stop.",
+        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for wheels-off tests, and are locked by default. Field driving, missions, spray and hydraulic commands are disabled. The app cannot provide an emergency stop.",
     ))
     Text(
         "For current validation evidence and open work, consult the project handover before a release decision.",

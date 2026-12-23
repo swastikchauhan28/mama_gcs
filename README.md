@@ -2,13 +2,13 @@
 
 Landscape-only Android ground control station for the Mama autonomous rover. It receives rover telemetry over Zenoh from the rover's ROS 2 system. Kotlin · Compose · Material 3 · Hilt · offline-first planning.
 
-**Do not use this build to operate machinery.** Drive controls and the in-app emergency stop are locked, and the app has no rover command sender. Use an independently verified physical stop.
+**Do not use this build to operate machinery.** Driving on the ground and the in-app emergency stop are locked. Bench control on Drive can arm and drive for wheels-off tests only; it starts locked and needs the rover command token ([Phase 357](docs/phase-357-bench-control.md)). Use an independently verified physical stop.
 
 ## Current state (Phase 356, 23 December 2026)
 
 Start with the [current handover](docs/HANDOVER.md) for the latest evidence and open work, and the [hardware record](docs/hardware-integration.md) for answers already supplied about the rover. ArduPilot and MAVLink are no longer part of the intended system.
 
-- **Secure Zenoh telemetry:** Systems → Secure TCP · Zenoh opens a manual, receive-only session on port 7447 with mutual TLS and account sign-in. Certificates and credentials are entered for the session and are not saved. Monitoring can continue in the background with a notification. See [Phase 341](docs/phase-341-private-zenoh-receiver.md) and [Phase 351](docs/phase-351-zenoh-background-monitoring.md).
+- **Secure Zenoh telemetry:** Systems → Secure TCP · Zenoh opens a manual telemetry session on port 7447 with mutual TLS and account sign-in. Certificates and credentials are entered for the session and are not saved. Monitoring can continue in the background with a notification. See [Phase 341](docs/phase-341-private-zenoh-receiver.md) and [Phase 351](docs/phase-351-zenoh-background-monitoring.md).
 - **Rover reports:** Operate, Map, Drive and Robot Health show recent reported values and clear them when stale. The map point is an unverified report: GPS source age and physical position are not established. Battery is unavailable. See [Phase 352](docs/phase-352-zenoh-operate-map.md).
 - **T12 Bluetooth:** a receive-only link to a paired T12 that counts serial bytes. It does not decode rover data. Only one of T12 and Zenoh can be open at a time. See [Phase 344](docs/phase-344-rover-connection-choice.md).
 - **NTRIP:** receives and validates RTCM corrections from a caster. Delivery to the rover is unavailable until the rover's correction format is confirmed. See [Phase 334](docs/phase-334-legacy-removal.md).

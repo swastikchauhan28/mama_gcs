@@ -1,5 +1,15 @@
 # Current handover
 
+## 2026-12-23 — Phase 357 bench-only arm and drive
+
+- Done: added a bench control to Drive that can arm, disarm, set Manual mode and drive while held, up to 0.35 m/s. It is locked at every launch and needs a wheels-off confirmation, the rover command token and a 2-second hold. The owner approved the build. See [Phase 357](phase-357-bench-control.md).
+- Verification: 289 JVM tests, 0 failures; lint 0 errors, 28 warnings; debug and device-test APKs build. Tests used an in-memory fake rover. The panel has not been seen on a phone, and nothing was sent to a rover.
+- Update, same day: the control-owner field is set, a **Take app control** button was approved and added, and the app shows why the rover refuses a request. The owner armed the rover from the app and reported Forward, Reverse, Left and Right working with the wheels off the ground. The owner asked for a commit and push.
+- In progress: nothing.
+- Broken or risky: stop on release and the R12 E-stop during app drive are **not confirmed**, and turning may be too weak at low speed. The builder items the owner reports done have no written results. A quick ESP32 replug can go unseen by the app, so the rover itself must latch that stop.
+- Next: with the wheels off the ground, confirm stop on release and the R12 E-stop while driving, then the remaining checks in Phase 357. Driving on the ground needs the builder's agreement and separate approval. The cleanup planned as Phase 357 is now Phase 358 and needs approval.
+- Do not touch: the 12 `DriveSafetyGate` checks for driving on the ground, the limits on `set_source`, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-23 — Phase 356 unreachable code removed
 
 - Done: deleted the old UDP, TCP, BLE, Classic, VESC, MAVLink, parameter-review and health-history code and its tests, and added Robot health to the menu showing the current Zenoh report. The owner approved this and a push to the review branch. See [Phase 356](phase-356-remove-unreachable-code.md).

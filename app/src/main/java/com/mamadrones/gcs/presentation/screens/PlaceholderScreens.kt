@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import com.mamadrones.gcs.core.security.DriveSafetyGate
+import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.domain.model.VehicleState
 import com.mamadrones.gcs.domain.model.MissionDraft
 import com.mamadrones.gcs.domain.model.AccessState
@@ -128,7 +129,8 @@ fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Un
 }
 @Composable
 fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
-    zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {}) {
+    zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {},
+    bench: RoverBenchStatus? = null, benchActions: RoverBenchActions = RoverBenchActions()) {
     val assessment = DriveSafetyGate.assess()
     val zenohNow = rememberZenohDisplayNow(zenohState?.sessionOpen == true)
     val reportedPosition = reportedZenohPosition(zenohState, zenohNow)
@@ -139,7 +141,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
         if (wideDrive) {
             Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScreenHeader("Rover operations", "Live map and drive telemetry · commands locked")
+                    ScreenHeader("Rover operations", if (bench?.unlocked == true) "Live map · bench control unlocked" else "Live map and drive telemetry · commands locked")
                     Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                         VehicleMap(mapState, Modifier.fillMaxSize(),
                             reportedZenohPosition = reportedPosition)
@@ -157,20 +159,22 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                         Modifier.fillMaxWidth(), tag = "drive-zenoh-status")
                     if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
                     if (zenohState == null) DriveStatusPanel(state)
-                    DriveLockPanel(assessment.blockers.size)
-                    UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
+                    if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth())
+                    DriveLockPanel(assessment.blockers.size, bench != null)
+                    if (bench == null) UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                     SafetyGatePanel(assessment.checks)
                 }
             }
         } else {
             ScreenBody(Modifier.fillMaxSize()) {
-                ScreenHeader("Rover operations", "Drive monitor · commands locked")
+                ScreenHeader("Rover operations", if (bench?.unlocked == true) "Bench control unlocked" else "Drive monitor · commands locked")
                 if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                     tag = "drive-zenoh-status")
                 if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
                 EmergencyStopButton(Modifier.fillMaxWidth())
-                DriveLockPanel(assessment.blockers.size)
-                UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
+                if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth())
+                DriveLockPanel(assessment.blockers.size, bench != null)
+                if (bench == null) UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                 TextButton(onClick = { showChecks = !showChecks }, modifier = Modifier.heightIn(min = 48.dp).testTag("drive-safety-details")) {
                     Text(if (showChecks) "Hide safety requirements" else "Why locked? · ${assessment.blockers.size} unverified requirements")
                 }
@@ -184,8 +188,11 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
 }
 
 @Composable
-private fun DriveLockPanel(unverifiedRequirements: Int) {
-    Notice(
+private fun DriveLockPanel(unverifiedRequirements: Int, benchAvailable: Boolean) {
+    if (benchAvailable) Notice(
+        "FIELD DRIVING LOCKED",
+        "Bench control is for wheels-off tests only. $unverifiedRequirements requirements for driving on the ground remain unverified. The app is not an emergency stop.",
+    ) else Notice(
         "DRIVE LOCKED · MONITORING ONLY",
         "Command transmission and deadman control are not implemented. $unverifiedRequirements drive-safety requirements remain unverified. The app cannot stop the rover. Verify an independent physical stop on this rover before operation.",
     )
@@ -212,7 +219,7 @@ private fun SafetyGatePanel(checks: List<com.mamadrones.gcs.core.security.DriveS
         title = "DRIVE SAFETY GATE",
         status = "LOCKED · ${checks.count { !it.satisfied }} REQUIRED",
         rows = checks.map { it.requirement.description to if (it.satisfied) "VERIFIED" else "REQUIRED" },
-        note = "These checks are not user-overridable. No trusted evidence provider or command route is connected.",
+        note = "These checks are not user-overridable. They cover driving on the ground. Bench control does not satisfy or change them.",
     ))
 }
 
@@ -367,7 +374,7 @@ private fun AccountManagement(
     onClearMessage: () -> Unit,
 ) {
     var role by rememberSaveable { mutableStateOf(UserRole.OPERATOR) }
-    Notice("ROLE POLICY", "Operator accounts are intended for operations; viewer accounts are monitor-only. Current enforced actions are local account management and administrator-only UDP peer configuration. No vehicle commands are implemented.")
+    Notice("ROLE POLICY", "Operator accounts are intended for operations; viewer accounts are monitor-only. Current enforced actions are local account management and administrator-only UDP peer configuration. Bench control on Drive needs the rover command token and does not check these roles.")
     Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Local accounts · ${access.accounts.size}/50", style = MaterialTheme.typography.titleMedium)
@@ -430,9 +437,9 @@ private fun AccountManagement(
 @Composable
 private fun PermissionSummary(role: UserRole) {
     val permissions = when (role) {
-        UserRole.ADMIN -> "Local account management and UDP peer configuration. Vehicle command permissions are not active."
-        UserRole.OPERATOR -> "No vehicle commands are active. Operations are monitoring-only in this build."
-        UserRole.VIEWER -> "Monitor-only role. No vehicle commands are active."
+        UserRole.ADMIN -> "Local account management and UDP peer configuration. This role does not control bench commands."
+        UserRole.OPERATOR -> "Monitoring. This role does not control bench commands."
+        UserRole.VIEWER -> "Monitor-only role. Bench control is protected by the rover command token, not by this role."
     }
     Notice("YOUR PERMISSIONS", permissions)
 }

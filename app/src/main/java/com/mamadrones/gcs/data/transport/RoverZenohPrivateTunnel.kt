@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 
-/** One foreground, receive-only Zenoh connection through an app-private Unix socket.
+/** One Zenoh connection through an app-private Unix socket.
  *
  * The local socket carries the pinned SDK's Zenoh bytes only from this app UID. The remote
  * socket uses a trust store containing only the selected rover CA and the selected client key.
@@ -120,7 +120,7 @@ internal class RoverZenohPrivateTunnel(
             if (closing.get()) return
             uplink = thread(name = "rover-zenoh-private-uplink") {
                 pump(accepted.inputStream, verified.outputStream, bytesToRover, "uplink")
-                // A local write-half close need not end the receive-only stream. Keep reading
+                // A local write-half close need not end the telemetry stream. Keep reading
                 // the verified TLS peer until it closes or the foreground owner disconnects.
             }
             pump(verified.inputStream, accepted.outputStream, bytesFromRover, "downlink")

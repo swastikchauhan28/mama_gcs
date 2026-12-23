@@ -221,14 +221,22 @@ class SyntheticManualDriveTest {
         }
     }
 
-    @Test fun productionHasNoRoverCommandKeyAndDriveStaysLocked() {
+    @Test fun onlyBenchControlHoldsACommandKeyAndFieldDrivingStaysLocked() {
         val main = File("src/main/java")
         assertTrue("run from the app module", main.isDirectory)
         val hits = main.walkTopDown().filter { it.extension == "kt" }.filter { file ->
             val text = file.readText()
             "rover/v1/cmd" in text || "declarePublisher" in text || "ManualDriveSender" in text
         }.map { it.name }.toList()
-        assertEquals(emptyList<String>(), hits)
+        assertEquals(listOf("RoverBenchControl.kt"), hits)
+        val senders = main.walkTopDown().filter { it.extension == "kt" && ".put(KeyExpr" in it.readText() }
+            .map { it.name }.toList()
+        assertEquals(listOf("RoverZenohTelemetryScreen.kt"), senders)
+        // The owner approved one request only: app_only, on a tap, from auto, while disarmed.
+        val setsSource = main.walkTopDown().filter { it.extension == "kt" }
+            .flatMap { file -> file.readLines().filter { "set_source" in it }.map { file.name to it.trim() } }.toList()
+        assertEquals(listOf("RoverBenchControl.kt" to
+            "return listOf(command(held, \"set_source\", \"\\\"source\\\":\\\"app_only\\\"\"))"), setsSource)
         assertEquals(12, DriveSafetyGate.assess().blockers.size)
         assertFalse(DriveSafetyGate.assess().mayAcceptDriveIntent)
     }
