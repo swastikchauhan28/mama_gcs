@@ -70,7 +70,6 @@ fun MamaGcsApp(
         LocalBasemapStyle provides settings.preferences.basemap,
         LocalMapSettingsNavigation provides { navigate("map-settings") },
     ) {
-    // The warning entry is still the Diagnostics workspace; only its initial presentation differs.
     StationShell(vehicle, route,
         navigate, onVehicleDetails = { showVehicles = true }, zenohState = zenohState, t12State = t12State) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
