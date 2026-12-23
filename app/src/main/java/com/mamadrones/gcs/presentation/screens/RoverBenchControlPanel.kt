@@ -30,6 +30,8 @@ const val BENCH_UNLOCK_HOLD_MS = 2_000L
 data class RoverBenchActions(
     val unlock: (String) -> Unit = {},
     val lock: () -> Unit = {},
+    /** The token is used only while locked. */
+    val emergencyStop: (String) -> Unit = {},
     /** The panel was closed or paused. */
     val leave: () -> Unit = {},
     val takeControl: () -> Unit = {},
@@ -65,6 +67,11 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 style = MaterialTheme.typography.titleMedium,
                 color = if (status.unlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("bench-state"))
+            Button({ actions.emergencyStop(token) },
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("bench-estop"),
+                enabled = status.unlocked || token.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError)) { Text("E-STOP") }
             Text(status.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("bench-message"))
             status.refusal?.let {
                 Text("The rover refused $it", color = MaterialTheme.colorScheme.error,
@@ -156,7 +163,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     }
                 }
             }
-            Text("Use the R12 E-stop for an emergency. This panel is not an emergency stop.",
+            Text("E-STOP here depends on Wi-Fi. In an emergency use the R12 E-stop or cut motor power.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

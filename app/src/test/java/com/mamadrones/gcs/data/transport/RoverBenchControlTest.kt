@@ -20,6 +20,7 @@ class RoverBenchControlTest {
         var acceptsSource = true
         var dropDisarms = 0
         var goals = 0
+        var acceptsStop = true
         var lat = 19.0
         var lon = 75.0
         val log = mutableListOf<RoverBenchCommand>()
@@ -43,6 +44,10 @@ class RoverBenchControlTest {
                     mode = if ("\"mode\":4," in payload) 4 else 1
                 }
                 "rover/v1/cmd/goal" -> goals++
+                "rover/v1/cmd/estop" -> {
+                    assertTrue("the app must never clear an E-stop", "\"estop\":true" in payload)
+                    if (acceptsStop) { estop = true; armed = false }
+                }
                 "rover/v1/cmd/ping" -> Unit
                 "rover/v1/cmd/set_source" -> {
                     assertTrue("only app_only may be requested", "\"source\":\"app_only\"" in payload)
@@ -162,6 +167,28 @@ class RoverBenchControlTest {
         val command = roverCorrectionCommand(token, byteArrayOf(1, 2, 3), "rtcm-1")
         assertTrue("\"data\":\"AQID\"" in command.payload)
         assertFalse(token in command.toString())
+    }
+
+    private fun FakeRover.stops() = log.count { it.key == "rover/v1/cmd/estop" }
+
+    @Test fun emergencyStopWorksLockedUnderTheRemoteAndNeedsAValidToken() {
+        val bench = Bench().apply { rover.owner = "r12_only"; rover.armed = true; run(200) }
+        assertFalse(bench.unlock())
+        bench.rover.receive(bench.control.emergencyStop("bad\"token", bench.rover.now))
+        assertEquals(0, bench.rover.stops())
+        bench.rover.receive(bench.control.emergencyStop(token, bench.rover.now))
+        bench.run(2_000)
+        assertTrue(bench.rover.estop)
+        assertEquals("confirmed, so no retry", 1, bench.rover.stops())
+    }
+
+    @Test fun emergencyStopRetriesThenSaysItWasNotConfirmed() {
+        val bench = Bench().driving()
+        bench.rover.acceptsStop = false
+        bench.rover.receive(bench.control.emergencyStop("", bench.rover.now))
+        bench.run(4_000)
+        assertTrue(bench.rover.stops() in 5..7)
+        assertTrue(bench.status().message.startsWith("E-stop was not confirmed"))
     }
 
     private fun Bench.assertStoppedAndLocked() {
@@ -304,7 +331,7 @@ class RoverBenchControlTest {
         assertEquals(0, bench.rover.count("\"arm\":false"))
         bench.run(200)
         assertEquals(1, bench.rover.count("\"arm\":false"))
-        assertTrue(bench.status().message, "CH5" in bench.status().message)
+        assertTrue(bench.status().message, "did not report armed" in bench.status().message)
     }
 
     @Test fun holdStreamsAtTenHertzAndReleaseSendsOneZero() {

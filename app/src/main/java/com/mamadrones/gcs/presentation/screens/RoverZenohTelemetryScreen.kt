@@ -114,6 +114,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     val benchActions = RoverBenchActions(
         unlock = { token -> bench { now -> unlock(token, now); emptyList() } },
         lock = { bench { now -> lock(RoverBenchBlock.OPERATOR_LOCKED, now) } },
+        emergencyStop = { typed -> bench { now -> emergencyStop(typed, now) } },
         leave = { bench { now -> lock(RoverBenchBlock.LEFT_SCREEN, now) } },
         takeControl = { bench { now -> takeControl(now) } },
         arm = { bench { now -> arm(now) } },

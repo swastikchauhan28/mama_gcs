@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-23 — Phase 360 E-stop button and new rover authority rules
+
+- Done: Bench control has an E-STOP button that sends `cmd/estop` `estop:true`, under any owner, locked or not (token needed). It retries for 3 s until telemetry reports E-stop. The app never clears one. Hints now say to turn R12 Button A off instead of checking CH5.
+- Verification: JVM tests (303) and lint pass; fake rover only.
+- Rover (builder-reported): CH9 Button A sets the owner (`r12_only` on, `app_only` off); `set_source` is rejected, so "Take app control" no longer applies. Physical E-stop and A-off disarm checks are pending; motor power stays off.
+- Next: owner's push and phone install. The cleanup is now Phase 361.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-23 — Phase 359 RTK corrections from the app to the rover
 
 - Done: the NTRIP screen can, when the operator ticks the box and enters the rover token, send the rover's position to the caster every 5 s and pass CRC-checked RTCM3 frames to `rover/v1/cmd/rtcm`. The owner chose to send them in any armed state once the builder reported that `cmd/rtcm` no longer refreshes `app_ok`.

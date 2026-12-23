@@ -65,7 +65,7 @@ enum class RoverBenchBlock(val text: String, internal val sendsZero: Boolean, in
     STALE_REPORT("Rover telemetry is over 1 second old", true, true),
     ESTOP("The rover reports an emergency stop", false, false),
     OWNER_UNKNOWN("The rover does not report who has control", false, false),
-    NOT_OWNER("The rover does not report app_only control", false, false),
+    NOT_OWNER("The rover does not report app_only control. Turn R12 Button A off", false, false),
     ESP32_LOST("The ESP32 motor controller is not reported OK", false, true),
     NOT_MANUAL("The rover is not in Manual mode", false, false),
     NOT_ARMED("The rover is not armed", false, false),
@@ -112,6 +112,8 @@ data class RoverBenchStatus(
  * - A go-to target is followed by guided mode only after the rover accepts that same target, so an
  *   older target cached on the rover is never driven to. The ping stops whenever the target ends.
  * - Motion is streamed only while a control is held. A lost condition stops it until release.
+ * - [emergencyStop] is the one command allowed while locked, under any owner and without fresh
+ *   telemetry, because it can only stop. The app never clears an E-stop.
  * - Unknown always means no. In particular, a missing control owner blocks everything.
  * - The only control owner it ever requests is `app_only`, on a tap, from `auto`, while disarmed.
  *   It never asks while the R12 has control, and never releases or retries the request.
@@ -138,6 +140,11 @@ internal class RoverBenchControl(
     private var goalRequestId = ""
     private var goalStepAtMs = 0L
     private var lastPingMs = 0L
+
+    // A stop in progress keeps its own copy, so locking cannot cancel its retries.
+    private var stopToken: String? = null
+    private var stopStartedAtMs = 0L
+    private var stopLastSentAtMs = 0L
 
     // Kept apart from [token] so that a locked session can only finish its own disarm.
     private var disarmToken: String? = null
@@ -256,9 +263,54 @@ internal class RoverBenchControl(
     fun sessionClosed(nowMs: Long): List<RoverBenchCommand> {
         val commands = lock(RoverBenchBlock.SESSION_CLOSED, nowMs)
         disarmToken = null
+        if (stopToken != null) message = STOP_UNCONFIRMED
+        stopToken = null
         report = null
         lastTickMs = null
         return commands
+    }
+
+    /** Latches the rover's software E-stop. [candidate] is used only while locked. */
+    fun emergencyStop(candidate: String, nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: candidate.takeIf(::validRoverToken)
+        if (held == null) { message = "Enter the rover command token to send E-stop."; return emptyList() }
+        val commands = mutableListOf<RoverBenchCommand>()
+        commands += endStream(sendsZero = false)
+        latched = holder != null
+        goal = Goal.NONE
+        armSentAtMs = null
+        disarmToken = null
+        stopToken = held
+        stopStartedAtMs = nowMs
+        stopLastSentAtMs = nowMs
+        refusal = null
+        commands += stopCommand(held)
+        message = "E-stop sent. Waiting for the rover to report it."
+        return commands
+    }
+
+    private fun stopCommand(held: String) = command(held, "estop", "\"estop\":true")
+
+    private fun continueStop(nowMs: Long): List<RoverBenchCommand> {
+        val held = stopToken ?: return emptyList()
+        val fresh = report?.takeIf { nowMs - it.receivedAtMs in 0..MAX_REPORT_AGE_MS && it.receivedAtMs > stopStartedAtMs }
+        return when {
+            fresh?.estop == true -> {
+                stopToken = null
+                message = "The rover reports E-stop. Clear it from the R12."
+                emptyList()
+            }
+            nowMs - stopStartedAtMs >= CONFIRM_MS -> {
+                stopToken = null
+                message = STOP_UNCONFIRMED
+                emptyList()
+            }
+            nowMs - stopLastSentAtMs >= DISARM_RETRY_MS -> {
+                stopLastSentAtMs = nowMs
+                listOf(stopCommand(held))
+            }
+            else -> emptyList()
+        }
     }
 
     fun takeControl(nowMs: Long): List<RoverBenchCommand> {
@@ -347,6 +399,7 @@ internal class RoverBenchControl(
         lastTickMs = nowMs
         val commands = mutableListOf<RoverBenchCommand>()
         commands += checkLink(nowMs)
+        commands += continueStop(nowMs)
         commands += continueDisarm(nowMs)
         val held = token ?: return commands
 
@@ -362,7 +415,7 @@ internal class RoverBenchControl(
                 // Withdraw the request so that it cannot take effect unnoticed later.
                 armSentAtMs = null
                 commands += startDisarm(held, nowMs)
-                message = "The rover did not report armed. Check that R12 CH5 is high, then try again."
+                message = "The rover did not report armed. Read the rover's reason, then try again."
             }
         }
 
@@ -540,6 +593,7 @@ internal class RoverBenchControl(
     private enum class Goal { NONE, SENT, ACCEPTED, MODE_SENT, RUNNING }
 
     private companion object {
+        const val STOP_UNCONFIRMED = "E-stop was not confirmed. Use the R12 E-stop or cut motor power."
         const val MODE_GUIDED = 4
         const val PING_PERIOD_MS = 1_000L
         const val METRES_PER_DEGREE = 111_320.0
