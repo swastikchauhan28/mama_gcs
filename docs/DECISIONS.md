@@ -2162,3 +2162,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 - Context: the NTRIP flow and RTK receiver/event summaries live inside panels on a page-wide vertical scroll. Operators can lose the key rates, fix state and guidance while inspecting message types or event history.
 - Choice: keep each panel's primary summary outside a bounded, independently scrollable details column. Cap detail height at 240 dp at normal text and 180 dp at font scale >=1.5 to reserve space for the enlarged summary. Alternative: move the summary to the top of the entire Bluetooth/TCP page, which would consume space outside the RTK section; or leave page-wide scrolling, which loses the summary during diagnosis.
 - Risk and revisit: nested vertical scrolling can be less discoverable or gesture-confusing on touch. Synthetic Pixel 3a tests should verify the details scroll while summary stays visible at 1x/2x. Emulator ANR currently blocks runtime acceptance; do not infer layout success from compilation.
+
+## D-358-01: One guided target from Bench control
+
+- 2026-12-23. The owner chose "Build it, wheels up". Guided mode is requested only after an `ok` reply to that exact target, because the rover keeps the previous one. An unanswered or refused step ends without motion; any lost condition disarms and stops the ping. Alternative: wait for working RTK. Route following is not built.

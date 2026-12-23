@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-23 — Phase 358 go to one point (wheels up only)
+
+- Done: the owner chose this on a decision card. In Bench control, one target (latitude, longitude) can be sent with `cmd/goal`; guided mode is requested only after the rover accepts that target; `cmd/ping` is sent at 1 Hz while it runs; Disarm stops it. Targets over 50 m from the rover's reported position are refused; speed is held to 0.10–0.35 m/s.
+- Verification: 298 JVM tests, 0 failures; lint passes; debug and device-test APKs build. Fake rover only. Not yet run on a phone or rover.
+- In progress: phone install. Changes are uncommitted until the owner asks.
+- Broken or risky: no route following; how a reached goal is reported is unknown; no obstacle avoidance without the depth camera; the rover needs RTK float or better, which it does not yet get. The builder reports the old goal stays cached on the rover.
+- Next: wheels-up trial, then the builder's answers on arrival, cancel and RTK. The cleanup earlier numbered 358 is now 359 and needs approval.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-23 — Phase 357 bench-only arm and drive
 
 - Done: added a bench control to Drive that can arm, disarm, set Manual mode and drive while held, up to 0.35 m/s. It is locked at every launch and needs a wheels-off confirmation, the rover command token and a 2-second hold. The owner approved the build. See [Phase 357](phase-357-bench-control.md).

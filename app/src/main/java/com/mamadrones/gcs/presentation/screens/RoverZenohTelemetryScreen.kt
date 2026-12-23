@@ -114,6 +114,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         arm = { bench { now -> arm(now) } },
         disarm = { bench { now -> disarm(now) } },
         manualMode = { bench { now -> manualMode(now) } },
+        goTo = { latitude, longitude, speed -> bench { now -> goTo(latitude, longitude, speed, now) } },
         hold = { id, forward, turn -> bench { hold(id, forward, turn); emptyList() } },
         release = { id -> bench { release(id) } },
     )

@@ -36,6 +36,7 @@ data class RoverBenchActions(
     val arm: () -> Unit = {},
     val disarm: () -> Unit = {},
     val manualMode: () -> Unit = {},
+    val goTo: (latitude: Double, longitude: Double, speedMps: Double) -> Unit = { _, _, _ -> },
     val hold: (id: String, forwardMps: Double, turnRadps: Double) -> Unit = { _, _, _ -> },
     val release: (id: String) -> Unit = {},
 )
@@ -49,6 +50,8 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
     var token by remember { mutableStateOf("") }
     var wheelsOff by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(0.10f) }
+    var targetLat by remember { mutableStateOf("") }
+    var targetLon by remember { mutableStateOf("") }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) { token = ""; wheelsOff = false; currentActions.leave() }
@@ -118,6 +121,39 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     HoldToDrive("Reverse", status.canDrive, -forward, 0.0, actions)
                     HoldToDrive("Left", status.canDrive, 0.0, turn, actions)
                     HoldToDrive("Right", status.canDrive, 0.0, -turn, actions)
+                }
+                HorizontalDivider()
+                Text("Go to one point (wheels up)", style = MaterialTheme.typography.titleSmall)
+                Text("The rover may keep turning its wheels until you tap Disarm. It does not avoid obstacles " +
+                    "without its depth camera, and it holds still without an RTK position.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(targetLat, { targetLat = it.take(16) }, label = { Text("Target latitude") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().testTag("bench-target-lat"))
+                OutlinedTextField(targetLon, { targetLon = it.take(16) }, label = { Text("Target longitude") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().testTag("bench-target-lon"))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val lat = status.latitude
+                    val lon = status.longitude
+                    OutlinedButton({
+                        if (lat != null && lon != null) {
+                            // About 10 m north of where the rover reports it is.
+                            targetLat = "%.7f".format(Locale.ROOT, lat + 10.0 / 111_320.0)
+                            targetLon = "%.7f".format(Locale.ROOT, lon)
+                        }
+                    }, Modifier.heightIn(min = 48.dp).testTag("bench-target-fill"),
+                        enabled = lat != null && lon != null) { Text("Fill 10 m north") }
+                    Button({
+                        val toLat = targetLat.trim().toDoubleOrNull()
+                        val toLon = targetLon.trim().toDoubleOrNull()
+                        if (toLat != null && toLon != null) actions.goTo(toLat, toLon, forward)
+                    }, Modifier.heightIn(min = 48.dp).testTag("bench-go"),
+                        enabled = status.canGo && targetLat.trim().toDoubleOrNull() != null &&
+                            targetLon.trim().toDoubleOrNull() != null) { Text("Go to point") }
+                    Button(actions.disarm, Modifier.heightIn(min = 48.dp).testTag("bench-goal-stop")) {
+                        Text("Stop (disarm)")
+                    }
                 }
             }
             Text("Use the R12 E-stop for an emergency. This panel is not an emergency stop.",
