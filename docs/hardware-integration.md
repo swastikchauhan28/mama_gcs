@@ -1,5 +1,11 @@
 # Hardware integration gates
 
+## 23 December 2026 — Builder answers during the first app drive (relayed by the owner)
+
+- CH5 values: high 1722 arms (needs > 1400), middle 1002 disarms and clears E-stop, low 282 is E-stop. CH8 low (282) is MANUAL, middle AUTO_GPS_DEPTH, high GUIDED.
+- Arm checks `r12_only` lockout, E-stop, ESP32 connection and CH5 high. It does not check `app_ok`.
+- `APP_LINK_LOST` (3 s) disarms only AUTO_DEPTH, AUTO_GPS_DEPTH and GUIDED, not MANUAL. The reported keepalive is `rover/v1/cmd/ping` with `token` and `req_id` at 1 Hz; the app does not send it.
+
 ## 22 December 2026 — Owner update on bench tests
 
 After the builder report below, the owner said the remaining listed tests are already done. No results were supplied, so record them as **owner-reported done, results not supplied**, and do not ask again for app work that stays offline or receive-only. The owner also said that no command is needed after USB reconnect. This is read as motion resuming without a new operator action, which is an open safety gap.
