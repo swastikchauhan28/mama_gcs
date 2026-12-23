@@ -158,6 +158,18 @@ class RoverBenchControlTest {
         assertEquals(pings, bench.rover.pings())
     }
 
+    @Test fun correctionsNeverKeepASelfDrivingModeAliveWithoutThisAppsTarget() {
+        for (mode in 2..4) {
+            assertFalse(roverCorrectionsAllowed(mode, armed = true, goalRunning = false))
+            assertTrue(roverCorrectionsAllowed(mode, armed = true, goalRunning = true))
+            assertTrue(roverCorrectionsAllowed(mode, armed = false, goalRunning = false))
+        }
+        assertTrue(roverCorrectionsAllowed(1, armed = true, goalRunning = false))
+        val command = roverCorrectionCommand(token, byteArrayOf(1, 2, 3), "rtcm-1")
+        assertTrue("\"data\":\"AQID\"" in command.payload)
+        assertFalse(token in command.toString())
+    }
+
     private fun Bench.assertStoppedAndLocked() {
         assertFalse(status().unlocked)
         assertEquals(0.0, rover.wheel, 0.0)

@@ -1,5 +1,6 @@
 package com.mamadrones.gcs.data.transport
 
+import java.util.Base64
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -17,6 +18,24 @@ const val BENCH_MAX_GOAL_M = 50.0
 /** [toString] leaves out the payload because it carries the command token. */
 internal class RoverBenchCommand(val key: String, val payload: String) {
     override fun toString() = "RoverBenchCommand($key)"
+}
+
+/** The same token rule for every command: it keeps the JSON payload unambiguous. */
+internal fun validRoverToken(token: String): Boolean =
+    token.length in 1..128 && token.all { it in ' '..'~' && it != '"' && it != '\\' }
+
+/**
+ * Each correction also refreshes the rover's "app is here" timer, which would keep a self-driving
+ * mode alive. So none is sent while the rover is armed outside Manual, unless this app's own target is running.
+ */
+internal fun roverCorrectionsAllowed(mode: Int, armed: Boolean, goalRunning: Boolean): Boolean =
+    !armed || mode == 0 || mode == 1 || goalRunning
+
+/** One CRC-checked correction frame. It asks for no reply; the rover still reports errors. */
+internal fun roverCorrectionCommand(token: String, frame: ByteArray, requestId: String): RoverBenchCommand {
+    require(validRoverToken(token) && frame.size in 1..4096)
+    return RoverBenchCommand("rover/v1/cmd/rtcm",
+        "{\"token\":\"$token\",\"data\":\"${Base64.getEncoder().encodeToString(frame)}\",\"req_id\":\"$requestId\"}")
 }
 
 /** The parts of one telemetry report that decide whether a command may be sent. */
@@ -211,7 +230,7 @@ internal class RoverBenchControl(
         val refusal = when {
             disarmToken != null -> "Wait for the disarm request to finish."
             // Refusing quotes, backslashes and control characters keeps the JSON payload unambiguous.
-            candidate.length !in 1..128 || candidate.any { it !in ' '..'~' || it == '"' || it == '\\' } ->
+            !validRoverToken(candidate) ->
                 "Enter a valid rover command token."
             else -> linkBlock(nowMs)?.takeUnless { offersControl(nowMs) }?.text
         }

@@ -2166,3 +2166,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-358-01: One guided target from Bench control
 
 - 2026-12-23. The owner chose "Build it, wheels up". Guided mode is requested only after an `ok` reply to that exact target, because the rover keeps the previous one. An unanswered or refused step ends without motion; any lost condition disarms and stops the ping. Alternative: wait for working RTK. Route following is not built.
+
+## D-359-01: Corrections go through the phone
+
+- 2026-12-23. The builder added `rover/v1/cmd/rtcm` and the owner relayed the request to connect it. Opt-in per session with its own token entry, because Bench control drops its token on leaving Drive. Only whole CRC-checked frames are forwarded. Alternative: NTRIP on the Jetson, which keeps the drive token off the correction path and needs no phone.

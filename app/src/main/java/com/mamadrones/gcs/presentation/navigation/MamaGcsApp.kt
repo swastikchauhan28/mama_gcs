@@ -116,7 +116,7 @@ fun MamaGcsApp(
                         composable("capabilities") { CapabilityGuideScreen() }
                         composable("demo") { GuidedDemoScreen() }
                         composable("ntrip-caster") {
-                            NtripCasterMonitorScreen(ntripCasterModel ?: hiltViewModel())
+                            NtripCasterMonitorScreen(ntripCasterModel ?: hiltViewModel(), rover = sharedZenohModel)
                         }
                         composable("rover-zenoh") { RoverZenohTelemetryScreen(sharedZenohModel,
                             t12Busy = t12State.connecting || t12State.connected) }

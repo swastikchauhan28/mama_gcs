@@ -26,6 +26,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.mamadrones.gcs.data.rtk.NmeaGga
+import com.mamadrones.gcs.data.rtk.RoverCorrectionLink
+import com.mamadrones.gcs.data.transport.roverCorrectionCommand
+import com.mamadrones.gcs.data.transport.roverCorrectionsAllowed
 import com.mamadrones.gcs.data.transport.RoverBenchBlock
 import com.mamadrones.gcs.data.transport.RoverBenchCommand
 import com.mamadrones.gcs.data.transport.RoverBenchControl
@@ -55,6 +59,8 @@ import io.zenoh.Zenoh
 import io.zenoh.keyexpr.KeyExpr
 import io.zenoh.pubsub.Subscriber
 import java.util.Locale
+import java.time.LocalTime
+import java.time.ZoneOffset
 import java.util.UUID
 import javax.inject.Inject
 import org.json.JSONObject
@@ -97,7 +103,7 @@ data class RoverZenohUiState(
 @HiltViewModel
 class RoverZenohTelemetryViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
-) : ViewModel() {
+) : ViewModel(), RoverCorrectionLink {
     private val mutable = MutableStateFlow(RoverZenohUiState())
     val state = mutable.asStateFlow()
     private val connectionLock = Any()
@@ -126,6 +132,33 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     private var activeReservation: String? = null
     @Volatile internal var lastTunnelDiagnostic: String = "none"
         private set
+
+    private var correctionSequence = 0L
+    private val correctionPrefix = "rtcm-" + UUID.randomUUID().toString().take(8)
+    @Volatile private var correctionRefused: String? = null
+
+    override fun positionSentence(): String? {
+        val report = freshReport() ?: return null
+        return NmeaGga.fromRover(report.base.latitude, report.base.longitude, report.base.rtk,
+            LocalTime.now(ZoneOffset.UTC))
+    }
+
+    override fun sendCorrection(token: String, frame: ByteArray): Boolean = synchronized(benchLock) {
+        val report = freshReport() ?: return false
+        val active = synchronized(connectionLock) { session } ?: return false
+        val goal = bench.status(SystemClock.elapsedRealtime()).goalRunning
+        if (!roverCorrectionsAllowed(report.base.mode, report.base.armed, goal)) return false
+        val command = roverCorrectionCommand(token, frame, "$correctionPrefix-${++correctionSequence}")
+        runCatching { active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow() }.isSuccess
+    }
+
+    override fun correctionRefusal(): String? = correctionRefused
+
+    private fun freshReport(): RoverZenohTelemetry? {
+        val current = state.value
+        val receivedAtMs = current.receivedAtMs ?: return null
+        return current.report.takeIf { SystemClock.elapsedRealtime() - receivedAtMs in 0..2_500 }
+    }
 
     /** The only place that sends anything to the rover. Payloads carry the token; never log them. */
     private fun bench(action: RoverBenchControl.(Long) -> List<RoverBenchCommand>) {
@@ -189,6 +222,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         }
         synchronized(connectionLock) { activeReservation = reservation }
         val token = ++generation
+        correctionRefused = null
         mutable.update { it.copy(opening = true, sessionOpen = false, report = null,
             receivedAtMs = null, accepted = 0, rejected = 0, rejectReason = null, message = "Opening read-only Zenoh session…") }
         readJob = viewModelScope.launch(Dispatchers.IO) {
@@ -268,7 +302,10 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                 // Handled off the Zenoh callback thread because bench() can send while holding its lock.
                 launch {
                     for (bytes in replySamples) if (token == generation)
-                        RoverCommandReplyParser.parse(bytes)?.let { reply -> bench { observeReply(reply); emptyList() } }
+                        RoverCommandReplyParser.parse(bytes)?.let { reply ->
+                            if (!reply.ok && reply.requestId.startsWith(correctionPrefix)) correctionRefused = reply.reason
+                            bench { observeReply(reply); emptyList() }
+                        }
                 }
                 var lastSourceTs: Double? = null
                 while (isActive && token == generation) {

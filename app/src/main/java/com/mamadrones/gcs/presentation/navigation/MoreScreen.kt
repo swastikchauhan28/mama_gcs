@@ -45,7 +45,7 @@ fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modi
         }),
     )
     val monitor = listOf(
-        SystemsDestination("ntrip-caster", "NTRIP corrections", "Caster reception and RTCM diagnostics; rover delivery unavailable", "MANUAL CASTER CONNECTION"),
+        SystemsDestination("ntrip-caster", "NTRIP corrections", "RTK corrections from a caster, with optional delivery to the rover", "MANUAL CASTER CONNECTION"),
         SystemsDestination("rover-watchdog", "Rover software status", "Manual mTLS port 5766 watchdog check", "CHECK STATUS ONLY"),
     )
     val setup = listOf(
