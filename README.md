@@ -1,58 +1,69 @@
 # Mama GCS
 
-Native Android ground-control-station foundation for a Mama agricultural UGV: ArduPilot Rover, VESC motors, spray equipment and hydraulics. Kotlin · Compose · Material 3 · Hilt · offline-first.
+Landscape-only Android ground control station for the Mama autonomous rover. It receives rover telemetry over Zenoh from the rover's ROS 2 system. Kotlin · Compose · Material 3 · Hilt · offline-first planning.
 
-For a software-only practice route, field outline, coverage preview and GeoJSON exchange, see the [mission-planning walkthrough](docs/mission-planning-walkthrough.md).
+**Do not use this build to operate machinery.** Driving on the ground and the in-app emergency stop are locked. Bench control on Drive can arm and drive for wheels-off tests only; it starts locked and needs the rover command token ([Phase 357](docs/phase-357-bench-control.md)). Use an independently verified physical stop.
 
-Systems → Guided demo presents an offline, read-only tour with visibly labeled example route, coverage, map and telemetry data. It does not open a vehicle link or edit a saved plan.
+## Current state (Phase 356, 23 December 2026)
 
-For the latest delivered work and open validation, start with the [current handover](docs/HANDOVER.md). In the app, Systems → Capabilities & limits summarizes software features separately from live rover proof.
+Start with the [current handover](docs/HANDOVER.md) for the latest evidence and open work, and the [hardware record](docs/hardware-integration.md) for answers already supplied about the rover. ArduPilot and MAVLink are no longer part of the intended system.
 
-For hardware discussions, consult the [current hardware record](docs/hardware-integration.md) first. The operator now reports TELEM1 for the R12 telemetry lead, with separate SBUS to RCIN; the older TELEM2 photo and readback remain historical. The record retains the parameter-file baseline, T12/R12 route, 8 km/h maximum and undecoded telemetry evidence. Do not repeat already answered questions from historical phase reports.
+- **Secure Zenoh telemetry:** Systems → Secure TCP · Zenoh opens a manual telemetry session on port 7447 with mutual TLS and account sign-in. Certificates and credentials are entered for the session and are not saved. Monitoring can continue in the background with a notification. See [Phase 341](docs/phase-341-private-zenoh-receiver.md) and [Phase 351](docs/phase-351-zenoh-background-monitoring.md).
+- **Rover reports:** Operate, Map, Drive and Robot Health show recent reported values and clear them when stale. The map point is an unverified report: GPS source age and physical position are not established. Battery is unavailable. See [Phase 352](docs/phase-352-zenoh-operate-map.md).
+- **T12 Bluetooth:** a receive-only link to a paired T12 that counts serial bytes. It does not decode rover data. Only one of T12 and Zenoh can be open at a time. See [Phase 344](docs/phase-344-rover-connection-choice.md).
+- **NTRIP:** receives and validates RTCM corrections from a caster. Delivery to the rover is unavailable until the rover's correction format is confirmed. See [Phase 334](docs/phase-334-legacy-removal.md).
+- **Rover software status:** a manual, mutual-TLS `stack_status` check on port 5766. It cannot start or stop anything. See [Phase 335](docs/phase-335-mtls-client.md).
+- **Local planning:** routes, field outlines, coverage previews, GeoJSON/GPX exchange and offline field maps. Nothing is uploaded to the rover. See the [mission-planning walkthrough](docs/mission-planning-walkthrough.md).
 
-## Current software change: local waypoint jump (Phase 140)
+Robot health is in the menu and shows the current Zenoh report. The older MAVLink, UDP, TCP, BLE, Bluetooth Classic, VESC, parameter-review and health-history code was removed in [Phase 356](docs/phase-356-remove-unreachable-code.md). Some MAVLink-shaped data types remain until a later phase.
+
+## Historical feature record (before the Zenoh migration)
+
+The entries below describe earlier phases, including ArduPilot, Cube and MAVLink features that the app no longer starts. They are kept as history. Where they differ from the current state above, the current state applies.
+
+### Earlier software change: local waypoint jump (Phase 140)
 
 **Plan → Route** can jump to a numbered waypoint in the current draft and highlight its row without changing the route. The number is checked against the current waypoint count; the keyboard's Done action also jumps on short screens. The focused 250-point emulator check passed at enlarged text. This is local navigation, not a mission upload or rover command. See [Phase 140](docs/phase-140-report.md).
 
-## Previous change: home-marker legibility (Phases 52–53)
+### Previous change: home-marker legibility (Phases 52–53)
 
 The offline map's local H icon was enlarged and its Android test now checks rendered purple/white marker pixels, not only map-layer presence. JVM/build/lint checks passed in Phase 52; the focused Android test and visual screenshot review subsequently passed on a disposable offline-map emulator in [Phase 53](docs/phase-53-report.md). Earlier emulator System UI failures remain recorded. No telemetry or control behavior changed. See [Phase 52](docs/phase-52-report.md).
 
-## Current change: software-only lint cleanup (Phase 51)
+### Earlier change: software-only lint cleanup (Phase 51)
 
 Four source-level lint findings were fixed without changing runtime data flow: Compose optional `modifier` order on three screens and use of the existing KTX bitmap helper for the home marker. Fresh lint fell from 32 to 28 warnings with no errors; dependency/toolchain and permission/debug-config warnings remain for separate review. See [Phase 51](docs/phase-51-report.md). The physical Cube heartbeat path is still unresolved.
 
-## Previous change: radio-only MAVLink diagnosis (Phase 50)
+### Previous change: radio-only MAVLink diagnosis (Phase 50)
 
 The receive parser now checks MAVLink 1/2 `RADIO_STATUS (109)` with its own CRC and keeps a bounded, session-memory radio observation. The decoder shows count, receipt age, source and device-specific raw fields. It never routes this message into vehicle state, selects an autopilot, satisfies Cube heartbeat/RC gates or adds it to exported reports. The Classic checklist explicitly says Cube telemetry remains unconfirmed when only radio status is valid. See the [Phase 50 report](docs/phase-50-report.md); physical T12/R12/Cube acceptance remains open.
 
-## Previous UI change: Classic telemetry-stream diagnosis (Phase 48)
+### Previous UI change: Classic telemetry-stream diagnosis (Phase 48)
 
 **Application settings → Bluetooth / HC-05** now adds a short stream-diagnosis card only when fresh Classic bytes arrive but no supported MAVLink message validates. It distinguishes no MAVLink start-byte candidates, rejected frame candidates, unverified unsupported-ID candidates, and no more-specific validated-frame evidence. The card names safe next checks and explicitly does not identify a wrong baud, receiver UART, TX/RX wiring or electrical fault. It changes no parser, transport, configuration, persistence or control behavior. See the [Phase 48 report](docs/phase-48-report.md).
 
-## Previous UI change: simpler Classic connection explanation (Phase 47)
+### Previous UI change: simpler Classic connection explanation (Phase 47)
 
 **Application settings → Bluetooth / HC-05** now puts a one-sentence plain-language explanation above its detailed receive checklist. It uses the existing connection stage only and does not change telemetry decoding, hardware settings or control availability. The [Phase 47 report](docs/phase-47-report.md) records fresh JVM/build/lint checks and the still-pending visual run after a disposable emulator System UI ANR. Hardware acceptance is also pending.
 
-## Previous application change: Classic RC receive evidence (Phase 45)
+### Previous application change: Classic RC receive evidence (Phase 45)
 
 **Application settings → Bluetooth / HC-05** now distinguishes fresh selected-autopilot `RC_CHANNELS` receipt from generic measurement messages, and the explicit Classic evidence report includes the same yes/no observation. It requires the existing current-session heartbeat, source selection and five-second receipt window; it does not prove stick movement, physical SBUS wiring or safe operation. See the [Phase 45 report](docs/phase-45-report.md). The latest supplied bench stream still has bytes but no validated supported MAVLink, so physical RC acceptance remains open.
 
 The [Phase 46 visual check](docs/phase-46-report.md) passed the focused synthetic Classic checklist UI fixture and inspected light/dark top/bottom views on a disposable emulator. Earlier System UI ANRs and the absence of a current physical Cube receive test remain separate gaps.
 
-## Previous documentation delivery: project handover and verification baseline (Phase 44)
+### Previous documentation delivery: project handover and verification baseline (Phase 44)
 
 Start with the [project instructions](AGENTS.md) and [current handover](docs/HANDOVER.md). The [decision log](docs/DECISIONS.md), [testing and release checklist](docs/TESTING.md), and [rollback guidance](docs/ROLLBACK.md) apply the user's *Defend What You Ship* workflow without changing the app. See the [Phase 44 scope and checks](docs/phase-44-report.md). This documentation baseline is not a production-release or hardware-safety approval.
 
-## Previous application delivery: read-only RC input activity check (Phase 43)
+### Previous application delivery: read-only RC input activity check (Phase 43)
 
 **Analyze telemetry → RC & PWM → RC input activity check** records screen-observed minimum/maximum/span values for up to 18 reported RC channels after an explicit start. It requires fresh selected-autopilot heartbeat and RC telemetry, interrupts on stale data or session/source changes, and labels stopped ranges as historical. It is local to the page, sends no commands and performs no calibration or motor mapping. See [scope and validation](docs/phase-43-report.md). Missing or undecodable telemetry still needs hardware-path diagnosis before this check can start.
 
-## Previous delivery: serial byte-signature diagnosis (Phase 42)
+### Previous delivery: serial byte-signature diagnosis (Phase 42)
 
 Phase 42 adds session-local counts of raw `0xFE` and `0xFD` bytes to **Analyze telemetry → Link & messages** and the explicit evidence reports. These are possible MAVLink 1/2 start markers, not verified frames. The app now gives separate guidance when bytes arrive with no markers versus markers but no validated supported messages. It stores no raw bytes, changes no radio/Cube settings and sends no commands. See [scope and validation](docs/phase-42-report.md).
 
-## Previous delivery: Classic serial decoder diagnosis (Phase 41)
+### Previous delivery: Classic serial decoder diagnosis (Phase 41)
 
 Phase 41 separates recent Classic serial bytes from recently validated MAVLink in the HC-05 connection check. The photographed case of incoming bytes with zero decoded messages now reads **BYTES ARRIVING · MAVLINK NOT CONFIRMED**, and unsupported IDs are labelled unverified candidates. The incremental parser rescans after an unverified unsupported-ID candidate so its claimed length cannot conceal a later valid supported frame. This does not identify the serial protocol or change vehicle parameters. See [scope and validation](docs/phase-41-report.md).
 
@@ -136,6 +147,8 @@ Opening a configured UDP socket starts the receive session and accepts datagrams
 
 ## Architecture
 
+Current rover data path: rover ROS 2 bridge → `rover/v1/telemetry` over mutual-TLS Zenoh → bounded parser → in-memory session state → labelled reports on screen. It does not feed `VehicleState`, saved plans or the Drive safety gate. Descriptions below of rover markers, heartbeats and MAVLink sessions are historical; that code is mostly removed.
+
 The map hides the rover marker, heading and track when position is missing or older than the app's five-second diagnostic window, even while heartbeats continue; the operation map labels stale position. This window is not a validated hardware rate or safety threshold. Heartbeat and map-position expiry use monotonic elapsed time; other age displays may still use wall-clock timestamps. See [Phase 92](docs/phase-92-report.md) and [Phase 93](docs/phase-93-report.md).
 
 Plan → Coverage provides an offline field coverage preview from the current field outline, tool working width and overlap percentage. Choose north/south or east/west passes; the diagram shows ideal tool strips and areas outside them. It is a volatile preview with bounded geometry, not a saved/uploaded route or proof of worked soil. Turns, obstacles and tool tracking are not planned. See [Phase 76](docs/phase-76-report.md) for limits and verification.
@@ -165,9 +178,8 @@ presentation/    stateless Compose screens/components, navigation, design system
                 lifecycle-aware Dashboard/Settings ViewModels
 domain/          immutable models, repository contracts, use cases
 core/            command outcomes/errors, pure authorization policy
-data/            theme/UDP endpoint DataStore, vehicle repository,
-                local mission draft DataStore, foreground-owned UDP transport,
-                allowlisted MAVLink telemetry session
+data/            settings and local mission draft DataStore, Zenoh receive
+                transport, T12 serial, NTRIP, rover software status
 di/              Hilt bindings
 ```
 
@@ -200,6 +212,8 @@ Lint report: `app/build/reports/lint-results-debug.html`.
 Runtime dependencies include AndroidX Preferences DataStore 1.1.1, MapLibre Native 13.7.1, Google Maps SDK for Android 20.1.0, and OkHttp 4.12.0 for the app-specific MapLibre User-Agent. Test-only Compose UI testing libraries remain aligned with Compose 1.9.0. Room, crypto libraries and new protocol libraries are deliberately not added for unimplemented features.
 
 ## Boundaries and next phases
+
+This section and the numbered list below predate the Zenoh migration. Use the [handover](docs/HANDOVER.md) for current next steps.
 
 OpenFreeMap field packs can be saved and viewed offline within the configured size and tile limits; see [Phase 245](docs/phase-245-report.md). Google Maps offline packs are not implemented. There is no bundled telemetry simulator, real actuator control, trusted vehicle pairing, tamper-evident audit trail, configured hardware-health evaluation or mission protocol. The operator-started Bluetooth Classic Cube/NTRIP session uses a connected-device foreground service while the app is backgrounded; it does not auto-reconnect after process death. UDP, TCP and BLE do not yet use that service. The VESC reducer is not a live integration; the Drive safety evaluator is groundwork only, its evidence is not connected to hardware-backed providers, and all drive commands remain disabled. Online basemaps require network access and the selected provider's configured key; Google Maps also requires Google Play services and a billed Cloud project. Raw UDP packet counts are available only while an explicitly configured socket is open; they are not vehicle telemetry or link health.
 

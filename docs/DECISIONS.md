@@ -1,5 +1,9 @@
 # Decisions and alternatives
 
+## D-357-01: Bench-only arm and drive, separate from the field-driving gate
+
+- 2026-12-23. The owner approved arm and drive together for wheels-off tests. The full decision, alternatives and limits are in [Phase 357](phase-357-bench-control.md). Revisit when written bench results exist or driving on the ground is proposed.
+
 ## D-332-01: Require session-only credentials for read-only Zenoh monitoring
 
 - Drafted 2026-12-19 before code. The owner approved the proposed read-only authentication phase after the builder reconfirmed that the protected Jetson stack is not installed or running. Baseline `f81f541fce2e84c173867ceb0227142d46b026cb`, clean isolated worktree. Model GPT-6; exact build unavailable. The current app opens an unauthenticated client on a manually entered private IPv4 host, while the builder-reported protected router requires Zenoh `usrpwd` authentication. A synthetic Android router already tests the SDK's account exchange.

@@ -1,5 +1,62 @@
 # Hardware integration gates
 
+## 23 December 2026 — Builder answers during the first app drive (relayed by the owner)
+
+- CH5 values: high 1722 arms (needs > 1400), middle 1002 disarms and clears E-stop, low 282 is E-stop. CH8 low (282) is MANUAL, middle AUTO_GPS_DEPTH, high GUIDED.
+- Arm checks `r12_only` lockout, E-stop, ESP32 connection and CH5 high. It does not check `app_ok`.
+- `APP_LINK_LOST` (3 s) disarms only AUTO_DEPTH, AUTO_GPS_DEPTH and GUIDED, not MANUAL. The reported keepalive is `rover/v1/cmd/ping` with `token` and `req_id` at 1 Hz; the app does not send it.
+
+## 22 December 2026 — Owner update on bench tests
+
+After the builder report below, the owner said the remaining listed tests are already done. No results were supplied, so record them as **owner-reported done, results not supplied**, and do not ask again for app work that stays offline or receive-only. The owner also said that no command is needed after USB reconnect. This is read as motion resuming without a new operator action, which is an open safety gap.
+
+Before any review of the Drive gate, obtain written builder results for: live R12 takeover from `app_only`; `arm` and `set_source` blocked under `r12_only`; a stop that stays latched after USB reconnect; and AUTO/GUIDED behavior on phone-link loss.
+
+Correction to the report section below: it says an app must read the control owner from telemetry. The telemetry format the app parses today has no control-owner field, so the builder needs to add one.
+
+## 22 December 2026 — Builder bench safety report
+
+The owner supplied a builder report of tests with the wheels off the ground and the rover secured. These are **builder-reported results**, not independent readback. The supplied text is cut off partway through the neutral-stick interlock description. This supersedes the earlier same-day "not tested" status for phone-link loss and the earlier report of no valid SBUS frames.
+
+| Test | Reported result | Reported timing | What it leaves open |
+| --- | --- | --- | --- |
+| Phone-link loss (manual commands stopped) | PASS, physical stop seen at 0.35 m/s | 408.2–424.0 ms command-to-zero; 0.4 s timeout configured | Wheel coast-down not measured. The report does not say whether the network link itself was broken as well as the command stream. AUTO/GUIDED link loss is not covered. |
+| R12 E-stop (CH5 low) | PASS, latched until cycled middle then high with sticks centered | 14.8 ms command-to-zero | Wheel stop time not measured. |
+| R12 RF loss while driving | PASS, latched off after reconnect | 14.6 ms command-to-zero | Wheel stop time not measured. |
+| Jetson-to-ESP32 USB loss | PASS, wheels stopped on unplug | 350 ms ESP32 watchdog is a configured value | On replug it "resumed cleanly". Confirm that motion cannot restart without a new operator action. |
+| R12 takeover from `app_only` | Not formally run live | None | Injected SBUS check only. CH7 toggling and `r12_only` driving were seen live. This gate stays open. |
+
+Reported control contract: `rover/v1/cmd/manual` (or `rover/v1/cmd` with `"cmd":"manual"`) takes `token`, `vx`, `vy` in m/s, `omega` in rad/s and optional `req_id`, with no acknowledgement. Under `r12_only`, `set_mode` is rejected and manual commands are silently blocked, so an app must read the control owner from telemetry. **Known gap:** `r12_only` does not block `arm` or `set_source`; an authenticated command client could therefore change the control owner. Arming also needs CH5 high.
+
+Reported deployment: new ESP32 firmware flashed and hash-verified, with a 100 Hz motor/watchdog task and minimum PWM duty raised from 8 to 60; 0.25 s serial reconnect; SBUS channels throttle 2, steering 4, arm/E-stop 5, takeover 7, mode 8.
+
+The Drive gate stays locked. No app evidence flag changes because of this report.
+
+## 22 December 2026 — Owner-reported manual-control bench test progress
+
+The owner says tests 1, 4, 5 and 6 from the latest six-item manual-control bench checklist have been run; tests **2 (R12/app control handover and app-command rejection under R12 ownership)** and **3 (phone Zenoh link loss or command-stream silence while driving)** have **not** been run. The owner has not supplied pass/fail observations, measured motor-output or wheel-stop times, installed firmware identity, or test conditions for the reported completed tests. Record them as **owner-reported done, result unverified**, not accepted passes. The physical control gate remains closed.
+
+Next builder bench work: with the rover secured, test R12 takeover in both directions and verify app commands are rejected during R12 ownership; separately stop manual commands while Zenoh remains connected, then break the phone link, measuring actual motor-output and wheel-stop times and confirming no unexpected restart. Preserve the independent physical stop path and record pass/fail for each. This status update supersedes earlier blanket "all untested" descriptions only as a report of claimed test execution; it does not supply acceptance evidence.
+
+## 22 December 2026 — Builder-reported Jetson interface check
+
+The owner relayed a builder's read-only Jetson check after Mama GCS showed a fresh, authenticated Zenoh session and `overall: DEGRADED`. These are **builder-reported hardware and source observations**, not independent app-side electrical or physical-stop verification. The app's disconnected/no-fix labels agree with the reported interfaces; no app connection fault is indicated by this report.
+
+| Component | Builder-reported observation | Remaining work |
+| --- | --- | --- |
+| IMU | BNO-085 opened on `/dev/i2c-7` at `0x4A`, 100 Hz; app says OK. | Live sensor quality and safety use remain unverified. |
+| ESP32 | CP2102 serial device `/dev/ttyUSB1` opened at 115200; app says OK. Motor outputs were not actuated. | A serial open is not a motor-output or stop test. |
+| GPS | u-blox opened on `/dev/ttyACM0` at 115200; app says NO_FIX and `GPS_RTK_BELOW_THRESHOLD`. | Verify clear-sky satellite fix, then the separate RTCM3 delivery path and the configured minimum RTK fix type of 2. USB presence alone does not prove a fix. |
+| SBUS | FTDI `/dev/ttyUSB0` opened at 100000 8E2; no valid SBUS frames observed. App says DISCONNECTED and `SBUS_UNAVAILABLE`. | Check R12/T12 power, binding, receiver wiring and actual frames; then bench-test physical E-stop, takeover and RF loss. |
+| Depth camera | Orbbec Gemini 335L absent from USB. No driver launched in `rover_system.launch.py`; health/navigation reportedly still watch legacy `/ascamera/...` instead of `/camera/depth/image_raw`. App says DISCONNECTED and `DEPTH_UNHEALTHY`. | Connect the camera, launch its driver, align topic contracts and test health/navigation before depth-dependent modes. |
+| Battery | Builder reports no voltage/current/SoC sensor or telemetry field in the inspected rover source or firmware. App says unavailable. | Add measurement hardware, calibrated acquisition and a versioned telemetry field before displaying battery health. |
+
+The builder considers `DEGRADED` expected under these conditions. This resolves the immediate question of why the app reports those component labels, but it does not clear the command gate. The next read-only checks are actual SBUS frames, GPS fix and corrected camera topics. Physical motor-driver stop, link-loss, E-stop and control-handover tests remain untested; keep propulsion isolated during integration.
+
+## 21 December 2026 — Builder reports protected stack running
+
+The owner supplied a redacted builder report that the updated mTLS launcher on 5766 is active, the protected Zenoh/ROS 2 stack is running on 7447, plaintext 5765 is disabled, authentication negatives passed, and 13 `rover/v1/telemetry` samples advanced. The builder reported mode 0 and `armed=false`; those fields are not an electrical motor-off measurement. This supersedes the 19 December *reported* stopped/plaintext runtime condition below, without altering the historical record. See the [Phase 320 dated intake](phase-320-builder-control-reply.md#2026-12-21-follow-up--builder-reports-protected-stack-running) for the exact redacted checks and file-hash prefixes. MAMA GCS has not independently received the stream, its secure Zenoh entry remains blocked, and physical stop/R12 authority trials remain untested. Keep Drive locked.
+
 ## 19 December 2026 — Builder control-path and physical-stop reply
 
 The owner supplied a redacted builder reply to the Phase 317 acceptance request. The builder identifies the shared ROS 2 bridge behind plain TCP 5765 and Zenoh 7447, the known `rover/v1/cmd`/typed command keys, telemetry and ack keys, and the already recorded `set_source`, arm, mode, manual, goal and restart formats. This confirms the **reported protocol**, not the installed revision, authenticated origin, command acceptance or physical motion. Do not ask the owner for those same keys or formats again. See [Phase 320](phase-320-builder-control-reply.md).

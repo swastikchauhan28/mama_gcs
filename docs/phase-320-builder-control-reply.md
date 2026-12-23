@@ -1,5 +1,15 @@
 # Phase 320 — Builder control reply intake
 
+## 2026-12-21 follow-up — builder reports protected stack running
+
+The owner supplied a new redacted builder report that supersedes the 19 December *reported runtime state* below. The builder says the installed launcher unit matches its repository copy and the mTLS port 5766 service is active. Plain TCP, TLS without a client certificate, an untrusted CA, and a request without a token were rejected. An authenticated `stack_start` was accepted with `tcp_remote` and `r12_uart` off.
+
+The builder reports `stack_status=RUNNING`, Zenoh 7447 listening, plaintext 5765 disabled, and rejection of plain `tcp/`, TLS without a client certificate, a wrong Zenoh account, and a wrong command token. The reported `rover/v1/telemetry` stream produced 13 samples with advancing sequence. The reported state was mode 0 and `armed=false`. These are builder-run checks, not Mama GCS receipt or Codex readback; telemetry fields do not independently prove the motor driver is electrically off.
+
+Running SHA-256 **prefixes** supplied by the builder: `rover_boot_watchdog.py` `e13fab35d549`; `rover-launcher.service` `68ec780be60b`; `zenoh_router_jetson.json5` `282fcb169011`; `zenoh_comms.launch.py` `2db3babca3b0`; `bridge_core.py` `3df45a547a9f`; `zenoh_json_bridge_node.py` `61d75d56638f`; `component_health_node.py` `8ad0265cd37a`. Prefixes identify the builder's reported revision but are not full-file verification by this project.
+
+This closes the previously reported *stack stopped / pre-mTLS launcher* condition as a builder-reported runtime status. It does not close the Android private-CA/caller-isolation gate, prove a live app-to-rover telemetry session, establish physical stop or R12 takeover, or authorize Drive controls. The next app milestone is a reviewed secure receive-only connection after the Android security gate passes; powered operation still requires independently measured propulsion-isolated stop/fault trials and authority behavior.
+
 ## 2026-12-19 follow-up — deployed-state clarification
 
 The owner supplied a later builder status report. This corrects the earlier ambiguity between *workspace code* and the *running Jetson*. The protected Zenoh/ROS 2 stack and updated launcher unit exist in the builder workspace but are **not installed or running live**. The enabled, active `rover-launcher.service` still runs an older port 5766 daemon; the reported local `stack_status` request was accepted without a token and returned no `req_id`. The reported stack state is `STOPPED`, with neither 7447 nor 5765 listening. This is builder-reported Jetson inspection, not Codex readback. Do not treat the newer protected protocol or AUTO/GUIDED policy as deployed.

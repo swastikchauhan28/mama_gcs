@@ -1,5 +1,313 @@
 # Current handover
 
+## 2026-12-23 — Phase 357 bench-only arm and drive
+
+- Done: added a bench control to Drive that can arm, disarm, set Manual mode and drive while held, up to 0.35 m/s. It is locked at every launch and needs a wheels-off confirmation, the rover command token and a 2-second hold. The owner approved the build. See [Phase 357](phase-357-bench-control.md).
+- Verification: 289 JVM tests, 0 failures; lint 0 errors, 28 warnings; debug and device-test APKs build. Tests used an in-memory fake rover. The panel has not been seen on a phone, and nothing was sent to a rover.
+- Update, same day: the control-owner field is set, a **Take app control** button was approved and added, and the app shows why the rover refuses a request. The owner armed the rover from the app and reported Forward, Reverse, Left and Right working with the wheels off the ground. The owner asked for a commit and push.
+- In progress: nothing.
+- Broken or risky: stop on release and the R12 E-stop during app drive are **not confirmed**, and turning may be too weak at low speed. The builder items the owner reports done have no written results. A quick ESP32 replug can go unseen by the app, so the rover itself must latch that stop.
+- Next: with the wheels off the ground, confirm stop on release and the R12 E-stop while driving, then the remaining checks in Phase 357. Driving on the ground needs the builder's agreement and separate approval. The cleanup planned as Phase 357 is now Phase 358 and needs approval.
+- Do not touch: the 12 `DriveSafetyGate` checks for driving on the ground, the limits on `set_source`, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-23 — Phase 356 unreachable code removed
+
+- Done: deleted the old UDP, TCP, BLE, Classic, VESC, MAVLink, parameter-review and health-history code and its tests, and added Robot health to the menu showing the current Zenoh report. The owner approved this and a push to the review branch. See [Phase 356](phase-356-remove-unreachable-code.md).
+- Verification: 267 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests on the owner's phone (Nothing A059, Android 17, separate `.devicetest` copy): 272 run, 232 passed, 37 failed, 3 skipped, no app crash. Failures: 17 outdated checks, 9 route-file picker timeouts (cause unknown), 6 need large system font, 4 need a helper app, 1 screenshot timeout. The live T12 test was left out.
+- In progress: nothing.
+- Broken or risky: route file import is unproven on the phone, and the outdated device checks above need updating (one expects a single "Robot health" text and finds three). The manifest still declares what the removed connections needed. Earlier entries below that describe MAVLink, UDP, BLE, Classic or parameter screens are history.
+- Next: owner installs the debug build and checks the menu, Robot health, settings and maps. Then Phase 357 (replace `VehicleState`, remove leftover wording, review unused permissions), which needs approval.
+- Do not touch: Drive command gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-22 — Phase 354 offline manual-drive tests
+
+- Done: added a test-source-only manual-drive sender model and fake rover with 17 tests. Commands stream only while the control is held and every condition is known good; any loss stops them until the operator releases and presses again. The owner approved the work and a push to the review branch. See [Phase 354](phase-354-offline-manual-drive.md).
+- Verification: 702 JVM tests, 0 failures, 1 existing skip; lint 0 errors, 31 warnings. No device, emulator or rover was used.
+- In progress: nothing.
+- Broken or risky: telemetry does not report the control owner, so an app could not explain or detect an `r12_only` block. The owner reports the remaining bench tests are done, but supplied no results. The owner also says no command is needed after USB reconnect, read here as motion resuming by itself. See [hardware integration](hardware-integration.md#22-december-2026--owner-update-on-bench-tests).
+- Next: builder adds the control owner to telemetry, latches the stop after USB loss, and blocks `arm` and `set_source` under `r12_only`. App-side, the MAVLink removal plan is available as the next phase.
+- Do not touch: Drive command gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-22 — Builder bench safety report received
+
+- Done: recorded the owner-supplied builder report in [hardware integration](hardware-integration.md#22-december-2026--builder-bench-safety-report). Reported passes: manual-command loss, R12 E-stop, R12 RF loss and Jetson-to-ESP32 USB loss. Documentation only.
+- Broken or risky: live R12 takeover from `app_only` was not formally run; `r12_only` does not block `arm` or `set_source`; times are command-to-zero, not wheel stop; behavior after USB replug needs confirmation. The supplied report text is cut off.
+- Next: builder closes those points. App work stays offline or receive-only until then.
+- Do not touch: Drive command gate, rover credentials, TLS policy or motor power.
+
+## 2026-12-22 — Phase 353 lint, screen text and README baseline
+
+- Done: fixed the `MissingPermission` lint error at `T12ReadOnlySerial.kt` with a function-scoped, justified annotation; the runtime permission check is unchanged. Corrected outdated text in Systems, Capabilities & limits and Robot Health. The README now leads with the Zenoh system and keeps older features under a historical heading. The owner approved a commit and push to a review branch, with no merge. See [Phase 353](phase-353-truthful-baseline.md).
+- Verification: lint reports 0 errors and 31 warnings (baseline: 1 error, 31 warnings). The full JVM run had 685 tests, 1 failure and 1 existing skip. The failed test, `UdpTransportTest` datagram receipt, passed in the baseline run and in three forced re-runs of its class. Both APKs built. No phone, emulator or rover check was run.
+- In progress: nothing.
+- Broken or risky: that UDP test has a timing race (the transport delivers a datagram before updating its counter) and can fail intermittently. The new wording has not been viewed on a device. The legacy source still compiles, and no menu path to the older TCP and Analyze screens was found, although the owner asked in Phase 334 to keep those features. Physical control tests remain open.
+- Next: owner reviews this branch. Proposed Phase 354 inventories and removes the old MAVLink source and settles how TCP and Analyze should work without it.
+- Do not touch: Drive command gate, rover credentials, TLS policy, RTCM delivery, motor power or `main`.
+
+## 2026-12-22 — Owner authorized current branch commit and push
+
+- Done: owner requested one commit for the pending Phase 352 receive-only Zenoh display work and the dated hardware-status notes, followed by a push to the already authorized GitHub repository on `phase333-zenoh-migration`. The branch baseline is `472154d`; no private configuration, certificate, key, token or environment file is part of the changed-file list. The Phase 352 focused build and phone checks are recorded below; the hardware updates are documentation of owner/builder reports, not new physical tests.
+- Broken or risky: the existing lint permission error and the unverified physical control tests remain open. Pushing source does not authorize rover operation or customer release.
+- Next: retain the locked Drive gate and obtain measured bench-test results for control handover and link/command loss before command integration.
+- Do not touch: rover credentials, TLS policy, motor power, and unrelated Desktop-branch history.
+
+## 2026-12-22 — Owner reports manual-control bench test progress
+
+- Done: owner reports items 1, 4, 5 and 6 of the latest six-item bench checklist were run. No measured results or test record were provided, so pass status is unverified. See [hardware integration](hardware-integration.md#22-december-2026--owner-reported-manual-control-bench-test-progress).
+- Broken or risky: item 2, R12/app control handover and rejection of app commands under R12 ownership, and item 3, phone-link loss plus command-stream silence, have not been tested. These directly gate manual phone control. Actual physical stop times for all claimed tests remain undocumented.
+- Next: builder runs items 2 and 3 on a secured bench and supplies sanitized pass/fail plus measured motor-output and wheel-stop times; provide the same result summary for items 1, 4, 5 and 6. Keep Drive locked until those results and command-route integration are reviewed.
+- Do not touch: propulsion power, Drive command gate, private credentials or TLS policy. No app code change was part of that hardware-status update.
+
+## 2026-12-22 — Builder explains current DEGRADED rover telemetry
+
+- Done: owner relayed the builder's read-only Jetson check. IMU and ESP32 interfaces opened; GPS is present over USB but has no fix; the SBUS USB adapter opened but receives no valid frames; depth camera is unplugged and its driver/topic integration is missing; battery measurement and telemetry are absent. These explain the app's recent `DEGRADED`, `NO_FIX`, `SBUS_UNAVAILABLE` and `DEPTH_UNHEALTHY` labels without implying an app connection fault. See [hardware integration](hardware-integration.md#22-december-2026--builder-reported-jetson-interface-check).
+- Broken or risky: the checks are builder-reported, and opened ports do not establish valid sensor measurements, motor output, physical stop or safe command authority. The app remains receive-only for this rover. The GPS correction delivery path, R12 frames and physical safety tests are outstanding.
+- Next: builder restores/verifies R12 SBUS frames and independent stop/takeover, obtains a clear-sky GPS fix and traces RTCM delivery, and integrates the depth driver/topics before depth-based autonomy. Add a measured battery path before claiming battery health. Only then revisit a separately reviewed phone command sender and supervised bench acceptance.
+- Do not touch: Drive command gate, motor power, private rover credentials or TLS policy. No code change was part of that builder-status update.
+
+## 2026-12-22 — Phase 352 reported Zenoh telemetry on Operate and Map
+
+- Done: the bounded receive-only Zenoh report retains validated coordinates for a separate, labelled map marker. Operate and Map show fresh reported mode, arming, RTK and speed; battery stays unavailable. The point disappears on stale receipt, disconnect, no fix or a conflicting disconnected/no-fix GPS component report. Center/Follow can target the reported point without adding it to command or planning state. The detail-screen clock race is fixed. See [Phase 352](phase-352-zenoh-operate-map.md).
+- Verification: full offline JVM suite before the final review correction had 685 tests, 0 failures/errors and 1 existing skip; debug APKs built. After the correction, the focused observation test and both APK builds passed. The debug app and test APK installed with `adb install -r` on the A059 USB phone; two final landscape synthetic map/status tests passed, and disconnected plus marker captures were visually inspected. Original phone rotation was restored. The Pixel 3a emulator could not start with available disk space. Lint has one unchanged baseline `MissingPermission` error at `T12ReadOnlySerial.kt:68`; no rule was suppressed.
+- Broken or risky: live rover GPS source age and physical position are unverified. Centering online maps can expose approximate area to the existing provider. Google Maps marker code compiled but was not visually tested. Drive commands and RTCM delivery remain unavailable for this rover; physical stop and R12 handover acceptance are still pending.
+- Next: owner-entered, stationary live Zenoh display check with propulsion isolated, then builder-supplied GPS source-age and battery schema before claiming those readings as current. Resolve the independent lint finding before release. Commit and push authorization arrived after this phase was implemented.
+- Do not touch: rover credentials, TLS policy, NTRIP, motor power, Drive command gate, or main-branch history.
+
+## 2026-12-22 — Receive-only telemetry commit checkpoint
+
+- Done: owner requested commit and push of the accumulated, mutually dependent receive-only Zenoh/T12 work in phases 340–351 on the current `phase333-zenoh-migration` branch. The staged file list contains app code, synthetic tests, handover/security records and phase notes only; no certificate, private-key, environment or properties file is staged. The changed-file secret-pattern scan found only fixture password assignments and PEM marker checks, with no key or token value. `git diff --cached --check` passed.
+- Verification: the full offline `:app:testDebugUnitTest` run completed with 684 tests, 0 failures, 0 errors and 1 existing skip across 117 suites. Earlier focused A059 synthetic and landscape checks are recorded under Phase 351. This is not live rover or physical safety acceptance.
+- Next: commit and push the current branch without changing the disabled command path; then run the owner-started, read-only live background trial when rover access is available.
+- Do not touch: private map configuration, rover credentials, certificates, NTRIP, motor power or main-branch history.
+
+## 2026-12-22 — Phase 351 read-only Zenoh background monitoring and reported values
+
+- Done: with owner approval, Zenoh now claims the existing notification foreground service from manual Connect and releases it on explicit Disconnect or any session end. It no longer closes merely because the Activity receives `ON_STOP`. Android 13+ asks for notification permission before UI Connect; Android 14's connected-device prerequisite is met with the normal network-state manifest permission. No network-state operation, automatic reconnect, command, RTCM writer or new endpoint was added. Drive, Robot Health and Rover summary display only fresh, labelled Zenoh observations; battery and map position remain unavailable. See [Phase 351](phase-351-zenoh-background-monitoring.md).
+- Verification: debug app and Android-test APK built with the owner's existing private map configuration, without printing or copying values. Two focused JVM observation tests passed. A059 synthetic tests passed individually for a 13-second background period with continuing telemetry and an active notification (1/1), Drive report visibility with locked controls (1/1), manual disconnect/reconnect dropping old samples (1/1), and failed service start releasing the receive reservation (1/1). An earlier four-test phone run also passed background receipt, stale-value clearing, router close/silence and page navigation (4/4) before final display-only edits. A disconnected landscape Drive capture was inspected; the new report card showed `NO CURRENT TELEMETRY` and no retained values. Temporary captures were deleted. The phone's original denied notification-permission state was restored after each synthetic run.
+- Broken or risky: no live rover background trial, prolonged network-outage trial or process-death recovery has been verified. Android can still terminate the process or user-stop its foreground service. The notification permission is currently denied on this phone; the app will request it on the next UI Connect. The in-flight permission-dialog form retention compiled but was not exercised with private rover credentials. A fresh Zenoh report is unverified as physical rover identity, health, stop or control authority. Historical legacy screens and tests still exist elsewhere in this WIP tree.
+- Next: owner-started, read-only live Zenoh trial with propulsion isolated: confirm notification and fresh accepted samples for two minutes foreground, two minutes background, then return to the app and verify freshness or an explicit failure. Do not operate motors or share credentials. No commit or push requested.
+- Do not touch: rover commands, TLS policy, private certificates, NTRIP or propulsion power.
+
+## 2026-12-22 — USB observation of fixed Zenoh session
+
+- Done: at the owner's request, used filtered ADB UI snapshots that emitted only Zenoh status/freshness/counters and deleted each temporary phone hierarchy file immediately. At 13:10:53 local PC time, the session was open with 819 accepted/0 rejected samples but UI freshness was temporarily lost. By 13:11:24 it had reached 845 accepted/0 rejected and showed Zenoh off. At 13:11:43 the fixed close reason was `Monitoring stopped while app is in background.` A subsequent device check showed the phone awake and Mama GCS foreground again.
+- Interpretation: telemetry had continued after the Phase 350 fix and no repeat `uplink_IOException` or `downlink_eof` was observed in this check. The app intentionally closes the receive-only session on `ON_STOP`; the cause of that transient background event (operator action, system transition or observation tooling) is unverified. Do not label it a router/lease failure.
+- Next: if the owner needs continuous monitoring while the app backgrounds, review that as a separate lifecycle and safety design decision. For the current foreground-only feature, keep the screen awake and note whether the app leaves foreground during a trial. Do not initiate rover commands.
+- Do not touch: credentials, TLS policy, NTRIP or motor power. No commit or push was requested.
+
+## 2026-12-22 — Zenoh idle uplink fix installed for read-only trial
+
+- Done: owner approved the narrow Phase 350 transport fix. The app-private Unix uplink read is now blocking, so an idle 250 ms read can no longer terminate forwarding before Zenoh keepalives. TLS downlink timeout and trust, UID gate, account, command gate and Zenoh lease settings remain unchanged. See [Phase 350](phase-350-zenoh-uplink-idle-fix.md).
+- Verification: debug APK and Android test APK built. On A059, four targeted synthetic tests passed in 15.029 s: >12-second authenticated idle session forwarded later outbound frames and explicit close stopped the tunnel; wrong CA, missing key and wrong IP SAN still rejected. The owner confirmed Zenoh/NTRIP stopped; both APKs installed with `adb install -r` and data preserved. Diff whitespace review exited 0; scoped secret scan found no matches.
+- Verification update: owner started a private read-only rover session; two filtered USB UI checks over 30 seconds apart both showed `Zenoh session open` and `Recent telemetry · unverified source`. Address, credentials, coordinates and raw telemetry were not reported. Accepted count was offscreen; exact sample rate was not measured.
+- Broken or risky: this supports a sustained receive-only session past the earlier cutoff, but does not prove the Jetson router's earlier exact lease-close reason or physical rover readiness.
+- Next: keep the session receive-only; if it closes, capture bounded first/last codes and timing. Rover command integration and physical stop tests remain separate gates before driving.
+- Do not touch: rover commands, NTRIP forwarding, motor power, private credentials or TLS policy. No commit or push was requested.
+
+## 2026-12-22 — Phone confirms local-socket idle timeout bug
+
+- Done: Phase 349 debug APK installed on A059. Filtered read-only UI status showed first `uplink_IOException` at secure-session time 0 s, last `downlink_eof`, 171 outbound bytes, last outbound write 248 ms before the first event, and 50 accepted/0 rejected samples. A focused offline A059 instrumentation test verified that an idle Android `LocalSocket` with 250 ms receive timeout throws generic `IOException`, not `SocketTimeoutException` (`OK (1 test)`). See [Phase 349](phase-349-zenoh-closure-order.md).
+- Broken or risky: the production uplink pump treats that generic idle-read exception as terminal and stops forwarding Zenoh's future outbound frames. This is an app-side bug strongly supported by device evidence; the router's exact later close reason remains unverified. The approved scope was diagnostics, so production socket timeout behavior has not been changed. Existing credentials/TLS validation remain unchanged.
+- Next: obtain owner review for a narrow transport fix: make the local uplink read blocking and use explicit close for shutdown, keep TLS downlink timeout, then run a >10-second synthetic authenticated router test plus shutdown/TLS-negative checks before a data-preserving phone install and owner-entered read-only retry.
+- Do not touch: Zenoh lease values, TLS trust, NTRIP, rover commands or motor power. No commit or push was requested.
+
+## 2026-12-22 — Approved closure-order diagnostic built
+
+- Done: owner approved Phase 349 Zenoh diagnostics. The tunnel now records first/last end events and first-end monotonic time. The post-open status shows fixed codes, session duration and app-to-router byte/write timing without displaying payloads or credentials. It no longer says the rover necessarily closed the stream. See [Phase 349](phase-349-zenoh-closure-order.md).
+- Verification: focused JVM test and debug APK build passed after the final timing correction; `git diff --check` exited 0 with existing line-ending warnings. Scoped secret scan found no matches. After the owner stopped Zenoh, `adb install -r` reported `Success` on A059, preserving app data. No live trial result yet.
+- Broken or risky: the root cause of the roughly 49–50-sample closures is still unknown. The builder's exact router lease/close reason is pending. The diagnostics do not alter TLS, Zenoh keepalives, commands, RTCM or automatic reconnect.
+- Next: the owner runs one stationary read-only trial and reports only first/last codes, duration, outbound bytes, last-write age and accepted/rejected counts if it closes.
+- Do not touch: private credentials, motor power or rover commands. No commit or push was requested.
+
+## 2026-12-22 — Repeated 49-sample Zenoh EOF
+
+- Done: owner supplied two screenshots of one read-only session: open but silent at 49 accepted/0 rejected, then closed at the same count with `Code: downlink_eof`. Together with the earlier 50/0 EOF, this makes a roughly 10-second termination pattern plausible at the builder-reported 5 Hz, but the images do not measure elapsed time and a separate owner-reported session was open at 30 seconds.
+- Diagnosis limit: code inspection found both the uplink and downlink pump threads overwrite one shared `diagnosticStage`. A local Zenoh-side EOF could therefore occur first and later be overwritten by `downlink_eof`. The UI's `Rover closed` hint is stronger than this evidence supports. The app's no-valid-telemetry 10-second timer uses a distinct message and cannot alone explain the shown EOF. Zenoh Kotlin 1.10.2, not the app tunnel, constructs Zenoh keepalives; the tunnel forwards bytes but does not expose the timing of app-to-router traffic.
+- Next: measure actual connect-to-close duration and ask the builder for the sanitized router close/lease reason for that exact attempt. If implementation is authorized, improve diagnostics to retain first and last tunnel end events plus outbound-byte timing, then run synthetic tests and a read-only phone trial. Do not alter Zenoh lease or security settings yet.
+- Do not touch: credentials, TLS trust, rover commands or motor power. No implementation, commit or push was requested by the screenshot-only message.
+
+## 2026-12-22 — Builder checked the foreground EOF window
+
+- Done: builder reports router, telemetry bridge and launcher kept the same processes through the pictured window; telemetry kept publishing at 5 Hz without sequence reset, and default WARN logs show no router warning there. Builder also reports a roughly six-second Jetson Wi-Fi disconnect/channel switch shortly before 12:30 IST. These are builder-reported observations, not independent Jetson checks.
+- Broken or risky: the phone's `downlink_eof` root cause remains unverified. 50 accepted samples at a reported 5 Hz suggest about 10 seconds, but accepted count is not a measured session duration. The phone's exact connect/close times, negotiated lease and outbound Zenoh keepalive traffic were not measured. The screenshot time is not necessarily the disconnect time. Zenoh Kotlin 1.10.2 owns protocol keepalives; Mama GCS's private TLS tunnel forwards the SDK bytes without constructing Zenoh frames.
+- Verification update: owner reported the next stationary, foreground read-only Zenoh session was still open at 30 seconds. A deterministic 10-second lease close did not reproduce; intermittent transport loss remains possible. This is owner-reported duration, not an independent packet or router trace.
+- Next: treat read-only telemetry as connected for the current trial. If another EOF occurs, capture only elapsed open time, accepted count and code, then correlate the exact attempt with sanitized Wi-Fi/router events. Do not change lease settings based on the earlier 50-sample count alone.
+- Do not touch: lease/keepalive settings, TLS validation, rover commands or motor power without evidence and review. No commit or push was requested.
+
+## 2026-12-22 — Foreground Zenoh stream ended with downlink EOF
+
+- Done: owner supplied a screenshot showing `Code: downlink_eof`, 50 accepted and 0 rejected samples after reporting the session stayed open earlier. Read-only code inspection confirms `downlink_eof` is assigned when the TLS socket's rover-to-phone `InputStream.read` returns end-of-stream. The app remained foreground and awake per the owner's earlier clarification.
+- Verification: the screenshot is direct UI evidence that secure Zenoh telemetry was accepted before the close. It does not identify which rover process, router, network device or TLS peer action caused the EOF. The app's 10-second no-valid-telemetry close uses a different message.
+- Broken or risky: a later remote-stream close is reproducible in the supplied screen, but the server-side cause and exact close time are unknown. The UI says `Rover closed` as a broad operator hint; treat it as remote TLS EOF, not proof of a rover software fault. Drive/control and physical acceptance remain untested.
+- Next: ask the builder to correlate sanitized router and telemetry-bridge events around the pictured 12:30 IST attempt: session termination reason, process restart/uptime, and whether telemetry stopped before the socket closed. Do not send credentials, addresses, coordinates or raw logs.
+- Do not touch: TLS verification, rover commands, motor power or private credentials. No commit or push was requested.
+
+## 2026-12-22 — Post-open Zenoh closure code installed
+
+- Done: owner clarified Mama GCS stayed open and awake when the secure tunnel closed after 50 accepted, 0 rejected samples. Added a bounded post-open closure code using the existing internal tunnel stage; no TLS, transport, account, command or retry behavior changed. See [Phase 348](phase-348-zenoh-stream-close-diagnostic.md). Installed the debug update on A059 with `adb install -r` and app data preserved.
+- Verification: focused three-case JVM test and debug APK build passed. The previous live 50/0 result is owner-reported. On the next owner-entered read-only retry, the owner reported the Zenoh session was still open; no new closure code was produced.
+- Broken or risky: the previous closure cause remains unverified and may have been intermittent. This receive-only telemetry result does not establish rover command or physical safety acceptance.
+- Next: if a foreground session closes again, collect only its fixed `Code: …` and accepted/rejected counts; compare with the builder's sanitized per-attempt service status before deciding on a client or rover fix.
+- Do not touch: private credentials, TLS verification, rover commands or motor power. No commit or push was requested.
+
+## 2026-12-22 — Phone accepted live Zenoh telemetry
+
+- Done: owner reported the newly installed A059 app showed `Secure Zenoh tunnel closed` after `Accepted samples: 50` and `Rejected samples: 0`. This confirms a successful app-side secure Zenoh session and valid telemetry parsing for that attempt; the earlier handshake EOF did not persist throughout this retry. This is owner-reported screen evidence, not an independent Jetson readback.
+- Broken or risky: the reason for the later tunnel closure is unknown. Source review shows the message is emitted when the private tunnel worker has stopped during an open session. The app also intentionally closes monitoring when it backgrounds; whether that happened in this attempt is pending operator clarification. No command or physical control acceptance is implied.
+- Next: determine whether the app stayed foreground and awake through closure. If yes, inspect the bounded tunnel end stage and the builder's sanitized per-attempt disconnect reason before changing connection or retry behavior. Keep credentials and raw logs private.
+- Do not touch: TLS verification, rover commands, motor power, or private credentials. No commit or push was requested.
+
+## 2026-12-22 — Builder saw phone TLS handshake EOF
+
+- Done: recorded the builder's latest per-attempt report: port 7447 saw the phone, but mTLS did not complete and no Zenoh account or subscription was reached. The server classified the close as TLS handshake EOF. Source review confirms Mama GCS trusts the selected CA and does not pin the old rover-server certificate fingerprint. Added a bounded internal-stage code to the app's secure-open failure message; see [Phase 347](phase-347-zenoh-tls-stage-code.md).
+- Verification: focused two-case JVM test and debug build passed. A059 returned to ADB and `adb install -r` reported `Success`, preserving app data. Builder log is a reported server observation, not an app-side TLS diagnosis. Earlier payload-free phone TCP port check succeeded.
+- Broken or risky: the app-side TLS failure class remains unknown until the owner-entered retry. Do not infer wrong Zenoh password or account policy from a handshake that ended before authentication.
+- Next: retry one owner-entered read-only session and capture only the fixed status/code. If it reports a TLS failure, use that code and the builder's sanitized client/server stage to isolate the cause; do not inspect or share keys.
+- Do not touch: certificate trust/hostname verification, private files, rover commands, NTRIP forwarding or motor power. No commit or push was requested.
+
+## 2026-12-22 — Phone can reach Zenoh port; app failure category pending
+
+- Done: after the owner reported `Zenoh secure connection failed`, added fixed, non-secret hints for known tunnel stages. See [Phase 346](phase-346-zenoh-connection-diagnostics.md). Installed the debug update on A059 without clearing data.
+- Verification: focused two-case JVM test and debug APK build passed. A payload-free phone TCP probe to the builder-reported port 7447 returned reachable. No rover command or private credential was sent by that probe. Port reachability does not establish TLS or Zenoh authentication.
+- Broken or risky: the owner retried and reported the generic fallback, `Secure Zenoh connection failed. Check the rover network, certificate and Zenoh account.` The internal tunnel stage is still unclassified from the customer UI. The builder's successful mTLS client run is independent of Mama GCS on this phone.
+- Next: ask the builder for the sanitized result of this specific phone attempt: whether it reached 7447, completed mTLS with the `mama_gcs` client certificate, and passed Zenoh account/access control. Alternatively expose a bounded, fixed internal-stage code in a separate diagnostic update. Keep private values and raw logs out of chat.
+- Do not touch: cert verification, plain TCP 5765, rover commands, RTCM forwarding or motor power. No commit or push was requested.
+
+## 2026-12-22 — Builder reports protected Zenoh ready for phone retry
+
+- Done: recorded the builder's report that the protected Zenoh service is listening on 7447, the launcher is active on 5766, plain TCP 5765 remains closed, and an updated rover server certificate now includes the Jetson's current local IPv4 in its IP SAN list. The CA and `mama_gcs.crt` are unchanged; the matching `mama_gcs.key` is being transferred separately through a private channel.
+- Verification: builder-reported mTLS/IP verification and an end-to-end `mama_gcs` Zenoh client received three fresh `rover/v1/telemetry` samples; builder reported disarmed rover state. These are not independent Mama GCS phone results. No private key, password, or token was received by Codex.
+- Broken or risky: the phone's last app attempt failed at local certificate loading before network access. The key transfer and a successful app-side TLS/Zenoh/telemetry result are still unconfirmed. No physical actuator or control acceptance follows from the builder's telemetry check.
+- Next: after the owner privately receives `mama_gcs.key`, select it with the unchanged CA/client cert on the phone, connect to the current rover IPv4 on the same LAN, and report only the app's sanitized status and accepted-sample count. Keep T12 disconnected because the app permits one receive path at a time.
+- Do not touch: credential material, rover commands, motor power, disabled plaintext 5765, or certificate verification. No commit or push was requested.
+
+## 2026-12-22 — Builder report on T12 and protected TCP blockers
+
+- Done: recorded the builder's new report without reading or copying credential material. The current rover sends no Bluetooth SPP telemetry; the optional wired R12 UART bridge is disabled. The builder says `mama_gcs.key` exists, matches `mama_gcs.crt`, and will be transferred privately. The builder also reports only the launcher running, with the ROS 2/Zenoh stack stopped.
+- Verification: these are builder-reported Jetson facts, not independent phone or Jetson readbacks. The A059's earlier T12 open socket with zero bytes is consistent with the reported disabled transmit path. The phone's earlier certificate-loading failure preceded any IP/TLS attempt.
+- Broken or risky: the builder reports the Jetson's current Wi-Fi IPv4 is absent from the rover server certificate's IP SAN list. This app currently accepts a direct IPv4 and verifies the IP SAN, so copying the client key alone will not make the present direct-IP TLS connection succeed. The optional bridge's default format includes MAVLink; the owner has requested a non-MAVLink rover app path.
+- Next: have the builder start the protected stack and establish a stable Jetson IPv4 covered by the rover certificate, or reissue only the rover server certificate with the current IP SAN under the same trusted CA. Receive `mama_gcs.key` privately and select it with the matching client certificate/CA on the phone. Then perform one read-only port 7447 trial and report only the sanitized status. T12 telemetry requires a separately enabled, documented JSON UART/radio bridge and app decoder; do not infer it from an open SPP socket.
+- Do not touch: certificate verification, private key values, motor control, radio firmware/configuration or plain TCP 5765. No commit or push was requested.
+
+## 2026-12-22 — Zenoh certificate-loading diagnosis
+
+- Done: after the owner's A059 TCP attempt showed `Zenoh certificate loading failed`, added fixed, non-secret messages for known local TLS file errors. This stage precedes network and account authentication. See [Phase 345](phase-345-tls-file-diagnostics.md).
+- Verification: focused two-case JVM test and debug APK build passed. Installed on A059 with `adb install -r`; app data was preserved. The rebuilt app still has both private map provider configurations. No private certificate, key, URI, account or rover address was read or logged; no live network attempt was initiated by this update.
+- Broken or risky: the owner has not yet reported the new status after reselecting the three files. The actual cause may be an unreadable/incorrect file, certificate validity, key format or mismatch. Port 7447 and Zenoh auth were not reached in the observed failed attempt.
+- Next: read only the new fixed status message after a local retry, then address that specific file category before checking network or account issues.
+- Do not touch: TLS validation strength, credential material, Drive, NTRIP forwarding or rover commands. No commit or push was requested.
+
+## 2026-12-22 — Live T12 socket with no incoming bytes
+
+- Done: inspected the updated A059 phone through ADB while the owner had T12 connected. Mama GCS showed `T12 serial socket: OPEN`, `Received: 0 bytes · 0 chunks`, and rover telemetry unverified in two status captures. No serial data or rover command was sent.
+- Verification: the second capture still showed zero received data; the phone did not report a socket error. This confirms only that no bytes reached the app during the observed interval. The synthetic T12 receive tests from Phase 344 passed earlier; they do not verify the current radio path.
+- Broken or risky: the builder's last supplied stack description had `r12_uart` off and provided no deployed non-MAVLink Jetson-to-R12/T12 Bluetooth payload contract. An open phone-to-T12 SPP socket does not establish that the Jetson publishes data into that path. The cause of the silent socket is not yet proven.
+- Next: ask the builder whether the current rover intentionally forwards telemetry from Jetson to T12 Bluetooth SPP, and if so obtain the exact serial endpoint, framing, output rate and a non-secret transmit-byte counter. For immediate read-only rover telemetry, disconnect T12 and use the separately configured secure TCP/Zenoh 7447 path with private materials entered locally.
+- Do not touch: rover control, radio firmware/configuration, NTRIP forwarding or motor power based on this observation. No commit or push was requested.
+
+## 2026-12-22 — Phone map build configuration
+
+- Done: diagnosed the blank map after the Phase 344 phone install. This checkout had no `local.properties`, so the first APK had neither map key even though the owner's Desktop project held both. Rebuilt the debug APK with both existing private keys supplied as process environment variables and the installed Android SDK path, then installed it on A059 with `adb install -r` (app data preserved). No key was copied into the checkout or committed.
+- Verification: `:app:assembleDebug` succeeded; generated app BuildConfig had a nonempty MapTiler key and `GOOGLE_MAPS_CONFIGURED=true` without printing either value. A059 install succeeded, and a local screen capture showed MapLibre satellite world imagery loading in landscape. Google Maps runtime behavior and local rover-area tiles were not tested.
+- Broken or risky: private keys are embedded in the debug APK as required by the existing map providers; provider restrictions, network coverage and Google Maps billing/key authorization were not independently verified. Rover position remains unavailable until Zenoh telemetry is mapped into the app.
+- Next: if a particular Google Maps layer still fails, read its in-app error on the phone and verify the Google Cloud Android key restrictions and enabled API without sharing the key. Keep map keys private and out of Git.
+- Do not touch: rover command paths, NTRIP credentials or map key values. No commit or push was requested.
+
+## 2026-12-21 — Phase 344 choose Bluetooth or secure TCP
+
+- Done: with the owner's one-at-a-time choice, put T12 Bluetooth and secure TCP/Zenoh first in Systems. Added a process-local receive-link reservation so one opening/open method blocks the other, and an explicit paired-T12 selector for the two names already recorded in the hardware notes. See [Phase 344](phase-344-rover-connection-choice.md).
+- Verification: debug and Android-test APKs built. JVM suite reported 677 tests, 0 failures/errors and 1 existing skip before a final layout-only reorder. Focused Pixel 3a Android tests passed 24/24 after the reorder, including full synthetic Zenoh telemetry, fake T12 reception and navigation. The screenshot fixture was then corrected to use the app's theme Surface; its focused rerun passed 1/1. The refreshed landscape chooser capture was inspected. No real endpoint or credentials were used.
+- Broken or risky: the phone's last T12 pairing attempt was rejected by Android; an older successful SPP probe saw zero bytes. There is still no deployed non-MAVLink T12 payload/bridge contract. The current secure TCP method is mTLS Zenoh on 7447, and installed live connectivity is unverified. Plain TCP 5765 remains disabled by the builder's latest report.
+- Next: restore T12 pairing with the remote's documented procedure, or enter the private Zenoh materials and current Jetson LAN address locally for an operator-supervised, propulsion-isolated read-only TCP trial. Get the builder's T12 serial bridge format before displaying rover telemetry or sending RTCM over Bluetooth.
+- Do not touch: Drive, motor power, launcher start/stop, credential files, RTCM sender or production release. This implementation request did not authorize commit or push.
+
+## 2026-12-21 — Phase 343 T12 receive-only panel and pairing blocker
+
+- Done: added a separate customer T12 Bluetooth screen for an operator-opened paired Classic serial socket and receive byte/chunk counters. There is no writer, decoder, RTCM forwarder or rover-state promotion. See [Phase 343](phase-343-t12-receive-panel.md). Earlier [Phase 342](phase-342-t12-readonly-probe.md) successfully opened the phone's T12 SPP socket but saw zero bytes in a bounded window.
+- Verification: debug/test build and JVM suite passed; three focused fake-socket tests passed on Pixel 3a. A data-preserving A059 update and one display-only landscape navigation test passed, and the T12 screenshot was visually inspected. The private map build configuration was removed from the checkout after the build.
+- Broken or risky: the A059 no longer has a bonded Classic `T12_485`. The panel and independent read-only probe agree; Android pairing reports “Couldn't pair / connection rejected.” No current live T12 socket or rover payload was verified. The screen intentionally leaves rover telemetry, RTK delivery and Drive unavailable.
+- Next: restore T12 Bluetooth pairing with the remote's documented procedure; then recheck the socket and counts. Obtain the deployed T12/R12/Jetson payload and receipt contract before implementing telemetry or corrections over this link.
+- Do not touch: rover commands, RTCM forwarding, credentials, motor power or claims of live rover control. No commit or push is authorized by the panel implementation approval.
+
+## 2026-12-21 — Phase 341 receive-only private Zenoh connector
+
+- Done: with explicit owner approval, added an app-private, one-use Unix socket relay that applies selected-CA mTLS, client certificate/key and server IP SAN verification before forwarding Zenoh protocol bytes to port 7447. The customer receive-only form is enabled, requires all TLS files and account credentials, subscribes only to `rover/v1/telemetry`, and closes on disconnect/background or ten seconds without valid telemetry. Drive, launcher commands and rover correction delivery remain disabled. See [Phase 341](phase-341-private-zenoh-receiver.md).
+- Verification: final debug/test APKs and JVM tests built (`674` tests, `0` failures/errors, `1` existing skip). Pixel 3a final synthetic suites passed `15/15` UI/lifecycle and `11/11` private-socket/TLS tests. A focused router-loss test passed. Disconnected landscape form was visually inspected; emulator booted with no ANR. No real rover, phone, private credentials or actuator commands were used.
+- Broken or risky: process-death socket cleanup, operator-phone behavior and installed-rover telemetry remain unverified. A native Zenoh session can stay logically open after router closure, so the app closes after ten seconds without valid telemetry. This is receive-only monitoring; physical stop, R12 E-stop/takeover and command authority gates remain open.
+- Next: review the diff and perform a separately authorized, operator-supervised, propulsion-isolated read-only connection on the phone using private credentials entered locally. Verify fresh telemetry, wrong-credential handling and loss display before considering any vehicle-state mapping. Do not infer safe motion from telemetry alone.
+- Do not touch: Drive commands, launcher start/stop, RTCM sender, motor power or customer release based on these offline tests. No commit or push is authorized by this implementation approval.
+
+## 2026-12-21 — Phase 340 same-socket offline isolation check
+
+- Done: strengthened the test-only Android private-socket probe with a positive Zenoh/mTLS telemetry exchange on the **same bound socket** after a separate app UID's failed attempt. A distinct log marker fixed an initial false failure from matching the helper's own filesystem-socket control. See [Phase 340](phase-340-private-socket-isolation.md).
+- Verification: corrected Pixel 3a API 34 focused run reported `OK (5 tests)`; build succeeded. Boot and window checks passed before/after; the temporary helper app was removed. The final test-method rename still needs a final-source build. No phone, rover endpoint or private credentials were used.
+- Broken or risky: this is emulator-only evidence. The customer Zenoh form remains disabled; hostname, wrong/public CA, client-certificate, lifecycle and phone gates for a production local mTLS proxy remain. Drive stays locked. The builder's reported live stack is not app readback.
+- Next: obtain review of the concrete receive-only proxy design in Phase 340, then implement and test it before any supervised, propulsion-isolated rover telemetry trial.
+- Do not touch: production Connect guard, credentials, live endpoint, launcher/control/RTCM senders or motor power based on this test-only result.
+
+## 2026-12-21 — Builder reports live protected Zenoh stack
+
+- Done: recorded the owner's redacted builder report that the mTLS launcher on 5766 accepted `stack_start`, protected Zenoh 7447 is running, plaintext 5765 is disabled, authentication negative checks passed, and 13 `rover/v1/telemetry` samples advanced. See [dated Phase 320 intake](phase-320-builder-control-reply.md#2026-12-21-follow-up--builder-reports-protected-stack-running) and [hardware integration](hardware-integration.md).
+- Verification: these are builder-reported live checks and SHA-256 prefixes, not Codex or Mama GCS readback. The reported mode 0 / `armed=false` does not independently measure motor power or stop behavior. No app network connection or hardware command was made in this intake.
+- Broken or risky: Phase 339's Android caller-isolation test is still red, so the customer Zenoh receiver remains disabled. Physical driver/wheel stop, ESP32 loss, and live R12 E-stop/takeover tests remain outstanding; Drive remains locked.
+- Next: resolve the Android secure receive-only transport gate, then perform an operator-supervised, propulsion-isolated app telemetry check against the installed stack. Keep physical fault/authority acceptance separate before any powered command trial.
+- Do not touch: live command publisher, arming/modes, motor power or customer release based on builder status alone.
+
+## 2026-12-21 — Phase 339 offline private-socket Zenoh probe
+
+- Done: test-only Android proof showed the pinned Zenoh client can use a filesystem Unix socket inside the app's private cache, and a one-use Android mTLS proxy delivered timestamped synthetic telemetry while rejecting an unselected CA with zero forwarded bytes. No production transport, dependency, customer UI or command path changed. See [Phase 339](phase-339-private-socket-probe.md).
+- Verification: test/helper APK build passed. Exact-final Pixel 3a five-test focused suite had 3 passes and 2 failures. The filesystem separate-UID test remained red because the helper reported `socket not found` rather than the strict required permission-denial result; the socket was bound and the helper's own filesystem socket worked. The new abstract-socket peer-UID test was also red: Android denied the helper connection before the server could read peer credentials. A transient test worker-leak finding was fixed and absent in the final run. No rover or outside endpoint was contacted.
+- Broken or risky: cross-UID caller isolation is not accepted by the test gate. Automatic approval review rejected weakening the filesystem assertion to accept `socket not found` because it might mask a setup error. The abstract-socket test did not establish a peer-UID policy. Hostname/public-root, process-death, other-phone and installed-rover gates remain open. Customer Zenoh stays disabled and Drive locked.
+- Next: resolve the exact cross-UID failure without weakening the gate, or independently prove caller isolation through another mechanism; only then consider a separately reviewed production transport design. The builder still must start and verify the secured installed Zenoh stack with propulsion isolated, and physical stop/RC trials remain outstanding before control.
+- Do not touch: production connection, real rover, credentials, command publisher, motor power or customer release based on this partial synthetic result.
+
+## 2026-12-21 — Phase 338 separate-app loopback probe
+
+- Done: added a test-only Android helper with a different UID and a fixed synthetic localhost marker; no production source or network route changed. See [Phase 338](phase-338-other-app-loopback-probe.md).
+- Verification: Pixel 3a API 34 focused suite passed 3/3 after the helper was moved temporarily from restricted standby bucket 50 to active bucket 10. The earlier timeout, including on closed port 1, was an emulator standby restriction, not proof of local isolation. The helper's bytes crossed the one-use listener into the GCS-owned mTLS socket. No real rover, credentials, or outside endpoint was used.
+- Broken or risky: the test-only localhost listener has no caller authentication. The byte counter does not prove the marker was parsed as a valid Zenoh message. Customer Zenoh remains disabled and Drive locked; the tunnel must not become a production route.
+- Next: design and independently test a caller-isolated local transport or a pinned Zenoh SDK with private-CA-only trust. Retest wrong/public CA, process death and timestamped telemetry before any read-only rover trial.
+- Do not touch: production tunnel, real rover connection, command authority or customer release based on this experiment.
+
+## 2026-12-21 — Phase 337 test-only Zenoh mTLS tunnel feasibility
+
+- Done: added one Android instrumentation experiment for a one-use loopback TCP listener that performs selected-CA mTLS to a synthetic Zenoh router before forwarding bytes. Production networking, dependencies, customer Zenoh form, NTRIP and Drive were not changed. See [Phase 337](phase-337-loopback-tunnel-probe.md).
+- Verification: final Android test APK built; Pixel 3a focused tunnel suite passed 2/2 with explicit router timestamps. The correct synthetic CA delivered telemetry; an unselected CA failed with zero forwarded bytes. No phone, real rover, private credentials or network service was used in this phase.
+- Broken or risky: any app may reach a loopback TCP listener; this test does not authenticate its local peer. Real public-WebPKI rejection, different-UID hostile peer, process-death cleanup, phone behavior and installed-rover acceptance remain untested. A passing test-only tunnel is not a production transport or physical safety evidence.
+- Next: separately design local-peer isolation and one-use authority before considering a production tunnel. Require an independently simulated other-app connection, wrong/public CA, expiry, background/process-death and timestamped receipt tests. Keep customer Zenoh disabled and Drive locked.
+- Do not touch: live rover, Jetson services, credentials, production tunnel, command authority or customer release based on this synthetic result.
+
+## 2026-12-21 — Phase 336 offline Zenoh private-trust investigation blocked
+
+- Done: compared the pinned Android SDK's configuration with upstream Zenoh and reran the exact Android config probe on Pixel 3a. Recorded the decision and evidence in [Phase 336](phase-336-zenoh-private-trust-investigation.md). No production code or dependency changed.
+- Verification: the fresh Pixel 3a probe and an owner-requested A059 USB phone probe each reported one test failure: pinned 1.10.2 rejects `use_public_pki:false` while the other probed inline TLS fields parse. The first phone attempt was invalid because its older app lacked the test's TLS class; with matching APKs it reproduced the result. The original phone APK was restored with a matching SHA-256 and its temporary backup deleted. The test companion APK remains updated. Instrument process exit 0 does not override the JUnit failure. No real certs, credentials, rover or private endpoint were used.
+- Broken or risky: the private-CA-only, wrong/public-CA and timestamped Zenoh acceptance gates remain unmet; customer connection stays disabled. An app-local mTLS tunnel is only an unreviewed alternative because it would add a local listener and authority boundary.
+- Next: identify a published pinned Android Zenoh artifact with private-roots-only control, or review a separately scoped local tunnel design. Prove all synthetic trust and telemetry gates before a supervised read-only rover trial.
+- Do not touch: public-PKI fallback, customer Zenoh enablement, live rover services, propulsion or Drive controls on this evidence.
+
+## 2026-12-21 — Phase 335 protected rover status, Zenoh blocked by SDK trust control
+
+- Done: the obsolete plaintext rover JSON diagnostic route was removed. A session-only, CA-pinned mTLS launcher `stack_status` check now requires client certificate/key, token and echoed request ID; the UI clears inputs on exit/background and expires status after 10 seconds. The customer Zenoh connection form is disabled because its private-CA-only setting is unsupported by pinned Android SDK 1.10.2. See [Phase 335](phase-335-mtls-client.md).
+- Verification: exact-final JVM suite and debug APKs built (674 tests, 1 skip); synthetic launcher suite, public Zenoh entry-point guard, and three disconnected UI tests passed together (13/13) on Pixel 3a. Zenoh session-open tests remain red because the required setting is rejected; the exact-final config probe isolates it. No real rover, phone, credential or private endpoint was used.
+- Broken or risky: there is no working secure Zenoh telemetry receiver yet. The builder reported installed 5766 pre-mTLS until restart and protected 7447 stopped. Selected PEM and token are not persisted, but JVM/native copies are not zeroable. No physical stop, R12 or installed-stack acceptance evidence exists.
+- Next: prove private-CA-only trust with a pinned Android Zenoh implementation, then rerun the real timestamped synthetic fixture and wrong-CA rejection before a supervised read-only installed-rover test. Keep NTRIP caster-only and Drive locked.
+- Do not touch: public-PKI/unencrypted fallback, live Jetson services, propulsion, command authority or customer release. Source publication does not authorize physical operation.
+
+## 2026-12-21 — Phase 334 caster-only NTRIP restored and phone-checked
+
+- Done: with the owner's explicit scope approval, added a separate NTRIP caster monitor in Systems → Analyze → NTRIP. It accepts a session-only masked URL, requires HTTP opt-in, offers format checking and the existing alternate caster request profile, then shows caster bytes/rate, validated and rejected RTCM, first-byte timing, bounded fixed-text events, and an explicit unavailable rover-delivery state. The receiver loop uses the existing bounded client/framer and has no rover output. GGA remains visibly disabled because no trusted fresh rover GPS-to-GGA adapter exists. The prior receive-only TCP diagnostic route remains restored. See [Phase 334](phase-334-legacy-removal.md).
+- Verification: synthetic loopback caster test passed with one valid and one corrupt RTCM frame and zero forwarded frames. Exact-final `:app:testDebugUnitTest` passed (674 tests across 112 suites; 1 existing skip, 0 failures/errors). Debug app and Android-test APKs built. Two focused disconnected UI tests passed on the A059 USB phone: NTRIP landscape (after an initial disabled-checkbox semantics failure was fixed) and TCP diagnostics; ignored visual evidence is `app/build/phase334-caster-landscape.png`. Phone install preserved app data. The previously approved private map build configuration was used only for the APK build and removed afterward; its values were not displayed or committed. `git diff --check` passed.
+- Broken or risky: `:app:lintDebug` was interrupted after `lintAnalyzeDebug` stalled, so no lint result is claimed. No private caster, GGA, T12, TCP correction sender, Zenoh receiver, or live rover test was run. NEAR may still return zero bytes without GGA, and Android process termination can end this Activity-owned session. Legacy protocol source remains in the checkout; this is not the completed migration or a customer release.
+- Next: get the builder's current Android-facing RTCM receiver format/acknowledgement and a trusted fresh rover GPS source, then separately implement and test GGA and correction delivery with explicit evidence. Keep Drive locked and rover values unavailable until their Zenoh mapping and physical stop gates are verified.
+- Do not touch: live rover commands, propulsion, firmware, the private caster account, or customer release based on this disconnected phone check. This checkpoint is not a customer release.
+
+## 2026-12-21 — Phase 334 scope corrected: keep connectivity and diagnostics
+
+- Done: the owner clarified that T12 Bluetooth remote, TCP, app-managed NTRIP/RTCM and Analyze must remain while MAVLink/ArduPilot are removed. The Phase 334 decision draft now reflects this correction; no production source deletion was made. The existing receive-only TCP JSON diagnostic screen is visible again from Systems/Analyze, and its disconnected UI assertion compiles. Both debug APKs built; the UI test could not run because no Android device/emulator was attached. The supplied builder specification exposes raw RTCM on ROS 2 `/rtcm`, but does not specify a current Android-facing T12 payload, TCP 5765 RTCM command or native `rover/v1/*` RTCM key. See [Phase 334](phase-334-legacy-removal.md).
+- In progress: preserve the working feature workflows while replacing protocol-bound adapters. The current customer shell still has unavailable rover values and Drive locked.
+- Broken or risky: the existing Bluetooth NTRIP sender wraps corrections in MAVLink; it cannot become a non-MAVLink Jetson correction path by changing labels. Forwarded-byte counts cannot be claimed until the builder defines and verifies the receiver route. Existing old code still compiles in this checkout.
+- Next: the owner will obtain the deployed rover's non-MAVLink T12/TCP/Zenoh telemetry and RTCM input contract, including accepted payload and receipt evidence. Then implement and test each adapter without touching rover commands. Do not clear app data or enable Drive.
+
 ## 2026-12-21 — Phase 333 USB phone display check
 
 - Done: owner-approved data-preserving debug install on A059 USB phone using the existing private build configuration only during compilation. The temporary `local.properties` copy was removed after build. A phone screenshot exposed portrait operation, so `MainActivity` now requests landscape as the owner specified. The rebuilt app stayed 2392×1080 after the phone's original auto-rotation settings (1/0) were restored.

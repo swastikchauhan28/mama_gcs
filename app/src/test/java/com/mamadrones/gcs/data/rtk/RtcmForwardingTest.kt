@@ -1,6 +1,5 @@
 package com.mamadrones.gcs.data.rtk
 
-import com.mamadrones.gcs.data.mavlink.MavlinkChecksum
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,9 +32,9 @@ class RtcmForwardingTest {
         assertTrue(parser.rejectedFrames > 0)
     }
 
-    @Test fun oversizedRtcmIsRejectedBeforeMavlinkFragmentation() {
+    @Test fun oversizedRtcmIsRejected() {
         val parser = Rtcm3Framer()
-        assertTrue(parser.feed(correction(715)).isEmpty()) // Full RTCM frame exceeds four 180-byte fragments.
+        assertTrue(parser.feed(correction(715)).isEmpty()) // Full frame exceeds the framer size limit.
         assertArrayEquals(correction(714), parser.feed(correction(714)).single().bytes)
     }
 
@@ -46,29 +45,6 @@ class RtcmForwardingTest {
         val exposed = frame.bytes
         exposed[3] = 0
         assertArrayEquals(correction(12), frame.bytes)
-    }
-
-    @Test fun mavlink2PacketsCarryOnlyMessage233WithValidCrcAndOrderedFragments() {
-        val source = correction(400)
-        val frame = Rtcm3Framer().feed(source).single()
-        val packets = MavlinkRtcmEncoder().encode(frame)
-        assertEquals(3, packets.size)
-        val payload = ArrayList<Byte>()
-        packets.forEachIndexed { index, packet ->
-            assertEquals(194, packet.size)
-            assertEquals(0xfd, packet[0].toInt() and 0xff)
-            assertEquals(182, packet[1].toInt() and 0xff)
-            assertEquals(index, packet[4].toInt() and 0xff)
-            assertEquals(255, packet[5].toInt() and 0xff)
-            assertEquals(233, packet[7].toInt() and 0xff)
-            assertEquals(1 or (index shl 1), packet[10].toInt() and 0xff)
-            val length = packet[11].toInt() and 0xff
-            assertEquals(if (index < 2) 180 else 46, length)
-            payload.addAll(packet.copyOfRange(12, 12 + length).toList())
-            assertEquals(MavlinkChecksum.calculate(packet.copyOfRange(1, 192), 35),
-                (packet[192].toInt() and 0xff) or ((packet[193].toInt() and 0xff) shl 8))
-        }
-        assertArrayEquals(source, payload.toByteArray())
     }
 
     @Test fun casterUrlIsParsedWithoutRetainingCredentialsInDisplayOrErrors() {

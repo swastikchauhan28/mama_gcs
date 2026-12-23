@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.domain.model.VehicleState
 import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
 import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
+import com.mamadrones.gcs.presentation.screens.T12BluetoothUiState
 import com.mamadrones.gcs.presentation.components.ConsoleIcon
 import com.mamadrones.gcs.presentation.components.MamaIcon
 
@@ -26,8 +27,11 @@ private val vehiclePages = listOf(
     WorkspacePage("demo", "Guided demo"),
     WorkspacePage("control", "Drive & safety"),
 )
-private val analyzePages = listOf(WorkspacePage("rover-zenoh", "Zenoh telemetry"),
-    WorkspacePage("rover-watchdog", "Rover software"))
+private val analyzePages = listOf(WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
+    WorkspacePage("rover-zenoh", "Zenoh telemetry"),
+    WorkspacePage("ntrip-caster", "NTRIP"),
+    WorkspacePage("rover-watchdog", "Rover software"),
+    WorkspacePage("health", "Robot health"))
 private val settingsPages = listOf(
     WorkspacePage("general", "General"), WorkspacePage("map-settings", "Maps"),
     WorkspacePage("admin", "Accounts & audit"),
@@ -42,6 +46,21 @@ private fun VehicleSelector(vehicle: VehicleState, onClick: () -> Unit, modifier
     }
 }
 
+@Composable
+private fun RoverLinkStatusChip(
+    zenohState: RoverZenohUiState,
+    t12State: T12BluetoothUiState,
+    onNavigate: (String) -> Unit,
+) {
+    if (t12State.connected || t12State.connecting) {
+        TextButton(onClick = { onNavigate("t12-bluetooth") }, modifier = Modifier.testTag("connection-shortcut")) {
+            Text(if (t12State.connected) "T12 serial open · unverified" else "T12 opening",
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else RoverZenohStatusChip(zenohState, { onNavigate("rover-zenoh") },
+        tag = "connection-shortcut")
+}
+
 /** A map-first shell. Configuration categories never permanently consume the operating map. */
 @Composable
 fun StationShell(
@@ -50,6 +69,7 @@ fun StationShell(
     onNavigate: (String) -> Unit,
     onVehicleDetails: () -> Unit,
     zenohState: RoverZenohUiState = RoverZenohUiState(),
+    t12State: T12BluetoothUiState = T12BluetoothUiState(),
     content: @Composable () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -95,6 +115,8 @@ fun StationShell(
                                 listOf(
                                     WorkspacePage("dashboard", "Operate rover"), WorkspacePage("mission", "Plan route"),
                                     WorkspacePage("more", "Rover configuration"), WorkspacePage("rover-zenoh", "Rover telemetry"),
+                                    WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
+                                    WorkspacePage("health", "Robot health"),
                                     WorkspacePage("general", "Application settings"), WorkspacePage("admin", "Accounts & audit"),
                                 ).forEach { page ->
                                     DropdownMenuItem(text = { Text(page.title) }, onClick = {
@@ -108,13 +130,11 @@ fun StationShell(
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis)
-                        if (wide) RoverZenohStatusChip(zenohState, { onNavigate("rover-zenoh") },
-                            tag = "connection-shortcut")
+                        if (wide) RoverLinkStatusChip(zenohState, t12State, onNavigate)
                     }
                     if (!wide) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.End) {
-                        RoverZenohStatusChip(zenohState, { onNavigate("rover-zenoh") },
-                            tag = "connection-shortcut")
+                        RoverLinkStatusChip(zenohState, t12State, onNavigate)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }

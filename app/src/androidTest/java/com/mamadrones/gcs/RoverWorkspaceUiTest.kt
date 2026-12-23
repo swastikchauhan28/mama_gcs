@@ -19,7 +19,34 @@ import java.io.File
 class RoverWorkspaceUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun landscapeWatchdogScreenIsStatusOnlyAndRejectsPublicHost() {
+    @Test fun casterDiagnosticsOpenDisconnectedAndKeepGgaAndDeliveryUnavailable() {
+        compose.openWorkspace("more")
+        compose.onNodeWithTag("systems-ntrip-caster").performScrollTo().performClick()
+        compose.onNodeWithText("NTRIP caster").assertIsDisplayed()
+        compose.onNodeWithTag("caster-status").performScrollTo().assertTextEquals("NTRIP stopped.")
+        compose.onNodeWithTag("caster-gga-unavailable").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("caster-delivery").performScrollTo()
+            .assertTextEquals("Rover delivery: unavailable · Receiver acceptance: unavailable")
+        compose.onNodeWithTag("caster-stop").performScrollTo().assertIsNotEnabled()
+        capture("phase334-caster-landscape")
+    }
+
+    @Test fun obsoletePlainTcpDiagnosticsAreAbsent() {
+        compose.openWorkspace("more")
+        compose.onNodeWithTag("systems-rover-json").assertDoesNotExist()
+        compose.onNodeWithText("TCP telemetry diagnostics").assertDoesNotExist()
+    }
+
+    @Test fun zenohPrivateCaBlockIsVisibleAndNoConnectionCanStart() {
+        compose.openWorkspace("more")
+        compose.onNodeWithTag("systems-rover-zenoh").performScrollTo().performClick()
+        compose.onNodeWithText("Secure Zenoh telemetry is unavailable in this build.").performScrollTo().assertExists()
+        compose.onNodeWithTag("rover-zenoh-host").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("rover-zenoh-connect").performScrollTo().assertIsNotEnabled()
+        capture("phase335-zenoh-unavailable")
+    }
+
+    @Test fun landscapeWatchdogScreenRequiresTlsBeforeStatusCheck() {
         val previous = compose.activity.requestedOrientation
         try {
             rotate(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
@@ -34,22 +61,13 @@ class RoverWorkspaceUiTest {
                     frame.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
             } finally { frame.recycle() }
-            compose.onNodeWithTag("watchdog-host").performScrollTo().performTextInput("8.8.8.8")
-            compose.onNodeWithTag("watchdog-check").performScrollTo().performClick()
-            compose.onNodeWithTag("watchdog-message").performScrollTo()
-                .assertTextEquals("Enter a private LAN or loopback IPv4 address.")
+            compose.onNodeWithTag("rover-tls-ca").performScrollTo().assertExists()
+            compose.onNodeWithTag("rover-tls-cert").performScrollTo().assertExists()
+            compose.onNodeWithTag("rover-tls-key").performScrollTo().assertExists()
+            compose.onNodeWithTag("watchdog-token").performScrollTo().assertExists()
+            compose.onNodeWithTag("watchdog-check").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("watchdog-status").performScrollTo().assertTextEquals("No recent status")
         } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
-    }
-
-    @Test fun analyzeMessageInspectorCanOpenWithoutLink() {
-        compose.openWorkspace("message-inspector")
-        compose.onNodeWithText("MAVLink message inspector").assertIsDisplayed()
-        compose.onNodeWithTag("inspector-session").assertTextEquals("NO RECEIVE SESSION")
-        compose.onNodeWithTag("inspector-observed-only").performScrollTo().performClick()
-        compose.onNodeWithTag("inspector-result-count").performScrollTo().assertTextEquals("Message types shown: 0")
-        compose.onNodeWithTag("category-diagnostics").performScrollTo().performClick()
-        compose.onNodeWithText("Vehicle and communication inspection").assertIsDisplayed()
     }
 
     @Test fun landscapeDaylightWorkspaceAndCategories() {
@@ -70,25 +88,11 @@ class RoverWorkspaceUiTest {
             capture("station-main-menu")
             compose.onNodeWithTag("menu-more").performClick()
             compose.onNodeWithText("Rover summary").assertIsDisplayed()
-            compose.onNodeWithTag("category-spray").performScrollTo().performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Pump, nozzles and application flow").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Start spray").performScrollTo().assertIsNotEnabled()
-            capture("station-spray-landscape")
             compose.openWorkspace("general")
             compose.onNodeWithText("Appearance").assertIsDisplayed()
             capture("station-settings-landscape-light")
-            compose.onNodeWithTag("category-settings").performScrollTo().performClick()
-            compose.onNodeWithTag("udp-remote-host").performScrollTo().assertExists()
-            compose.onNodeWithTag("category-classic-bluetooth").performScrollTo().performClick()
-            compose.onNodeWithText("Bluetooth Classic / HC-05").assertIsDisplayed()
-            compose.onNodeWithTag("classic-refresh").performScrollTo().assertIsDisplayed()
-            capture("station-classic-landscape")
             compose.onNodeWithTag("category-map-settings").performScrollTo().performClick()
             compose.onNodeWithText("Offline field maps").performScrollTo().assertIsDisplayed()
-            compose.openWorkspace("diagnostics")
-            compose.onNodeWithTag("category-telemetry").performScrollTo().performClick()
-            compose.onNodeWithText("Vehicle measurements and receive ages").assertIsDisplayed()
-            capture("station-analyze-landscape")
         } finally {
             runBlocking { repository.setTheme(previousTheme) }
             compose.activityRule.scenario.onActivity { it.requestedOrientation = previousOrientation }
@@ -135,9 +139,6 @@ class RoverWorkspaceUiTest {
             compose.openWorkspace("general")
             compose.onNodeWithText("Appearance").assertIsDisplayed()
             capture("station-settings-portrait")
-            compose.openWorkspace("classic-bluetooth")
-            compose.onNodeWithText("Bluetooth Classic / HC-05").assertIsDisplayed()
-            compose.onNodeWithTag("classic-refresh").performScrollTo().assertIsEnabled()
             compose.assertMonitoringOnlySafety()
         } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
     }

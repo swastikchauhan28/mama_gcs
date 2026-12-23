@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
-/** Session-only observations from the unverified port 5765 bridge, never vehicle authority. */
+/** Session-only rover report fields; transport validation does not grant vehicle authority. */
 data class RoverJsonTelemetry(
     val sourceEpochSeconds: Double,
     val mode: Int,
@@ -17,12 +17,17 @@ data class RoverJsonTelemetry(
     val faults: List<String>,
     val rtk: Int,
     val speedMps: Double,
+    // Validated report coordinates. The bridge does not supply their own source age.
+    val latitude: Double,
+    val longitude: Double,
 )
 
 object RoverJsonTelemetryParser {
-    private val modes = setOf(0, 1, 2, 3, 4, 255)
-    private val faults = setOf("ESTOP_ACTIVE", "SBUS_UNAVAILABLE", "IMU_STALE",
-        "GPS_RTK_BELOW_THRESHOLD", "DEPTH_UNHEALTHY")
+    internal val modes = setOf(0, 1, 2, 3, 4, 255)
+    internal val faults = setOf("ESTOP_ACTIVE", "SBUS_UNAVAILABLE", "IMU_STALE",
+        "GPS_RTK_BELOW_THRESHOLD", "DEPTH_UNHEALTHY", "ESP32_USB_LOST_LATCHED",
+        // The rover stopped hearing from the app. Rejecting this would hide why it stopped.
+        "APP_LINK_LOST")
 
     fun parse(line: String): RoverJsonTelemetry? {
         return try {
@@ -45,9 +50,12 @@ object RoverJsonTelemetryParser {
                 rtk.toDouble() != rtkValue.toDouble() || rtkValue !in 0..3 ||
                 !lat.toDouble().isFinite() || lat.toDouble() !in -90.0..90.0 ||
                 !lon.toDouble().isFinite() || lon.toDouble() !in -180.0..180.0 ||
-                !speed.toDouble().isFinite() || speed.toDouble() !in 0.0..100.0 ||
+                // Signed: the rover reports a negative speed while reversing.
+                !speed.toDouble().isFinite() || speed.toDouble() !in -100.0..100.0 ||
                 faultNames.size > 16 || faultNames.any { it !in faults }) return null
-            RoverJsonTelemetry(ts.toDouble(), modeValue, armed, estop, faultNames, rtkValue, speed.toDouble())
+            RoverJsonTelemetry(ts.toDouble(), modeValue, armed, estop, faultNames, rtkValue,
+                // Standstill noise must not show as "-0.00 m/s".
+                speed.toDouble().let { if (it > -0.005 && it <= 0.0) 0.0 else it }, lat.toDouble(), lon.toDouble())
         } catch (_: RuntimeException) {
             null
         } catch (_: org.json.JSONException) {

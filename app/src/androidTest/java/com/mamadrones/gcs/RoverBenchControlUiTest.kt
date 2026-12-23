@@ -1,0 +1,71 @@
+package com.mamadrones.gcs
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.mamadrones.gcs.data.transport.RoverBenchStatus
+import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
+import com.mamadrones.gcs.presentation.components.ScreenBody
+import com.mamadrones.gcs.presentation.screens.*
+import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** Synthetic panel states only. No session is opened and nothing is sent. */
+class RoverBenchControlUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val calls = mutableListOf<String>()
+    private val actions = RoverBenchActions(
+        unlock = { calls += "unlock" }, leave = { calls += "leave" }, arm = { calls += "arm" },
+        hold = { id, _, _ -> calls += "hold $id" }, release = { id -> calls += "release $id" })
+
+    @Test fun unlockNeedsConfirmationTokenAndAFullHold() {
+        val status = mutableStateOf(RoverBenchStatus())
+        compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(status.value, actions) } } }
+        compose.onNodeWithTag("bench-unlock").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { status.value = RoverBenchStatus(linkBlock = null) }
+        compose.onNodeWithTag("bench-wheels-off").performScrollTo().performClick()
+        compose.onNodeWithTag("bench-token").performScrollTo().performTextInput("fixture-token")
+        compose.onNodeWithTag("bench-unlock").performScrollTo().performClick()
+        compose.runOnIdle { assertFalse("unlock" in calls) }
+        compose.onNodeWithTag("bench-unlock").performTouchInput {
+            down(center); advanceEventTime(BENCH_UNLOCK_HOLD_MS + 200); up()
+        }
+        compose.runOnIdle { assertEquals(1, calls.count { it == "unlock" }) }
+    }
+
+    @Test fun driveHoldsAndReleasesAndIsRemovedWhenLocked() {
+        val status = mutableStateOf(RoverBenchStatus(unlocked = true, linkBlock = null, driveBlock = null))
+        compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(status.value, actions) } } }
+        compose.onNodeWithTag("bench-drive-Forward").performScrollTo().performTouchInput { down(center) }
+        compose.runOnIdle { assertEquals(listOf("hold Forward"), calls) }
+        compose.runOnIdle { status.value = RoverBenchStatus() }
+        compose.runOnIdle { assertTrue("release Forward" in calls) }
+        compose.onNodeWithTag("bench-drive-Forward").assertDoesNotExist()
+    }
+
+    @Test fun takeoverAndLatchedEsp32StopReportsAreNotRejected() {
+        fun sample(mode: Int, estop: Boolean, source: String, faults: String, owner: String) = """{"ts":1.0,"mode":$mode,"armed":false,"estop":$estop,"mode_source":"$source","faults":[$faults],"gps":{"lat":0.0,"lon":0.0,"rtk":0},"vel_mps":0.0,"components":{},"control_owner":"$owner"}""".toByteArray()
+        assertEquals("r12_only", RoverZenohTelemetryParser.parse(
+            sample(1, false, "sbus_takeover", "", "r12_only"))?.controlOwner)
+        val latched = RoverZenohTelemetryParser.parse(
+            sample(255, true, "esp32_watchdog", "\"ESP32_USB_LOST_LATCHED\"", "auto"))
+        assertNotNull(latched)
+        assertTrue(latched!!.base.estop)
+        assertEquals("auto", latched.controlOwner)
+    }
+
+    @Test fun ownerIsReadOnlyFromTheNamedFieldAndOtherwiseUnknown() {
+        fun sample(extra: String) = """{"ts":1.0,"mode":0,"armed":false,"estop":false,"mode_source":"init","faults":[],"gps":{"lat":0.0,"lon":0.0,"rtk":0},"vel_mps":0.0,"components":{}$extra}""".toByteArray()
+        val field = "fixture_owner"
+        assertEquals("app_only", RoverZenohTelemetryParser.parse(sample(",\"$field\":\"app_only\""), field)?.controlOwner)
+        for (extra in listOf("", ",\"$field\":\"other\"", ",\"$field\":1")) {
+            val parsed = RoverZenohTelemetryParser.parse(sample(extra), field)
+            assertNotNull(parsed)
+            assertNull(parsed!!.controlOwner)
+        }
+        assertNull(RoverZenohTelemetryParser.parse(sample(",\"$field\":\"app_only\""))!!.controlOwner)
+    }
+}

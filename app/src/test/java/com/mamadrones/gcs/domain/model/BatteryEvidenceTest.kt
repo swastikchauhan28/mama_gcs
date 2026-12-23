@@ -1,8 +1,6 @@
 package com.mamadrones.gcs.domain.model
 
 import com.mamadrones.gcs.presentation.dashboard.ConsolePanels
-import com.mamadrones.gcs.data.mavlink.*
-import com.mamadrones.gcs.data.repository.VehicleRepositoryImpl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,15 +23,6 @@ class BatteryEvidenceTest {
         val recovered = state.copy(batteries = listOf(pack1.copy(lastUpdatedAtElapsedMillis = 20_001L), pack2))
         assertEquals("80 %", ConsolePanels.battery(recovered, 20_001L).rows.toMap()["Pack 1 (BATTERY_STATUS) remaining"])
         assertEquals("STALE", ConsolePanels.battery(recovered, 29_001L).rows.toMap()["System summary (SYS_STATUS) freshness"])
-    }
-
-    @Test fun routerCarriesIndependentElapsedTimesForBothSources() {
-        val repository = VehicleRepositoryImpl()
-        val router = MavlinkMessageRouter(repository)
-        router.route(MavlinkParseResult.Message(MavlinkMessage.SystemStatus(1, 1, 7, 3, 1, 765, 24_600, -1, 70, 250, 4)), 30_000L, 1_000L)
-        router.route(MavlinkParseResult.Message(MavlinkMessage.BatteryStatus(1, 1, 1, 2_500, listOf(12_000), 325, 81)), 1L, 2_000L)
-        assertEquals(1_000L, repository.vehicleState.value.battery.lastUpdatedAtElapsedMillis)
-        assertEquals(2_000L, repository.vehicleState.value.batteries.single().lastUpdatedAtElapsedMillis)
     }
 
     @Test fun calendarClockDoesNotChangeFreshness() {

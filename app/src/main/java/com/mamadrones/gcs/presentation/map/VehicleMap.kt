@@ -101,6 +101,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private const val VEHICLE_SOURCE_ID = "mama-vehicle-source"
+private const val REPORTED_ZENOH_SOURCE_ID = "mama-reported-zenoh-source"
 private const val TRACK_SOURCE_ID = "mama-track-source"
 private const val HEADING_SOURCE_ID = "mama-heading-source"
 private const val HOME_SOURCE_ID = "mama-home-source"
@@ -114,6 +115,7 @@ private const val OFFLINE_PACK_BOUNDS_SOURCE_ID = "mama-offline-pack-bounds"
 private const val OFFLINE_PACK_BOUNDS_LAYER_ID = "mama-offline-pack-bounds-line"
 
 private const val VEHICLE_LAYER_ID = "mama-vehicle-layer"
+private const val REPORTED_ZENOH_LAYER_ID = "mama-reported-zenoh-layer"
 private const val TRACK_LAYER_ID = "mama-track-layer"
 private const val HEADING_LAYER_ID = "mama-heading-layer"
 
@@ -142,11 +144,13 @@ fun VehicleMap(
     initialFitDraft: Boolean = false,
     readOnlyPlan: Boolean = false,
     hideUnavailablePlanningControls: Boolean = false,
+    reportedZenohPosition: ReportedZenohPosition? = null,
 ) {
     if (focusSavedPackId == null && LocalBasemapStyle.current.isGoogle) {
         GoogleVehicleMap(state, modifier, draftWaypoints, draftFence, planningMode,
             onWaypointRequested, onWaypointSelected, coverageLines, compactPlanningControls,
-            coverageGapSamples, LocalBasemapStyle.current, initialFitDraft, readOnlyPlan)
+            coverageGapSamples, LocalBasemapStyle.current, initialFitDraft, readOnlyPlan,
+            reportedZenohPosition)
         return
     }
     val mapView = rememberMapViewWithLifecycle()
@@ -298,6 +302,11 @@ fun VehicleMap(
     val longitude = state.position.longitude
     val hasPosition = MapPositionEvidence.status(state, android.os.SystemClock.elapsedRealtime()) == MapPositionStatus.FRESH
     val vehicleTarget = if (hasPosition) LatLng(latitude!!, longitude!!) else null
+    val reportedTarget = reportedZenohPosition?.takeIf {
+        it.latitude.isFinite() && it.latitude in -90.0..90.0 &&
+            it.longitude.isFinite() && it.longitude in -180.0..180.0 &&
+            !(it.latitude == 0.0 && it.longitude == 0.0)
+    }?.let { LatLng(it.latitude, it.longitude) }
 
     LaunchedEffect(style, reportedHome) {
         style?.getSourceAs<GeoJsonSource>(HOME_SOURCE_ID)?.setGeoJson(
@@ -306,6 +315,27 @@ fun VehicleMap(
                     Point.fromLngLat(it.longitude!!, it.latitude!!))))
             } ?: emptyFeatureCollection()
         )
+    }
+
+    LaunchedEffect(style, reportedTarget) {
+        val loadedStyle = style ?: return@LaunchedEffect
+        loadedStyle.getSourceAs<GeoJsonSource>(REPORTED_ZENOH_SOURCE_ID)?.setGeoJson(
+            reportedTarget?.let {
+                FeatureCollection.fromFeatures(arrayOf(
+                    Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))))
+            } ?: emptyFeatureCollection()
+        )
+        val target = reportedTarget ?: return@LaunchedEffect
+        // This display-only marker may guide the camera, never a route or command.
+        if (vehicleTarget != null) return@LaunchedEffect
+        val loadedMap = map ?: return@LaunchedEffect
+        if (!cameraInitialized) {
+            loadedMap.cameraPosition = CameraPosition.Builder().target(target)
+                .zoom(DEFAULT_MAP_ZOOM).bearing(0.0).tilt(0.0).build()
+            cameraInitialized = true
+        } else if (followVehicle && !planningMode) {
+            loadedMap.animateCamera(CameraUpdateFactory.newLatLng(target), CAMERA_ANIMATION_MILLIS)
+        }
     }
 
     LaunchedEffect(style, styleUrl, completedPackRects) {
@@ -474,7 +504,7 @@ fun VehicleMap(
 
     fun centerOnVehicle(enableFollow: Boolean) {
         val loadedMap = map ?: return
-        val target = vehicleTarget ?: return
+        val target = vehicleTarget ?: reportedTarget ?: return
         followVehicle = enableFollow
         loadedMap.animateCamera(
             CameraUpdateFactory.newLatLngZoom(target, DEFAULT_MAP_ZOOM),
@@ -638,20 +668,21 @@ fun VehicleMap(
             FilledTonalButton(
                 onClick = { centerOnVehicle(enableFollow = false) },
                 colors = mapButtonColors,
-                enabled = vehicleTarget != null && style != null,
+                enabled = (vehicleTarget != null || reportedTarget != null) && style != null,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("map-center"),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text("Center")
+                Text(if (vehicleTarget == null && reportedTarget != null) "Center report" else "Center")
             }
             FilledTonalButton(
                 onClick = { centerOnVehicle(enableFollow = true) },
                 colors = mapButtonColors,
-                enabled = vehicleTarget != null && style != null,
+                enabled = (vehicleTarget != null || reportedTarget != null) && style != null,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("map-follow"),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text(if (followVehicle && vehicleTarget != null && style != null) "Following" else "Follow")
+                Text(if (followVehicle && (vehicleTarget != null || reportedTarget != null) && style != null)
+                    "Following" else if (vehicleTarget == null && reportedTarget != null) "Follow report" else "Follow")
             }
             }
             }
@@ -838,6 +869,9 @@ private fun installVehicleLayers(style: Style) {
     if (style.getSource(VEHICLE_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(VEHICLE_SOURCE_ID, emptyFeatureCollection()))
     }
+    if (style.getSource(REPORTED_ZENOH_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(REPORTED_ZENOH_SOURCE_ID, emptyFeatureCollection()))
+    }
 
     if (style.getLayer(TRACK_LAYER_ID) == null) {
         style.addLayer(
@@ -866,6 +900,11 @@ private fun installVehicleLayers(style: Style) {
                 circleStrokeWidth(3f),
             ),
         )
+    }
+    if (style.getLayer(REPORTED_ZENOH_LAYER_ID) == null) {
+        style.addLayer(CircleLayer(REPORTED_ZENOH_LAYER_ID, REPORTED_ZENOH_SOURCE_ID).withProperties(
+            circleColor(AndroidColor.rgb(48, 145, 224)), circleRadius(9f),
+            circleStrokeColor(AndroidColor.WHITE), circleStrokeWidth(3f)))
     }
 }
 

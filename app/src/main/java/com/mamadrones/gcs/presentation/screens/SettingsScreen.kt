@@ -25,37 +25,21 @@ import com.mamadrones.gcs.domain.model.ThemeMode
 import com.mamadrones.gcs.domain.model.BasemapStyle
 import com.mamadrones.gcs.domain.model.MissionDraft
 import com.mamadrones.gcs.BuildConfig
-import com.mamadrones.gcs.domain.model.TransportStatus
 import com.mamadrones.gcs.presentation.components.*
-import com.mamadrones.gcs.presentation.settings.ConnectionUiState
 import com.mamadrones.gcs.presentation.settings.SettingsUiState
 import com.mamadrones.gcs.presentation.map.OfflineFieldArea
 import com.mamadrones.gcs.presentation.map.OfflineFieldMaps
 import com.mamadrones.gcs.presentation.map.completePackBoundaryRect
 
-enum class SettingsSection { ALL, GENERAL, LINK }
-
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
     modifier: Modifier = Modifier,
-    connection: ConnectionUiState = ConnectionUiState(),
     onThemeSelected: (ThemeMode) -> Unit,
-    onRemoteHostChanged: (String) -> Unit = {},
-    onRemotePortChanged: (String) -> Unit = {},
-    onLocalPortChanged: (String) -> Unit = {},
-    onSaveEndpoint: () -> Unit = {},
-    onOpenSocket: () -> Unit = {},
-    onCloseSocket: () -> Unit = {},
-    onClearEndpoint: () -> Unit = {},
-    bleLinkOpen: Boolean = false,
-    section: SettingsSection = SettingsSection.ALL,
 ) = ScreenBody(modifier) {
-    ScreenHeader(if (section == SettingsSection.LINK) "Communication link" else "General settings",
-        if (section == SettingsSection.LINK) "Known-peer UDP · read-only MAVLink telemetry" else "Display and measurement preferences for your rover station")
+    ScreenHeader("General settings", "Display and measurement preferences for your rover station")
     if (state.loading) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Loading preferences…") }
     state.error?.let { Notice("PREFERENCES ERROR", it) }
-    if (section != SettingsSection.LINK) {
     Surface(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(16.dp).selectableGroup()) {
             Text("Appearance", style = MaterialTheme.typography.titleMedium)
@@ -75,82 +59,8 @@ fun SettingsScreen(
         }
     }
     SubsystemCard(PanelSpec("Units", "METRIC", listOf("Speed" to "m/s", "Distance" to "m / km", "Temperature" to "°C", "Pressure" to "bar")))
-    Notice("ROVER WORKSPACE", "Operate shows the live map and instruments. Plan prepares local routes and field outlines. Rover configuration groups drive safety, motors, spray and hydraulics. Analyze shows received telemetry and link diagnostics.")
+    Notice("ROVER WORKSPACE", "Operate shows the live map and instruments. Plan prepares local routes and field outlines. Rover configuration shows the rover summary and drive safety. Analyze groups T12, Zenoh, NTRIP, rover software and health.")
     Notice("LOCAL DISPLAY PREFERENCES", "Theme is saved offline. Passwords, credentials and machine commands are not stored in display preferences.")
-    }
-    if (section != SettingsSection.GENERAL) {
-    Text("UDP · MAVLINK RECEIVE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    SubsystemCard(
-        PanelSpec(
-            title = "UDP + MAVLink session",
-            status = transportLabel(connection.session.connection.status),
-            rows = listOf(
-                "Endpoint" to (connection.savedEndpoint?.displayName ?: "NOT CONFIGURED"),
-                "Local port" to (connection.savedEndpoint?.localPort?.toString() ?: "UNKNOWN"),
-                "Received packets" to connection.session.connection.packetStatistics.receivedPackets.toString(),
-                "Transmitted packets" to connection.session.connection.packetStatistics.transmittedPackets.toString()
-            ),
-            note = connection.session.connection.detail
-        )
-    )
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("UDP endpoint", style = MaterialTheme.typography.titleMedium)
-            Text("Configure a known peer. Tapping Open UDP socket starts the receive session; vehicle liveness appears only after a valid autopilot HEARTBEAT.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!connection.canConfigureEndpoint) Notice("ADMIN SIGN-IN REQUIRED", "Sign in from Menu → Accounts & audit with an administrator account before changing or clearing the saved telemetry peer. A saved endpoint can still be opened for read-only monitoring.")
-            OutlinedTextField(
-                value = connection.remoteHostDraft,
-                onValueChange = onRemoteHostChanged,
-                label = { Text("Remote host") },
-                singleLine = true,
-                enabled = connection.canConfigureEndpoint && !connection.saving,
-                modifier = Modifier.fillMaxWidth().testTag("udp-remote-host")
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = connection.remotePortDraft,
-                    onValueChange = onRemotePortChanged,
-                    label = { Text("Remote port") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    enabled = connection.canConfigureEndpoint && !connection.saving,
-                    modifier = Modifier.weight(1f).testTag("udp-remote-port")
-                )
-                OutlinedTextField(
-                    value = connection.localPortDraft,
-                    onValueChange = onLocalPortChanged,
-                    label = { Text("Local port") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    enabled = connection.canConfigureEndpoint && !connection.saving,
-                    modifier = Modifier.weight(1f).testTag("udp-local-port")
-                )
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onSaveEndpoint,
-                    enabled = connection.canConfigureEndpoint && !connection.saving,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("udp-save-endpoint")
-                ) { Text("Save endpoint") }
-                OutlinedButton(
-                    onClick = onOpenSocket,
-                    enabled = connection.savedEndpoint != null && !connection.saving &&
-                        connection.session.connection.status == TransportStatus.DISCONNECTED && !bleLinkOpen,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("udp-open-socket")
-                ) { Text("Open UDP socket") }
-                OutlinedButton(
-                    onClick = onCloseSocket,
-                    enabled = connection.session.connection.status != TransportStatus.DISCONNECTED,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("udp-close-socket")
-                ) { Text("Close socket") }
-                TextButton(onClick = onClearEndpoint, enabled = connection.canConfigureEndpoint && connection.savedEndpoint != null && !connection.saving, modifier = Modifier.heightIn(min = 48.dp)) { Text("Clear endpoint") }
-            }
-        }
-    }
-    connection.error?.let { Notice("UDP ENDPOINT ERROR", it) }
-    Notice("MAVLINK SECURITY", "Only the configured UDP peer is accepted. A CRC-valid unsigned HEARTBEAT reports protocol liveness, not authenticated vehicle identity. Signed frames are rejected until signing-key verification is provisioned. This session sends no vehicle commands.")
-    Notice("BLUETOOTH AND SERIAL", "Use Bluetooth / HC-05 for a paired Classic serial radio, or Bluetooth / BLE for GATT notifications. Close the active Bluetooth link before opening UDP. Classic can send only explicitly started RTCM corrections after a fresh Cube heartbeat; vehicle commands and live VESC telemetry remain unavailable.")
-    }
 }
 
 @Composable
@@ -199,7 +109,7 @@ fun MapSettingsScreen(
     val offlineSelected = state.preferences.basemap == BasemapStyle.OFFLINE_FIELD
     SubsystemCard(PanelSpec("Basemap", when { state.preferences.basemap.isGoogle -> "GOOGLE MAPS"; offlineSelected -> "MAPLIBRE · OPENFREEMAP"; else -> "MAPLIBRE · MAPTILER" }, listOf(
         "Source" to "${when { state.preferences.basemap.isGoogle -> "Google"; offlineSelected -> "OpenFreeMap"; else -> "MapTiler" }} ${state.preferences.basemap.label}", "Network" to if (offlineSelected) "Saved area works offline after download" else "Internet required",
-        "Vehicle position" to "Received MAVLink coordinates", "Track" to "Current session",
+        "Vehicle position" to "Rover-reported, unverified", "Track" to "Current session",
     ), if (state.preferences.basemap.isGoogle) {
         if (BuildConfig.GOOGLE_MAPS_CONFIGURED) "Google Maps requires Google Play services, a restricted build-time key, enabled billing and internet. MapLibre remains available above."
         else "Google Maps key is missing from this build. Add GOOGLE_MAPS_API_KEY to ignored local.properties and rebuild, or select MapLibre."
@@ -267,11 +177,4 @@ fun MapSettingsScreen(
     Notice("IMAGERY LIMITATIONS", "Satellite imagery is not a live camera feed and may be outdated or offset. It cannot establish obstacle clearance, boundaries or a safe driving surface. Loading depends on the selected map provider, its key and network; a saved choice does not confirm coverage.")
     Notice("OFFLINE LIMIT", "A saved field map covers only its downloaded bounds and zoom levels. Map content is geographic context, not a surveyed field boundary or proof of safe rover travel.")
     Notice("PLANNING OVERLAYS", "Waypoints and keep-in outlines are local planning references. They are not uploaded geofences, obstacle detection, or proof that a route is safe to drive.")
-}
-
-private fun transportLabel(status: TransportStatus): String = when (status) {
-    TransportStatus.DISCONNECTED -> "CLOSED"
-    TransportStatus.CONNECTING -> "OPENING"
-    TransportStatus.OPEN -> "OPEN · AWAITING MAVLINK"
-    TransportStatus.ERROR -> "SOCKET ERROR"
 }

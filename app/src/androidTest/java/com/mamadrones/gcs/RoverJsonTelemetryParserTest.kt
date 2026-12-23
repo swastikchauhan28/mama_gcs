@@ -16,6 +16,21 @@ class RoverJsonTelemetryParserTest {
         assertEquals(1, parsed!!.mode)
         assertEquals(2, parsed.rtk)
         assertEquals(0.45, parsed.speedMps, 0.001)
+        assertEquals(0.0, parsed.latitude, 0.0)
+        assertEquals(0.0, parsed.longitude, 0.0)
+    }
+
+    @Test fun acceptsSignedSpeedAndRejectsImplausibleSpeed() {
+        for (value in listOf("-0.35", "-0.0", "1.2"))
+            assertEquals(value.toDouble(), RoverJsonTelemetryParser.parse(valid.replace("0.45", value))!!.speedMps, 0.0)
+        for (value in listOf("-100.1", "100.1"))
+            assertNull(RoverJsonTelemetryParser.parse(valid.replace("0.45", value)))
+    }
+
+    @Test fun acceptsAppLinkLostButNotAnUnknownFault() {
+        assertEquals(listOf("APP_LINK_LOST"),
+            RoverJsonTelemetryParser.parse(valid.replace("\"faults\":[]", "\"faults\":[\"APP_LINK_LOST\"]"))!!.faults)
+        assertNull(RoverJsonTelemetryParser.parse(valid.replace("\"faults\":[]", "\"faults\":[\"OTHER\"]")))
     }
 
     @Test fun rejectsMalformedAndCoercedFields() {

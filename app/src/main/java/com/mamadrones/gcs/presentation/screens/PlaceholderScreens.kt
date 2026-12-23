@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import com.mamadrones.gcs.core.security.DriveSafetyGate
+import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.domain.model.VehicleState
 import com.mamadrones.gcs.domain.model.MissionDraft
 import com.mamadrones.gcs.domain.model.AccessState
@@ -34,11 +35,11 @@ import com.mamadrones.gcs.presentation.map.MapStyleConfig
 import com.mamadrones.gcs.presentation.map.OfflineFieldMaps
 import com.mamadrones.gcs.presentation.map.selectedCompletePackBounds
 import com.mamadrones.gcs.presentation.map.findPlanOutsideSavedArea
-import com.mamadrones.gcs.presentation.settings.ConnectionUiState
 
 @Composable
-fun MapScreen(state: VehicleState, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {}) =
-    DashboardScreen(state, onNavigate, modifier)
+fun MapScreen(state: VehicleState, modifier: Modifier = Modifier, onNavigate: (String) -> Unit = {},
+    zenohState: RoverZenohUiState? = null) =
+    DashboardScreen(state, onNavigate, modifier, zenohState)
 
 @Composable
 fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Unit,
@@ -128,19 +129,24 @@ fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Un
 }
 @Composable
 fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
-    zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {}) {
+    zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {},
+    bench: RoverBenchStatus? = null, benchActions: RoverBenchActions = RoverBenchActions()) {
     val assessment = DriveSafetyGate.assess()
+    val zenohNow = rememberZenohDisplayNow(zenohState?.sessionOpen == true)
+    val reportedPosition = reportedZenohPosition(zenohState, zenohNow)
+    val mapState = if (zenohState == null) state.forDisplay() else VehicleState()
     var showChecks by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wideDrive = maxWidth >= 760.dp && maxHeight >= 480.dp
         if (wideDrive) {
             Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScreenHeader("Rover operations", "Live map and drive telemetry · commands locked")
+                    ScreenHeader("Rover operations", if (bench?.unlocked == true) "Live map · bench control unlocked" else "Live map and drive telemetry · commands locked")
                     Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
-                        VehicleMap(state.forDisplay(), Modifier.fillMaxSize())
+                        VehicleMap(mapState, Modifier.fillMaxSize(),
+                            reportedZenohPosition = reportedPosition)
                     }
-                    Text("Map position follows the received rover telemetry. It is not a command or navigation target.",
+                    Text("Map point is a Zenoh report; GPS source age and physical location are unverified.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(
@@ -151,34 +157,42 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                     EmergencyStopButton(Modifier.fillMaxWidth())
                     if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                         Modifier.fillMaxWidth(), tag = "drive-zenoh-status")
-                    DriveStatusPanel(state)
-                    DriveLockPanel(assessment.blockers.size)
-                    UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
+                    if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
+                    if (zenohState == null) DriveStatusPanel(state)
+                    if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth())
+                    DriveLockPanel(assessment.blockers.size, bench != null)
+                    if (bench == null) UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                     SafetyGatePanel(assessment.checks)
                 }
             }
         } else {
             ScreenBody(Modifier.fillMaxSize()) {
-                ScreenHeader("Rover operations", "Drive monitor · commands locked")
+                ScreenHeader("Rover operations", if (bench?.unlocked == true) "Bench control unlocked" else "Drive monitor · commands locked")
                 if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                     tag = "drive-zenoh-status")
+                if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
                 EmergencyStopButton(Modifier.fillMaxWidth())
-                DriveLockPanel(assessment.blockers.size)
-                UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
+                if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth())
+                DriveLockPanel(assessment.blockers.size, bench != null)
+                if (bench == null) UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                 TextButton(onClick = { showChecks = !showChecks }, modifier = Modifier.heightIn(min = 48.dp).testTag("drive-safety-details")) {
                     Text(if (showChecks) "Hide safety requirements" else "Why locked? · ${assessment.blockers.size} unverified requirements")
                 }
                 if (showChecks) SafetyGatePanel(assessment.checks)
-                DriveStatusPanel(state)
-                VehicleMap(state.forDisplay(), Modifier.fillMaxWidth().height(300.dp))
+                if (zenohState == null) DriveStatusPanel(state)
+                VehicleMap(mapState, Modifier.fillMaxWidth().height(300.dp),
+                    reportedZenohPosition = reportedPosition)
             }
         }
     }
 }
 
 @Composable
-private fun DriveLockPanel(unverifiedRequirements: Int) {
-    Notice(
+private fun DriveLockPanel(unverifiedRequirements: Int, benchAvailable: Boolean) {
+    if (benchAvailable) Notice(
+        "FIELD DRIVING LOCKED",
+        "Bench control is for wheels-off tests only. $unverifiedRequirements requirements for driving on the ground remain unverified. The app is not an emergency stop.",
+    ) else Notice(
         "DRIVE LOCKED · MONITORING ONLY",
         "Command transmission and deadman control are not implemented. $unverifiedRequirements drive-safety requirements remain unverified. The app cannot stop the rover. Verify an independent physical stop on this rover before operation.",
     )
@@ -205,139 +219,8 @@ private fun SafetyGatePanel(checks: List<com.mamadrones.gcs.core.security.DriveS
         title = "DRIVE SAFETY GATE",
         status = "LOCKED · ${checks.count { !it.satisfied }} REQUIRED",
         rows = checks.map { it.requirement.description to if (it.satisfied) "VERIFIED" else "REQUIRED" },
-        note = "These checks are not user-overridable. No trusted evidence provider or command route is connected.",
+        note = "These checks are not user-overridable. They cover driving on the ground. Bench control does not satisfy or change them.",
     ))
-}
-
-@Composable
-fun HealthScreen(state: VehicleState, modifier: Modifier = Modifier) = ScreenBody(modifier) {
-    val batteryClock = rememberBatteryClock()
-    ScreenHeader("Vehicle health", "Telemetry evidence and readiness gate")
-    CardGrid(listOf(ConsolePanels.health(state, batteryClock), ConsolePanels.healthBlockers(state), ConsolePanels.gps(state), ConsolePanels.battery(state, batteryClock), ConsolePanels.systemStatus(state)))
-    Notice("READINESS NOT ASSESSED", "Received MAVLink data is shown as evidence only. Hardware-specific limits, expected telemetry rates, and validated subsystem routes are required before health or safety readiness can be assessed.")
-}
-
-@Composable
-fun MotorScreen(state: VehicleState, modifier: Modifier = Modifier) = ScreenBody(modifier) {
-    ScreenHeader("Motors", "VESC drive system")
-    Notice("HARDWARE INTEGRATION REQUIRED", "A read-only VESC telemetry reducer is ready, but controller models, identities, wiring, protocol and trusted telemetry route must be confirmed. No VESC input or motor commands are connected.")
-    // VESC may use an independent route; MAVLink heartbeat loss must not rewrite its status.
-    val motors = state.motors
-    CardGrid(if (motors.isEmpty()) listOf(ConsolePanels.motors(state)) else motors.map { ConsolePanels.motor(it) })
-}
-
-@Composable
-fun SprayScreen(state: VehicleState, modifier: Modifier = Modifier) = ScreenBody(modifier) {
-    ScreenHeader("Spray", "Pump, nozzles and application flow")
-    SubsystemCard(ConsolePanels.spray(state))
-    Notice("HARDWARE INTEGRATION REQUIRED", "Pump output mapping, nozzle addressing, pressure/flow sensors and safety interlocks are unconfirmed. Spray controls are unavailable.")
-    UnavailableActions("Start spray", "Stop spray", "Nozzle control")
-}
-
-@Composable
-fun HydraulicScreen(state: VehicleState, modifier: Modifier = Modifier) = ScreenBody(modifier) {
-    ScreenHeader("Hydraulic", "Pump, valves and pressure")
-    SubsystemCard(ConsolePanels.hydraulic(state))
-    Notice("HARDWARE INTEGRATION REQUIRED", "Controller interface, valve mapping, sensors and mechanical interlocks are unconfirmed. Hydraulic controls are unavailable.")
-    UnavailableActions("Enable hydraulic", "Disable hydraulic", "Valve control")
-}
-
-@Composable
-fun DiagnosticsScreen(state: VehicleState, modifier: Modifier = Modifier, connection: ConnectionUiState = ConnectionUiState(),
-    tcpStatus: com.mamadrones.gcs.domain.model.TransportStatus? = null,
-    tcpTransitions: List<com.mamadrones.gcs.domain.model.TcpSocketTransition> = emptyList(),
-    reportControls: @Composable () -> Unit = {}, focusWarnings: Boolean = false) = ScreenBody(modifier) {
-    val batteryClock = rememberBatteryClock()
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            kotlinx.coroutines.delay(1_000L)
-            value = System.currentTimeMillis()
-        }
-    }
-    val nowElapsed by produceState(android.os.SystemClock.elapsedRealtime()) {
-        while (true) {
-            kotlinx.coroutines.delay(1_000L)
-            value = android.os.SystemClock.elapsedRealtime()
-        }
-    }
-    if (!focusWarnings) ScreenHeader("Diagnostics", "Vehicle and communication inspection")
-    if (!focusWarnings) reportControls()
-    var warningsOnly by rememberSaveable { mutableStateOf(focusWarnings) }
-    var messageQuery by rememberSaveable { mutableStateOf("") }
-    var showFocusedSearch by rememberSaveable { mutableStateOf(false) }
-    val searchInput: @Composable () -> Unit = {
-        OutlinedTextField(value = messageQuery, onValueChange = { messageQuery = it.take(80) },
-            label = { Text("Search message text") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            trailingIcon = {
-                if (messageQuery.isNotEmpty()) TextButton(onClick = { messageQuery = "" },
-                    modifier = Modifier.testTag("autopilot-message-search-clear")) { Text("Clear") }
-            },
-            modifier = Modifier.fillMaxWidth().testTag("autopilot-message-search"))
-    }
-    val warningFilter: @Composable () -> Unit = {
-        FilterChip(selected = warningsOnly, onClick = { warningsOnly = !warningsOnly },
-            label = { Text("Warnings only") }, modifier = Modifier.testTag("autopilot-warning-filter"))
-    }
-    if (focusWarnings) {
-        val enlargedText = LocalDensity.current.fontScale >= 1.8f
-        @Composable fun SearchToggle() {
-            TextButton(onClick = {
-                if (showFocusedSearch) messageQuery = "" // Never leave a hidden search filtering messages.
-                showFocusedSearch = !showFocusedSearch
-            }, modifier = Modifier.testTag("autopilot-message-search-show")) {
-                Text(if (showFocusedSearch) "Clear and hide search" else "Search messages")
-            }
-        }
-        if (enlargedText) Column(Modifier.fillMaxWidth()) {
-            warningFilter()
-            SearchToggle()
-        } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                warningFilter()
-                Spacer(Modifier.weight(1f))
-                SearchToggle()
-            }
-        }
-        if (showFocusedSearch) searchInput()
-    } else {
-        searchInput()
-        warningFilter()
-    }
-    SubsystemCard(ConsolePanels.statusTexts(state, warningsOnly, now, messageQuery))
-    if (focusWarnings) reportControls()
-    val link = connection.session.connection
-    val timingNow = remember(state.mavlinkDiagnostics, tcpTransitions, nowElapsed) { android.os.SystemClock.elapsedRealtime() }
-    SubsystemCard(ConsolePanels.heartbeatTiming(state.mavlinkDiagnostics, timingNow, tcpStatus, tcpTransitions))
-    SubsystemCard(ConsolePanels.mavlinkDiagnostics(state.mavlinkDiagnostics, now))
-    if (!focusWarnings) {
-        var decoderWindow by remember { mutableStateOf<DecoderWindowState?>(null) }
-        LaunchedEffect(state.mavlinkDiagnostics, timingNow) {
-            decoderWindow = DecoderWindowObservation.advance(decoderWindow, state.mavlinkDiagnostics, timingNow)
-        }
-        SubsystemCard(DecoderWindowObservation.panel(decoderWindow, state.mavlinkDiagnostics, timingNow))
-        OutlinedButton(
-            onClick = { decoderWindow = DecoderWindowObservation.start(state.mavlinkDiagnostics, timingNow) },
-            enabled = decoderWindow !is DecoderWindowState.Running &&
-                DecoderWindowObservation.canStart(state.mavlinkDiagnostics, timingNow),
-            modifier = Modifier.testTag("decoder-window-start"),
-        ) {
-            Text(if (decoderWindow == null) "Start 30-second observation" else "Start again")
-        }
-    }
-    Notice("DECODER GUIDANCE", ConsolePanels.mavlinkDiagnosticHints(state.mavlinkDiagnostics))
-    CardGrid(listOf(
-        PanelSpec("UDP socket counters", link.status.name, listOf(
-            "RX packets" to link.packetStatistics.receivedPackets.toString(),
-            "TX packets" to link.packetStatistics.transmittedPackets.toString(),
-            "Last packet" to sampleAge(link.packetStatistics.lastReceivedAtEpochMillis),
-            "Transport" to if (connection.savedEndpoint != null) "UDP" else "UNCONFIGURED",
-        ), note = "UDP only; BLE raw counters are on the BLE MAVLink screen. Shared decoder counters are shown above. Socket counts do not prove vehicle liveness or command capability."),
-        ConsolePanels.vehicle(state), ConsolePanels.gps(state), ConsolePanels.position(state),
-        ConsolePanels.battery(state, batteryClock), ConsolePanels.attitude(state), ConsolePanels.systemStatus(state)
-    ))
-    Notice("PERSISTENT LOGGING NOT IMPLEMENTED", "The latest in-memory STATUSTEXT messages and telemetry receive ages are shown above. They are not saved or exported, and do not constitute a health assessment.")
-    UnavailableActions("Export logs")
 }
 
 @Composable
@@ -410,7 +293,7 @@ fun AdminScreen(
                 )
                 Notice(
                     "VEHICLE PAIRING UNAVAILABLE",
-                    "A local account does not authenticate an ArduPilot system. A signed MAVLink peer and the hardware team's vehicle identity details are still required.",
+                    "A local account does not authenticate the rover. Signed vehicle identity details from the hardware team are still required.",
                 )
                 access.audit.takeIf { it.isNotEmpty() }?.let {
                     Notice("AUDIT HISTORY", "Sign in with an administrator account to review local account events.")
@@ -491,7 +374,7 @@ private fun AccountManagement(
     onClearMessage: () -> Unit,
 ) {
     var role by rememberSaveable { mutableStateOf(UserRole.OPERATOR) }
-    Notice("ROLE POLICY", "Operator accounts are intended for operations; viewer accounts are monitor-only. Current enforced actions are local account management and administrator-only UDP peer configuration. No vehicle commands are implemented.")
+    Notice("ROLE POLICY", "Operator accounts are intended for operations; viewer accounts are monitor-only. Current enforced actions are local account management and administrator-only UDP peer configuration. Bench control on Drive needs the rover command token and does not check these roles.")
     Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Local accounts · ${access.accounts.size}/50", style = MaterialTheme.typography.titleMedium)
@@ -554,9 +437,9 @@ private fun AccountManagement(
 @Composable
 private fun PermissionSummary(role: UserRole) {
     val permissions = when (role) {
-        UserRole.ADMIN -> "Local account management and UDP peer configuration. Vehicle command permissions are not active."
-        UserRole.OPERATOR -> "No vehicle commands are active. Operations are monitoring-only in this build."
-        UserRole.VIEWER -> "Monitor-only role. No vehicle commands are active."
+        UserRole.ADMIN -> "Local account management and UDP peer configuration. This role does not control bench commands."
+        UserRole.OPERATOR -> "Monitoring. This role does not control bench commands."
+        UserRole.VIEWER -> "Monitor-only role. Bench control is protected by the rover command token, not by this role."
     }
     Notice("YOUR PERMISSIONS", permissions)
 }

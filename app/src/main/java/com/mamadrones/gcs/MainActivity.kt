@@ -15,6 +15,7 @@ import com.mamadrones.gcs.presentation.settings.SettingsViewModel
 import com.mamadrones.gcs.presentation.navigation.MamaGcsApp
 import com.mamadrones.gcs.presentation.mission.MissionPlanViewModel
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryViewModel
+import com.mamadrones.gcs.presentation.screens.NtripCasterMonitorViewModel
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private val settingsViewModel: SettingsViewModel by viewModels()
     private val missionPlanViewModel: MissionPlanViewModel by viewModels()
     private val roverZenohTelemetryViewModel: RoverZenohTelemetryViewModel by viewModels()
+    private val ntripCasterMonitorViewModel: NtripCasterMonitorViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
                     missionPlan = missionPlan,
                     onMissionAction = missionPlanViewModel::dispatch,
                     roverZenohModel = roverZenohTelemetryViewModel,
+                    ntripCasterModel = ntripCasterMonitorViewModel,
                 )
             }
         }

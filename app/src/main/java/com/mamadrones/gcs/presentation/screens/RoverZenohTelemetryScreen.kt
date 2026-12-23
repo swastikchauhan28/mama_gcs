@@ -1,6 +1,15 @@
 package com.mamadrones.gcs.presentation.screens
 
+import android.content.ContentResolver
+import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -17,20 +26,36 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.mamadrones.gcs.data.transport.RoverBenchBlock
+import com.mamadrones.gcs.data.transport.RoverBenchCommand
+import com.mamadrones.gcs.data.transport.RoverBenchControl
+import com.mamadrones.gcs.data.transport.RoverBenchReport
+import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.data.transport.RoverZenohAge
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetry
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
+import com.mamadrones.gcs.data.transport.RoverCommandReplyParser
+import com.mamadrones.gcs.data.transport.RoverTlsSelection
+import com.mamadrones.gcs.data.transport.roverTlsLoadFailureMessage
+import com.mamadrones.gcs.data.transport.roverZenohConnectionFailureMessage
+import com.mamadrones.gcs.data.transport.roverZenohTunnelClosedMessage
+import com.mamadrones.gcs.data.transport.RoverZenohPrivateTunnel
+import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
+import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.roverBridgeLocalHost
 import com.mamadrones.gcs.data.transport.roverZenohAge
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
+import com.mamadrones.gcs.presentation.components.RoverTlsPicker
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.zenoh.Config
 import io.zenoh.Session
 import io.zenoh.Zenoh
 import io.zenoh.keyexpr.KeyExpr
 import io.zenoh.pubsub.Subscriber
 import java.util.Locale
+import java.util.UUID
 import javax.inject.Inject
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +71,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 private const val TELEMETRY_KEY = "rover/v1/telemetry"
+private const val REPLY_KEY = "rover/v1/ack"
 private const val ZENOH_PORT = 7447
+private const val BENCH_TICK_MS = 50L
+private const val TELEMETRY_SILENCE_CLOSE_MS = 10_000L
+// Native Zenoh connects only to our app-private socket. The selected CA and client key
+// are applied by RoverZenohPrivateTunnel before any protocol bytes reach the rover.
+private const val PRIVATE_CA_ZENOH_AVAILABLE = true
 
 data class RoverZenohUiState(
     val host: String = "",
@@ -56,25 +87,78 @@ data class RoverZenohUiState(
     val receivedAtMs: Long? = null,
     val accepted: Long = 0,
     val rejected: Long = 0,
-    val message: String = "Enter a local rover address to inspect Zenoh telemetry.",
+    /** Field names only, from the latest message, including rejected ones. */
+    val unknownFields: String? = null,
+    /** Why the last rejected message was refused. Kept after the session ends. */
+    val rejectReason: String? = null,
+    val message: String = "Connect to receive rover telemetry. Drive stays locked.",
 )
 
 @HiltViewModel
-class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
+class RoverZenohTelemetryViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
+) : ViewModel() {
     private val mutable = MutableStateFlow(RoverZenohUiState())
     val state = mutable.asStateFlow()
     private val connectionLock = Any()
+    // Taken before connectionLock, never the other way round. It also keeps command order.
+    private val benchLock = Any()
+    private val bench = RoverBenchControl()
+    private val mutableBench = MutableStateFlow(RoverBenchStatus())
+    val benchState = mutableBench.asStateFlow()
+    val benchActions = RoverBenchActions(
+        unlock = { token -> bench { now -> unlock(token, now); emptyList() } },
+        lock = { bench { now -> lock(RoverBenchBlock.OPERATOR_LOCKED, now) } },
+        leave = { bench { now -> lock(RoverBenchBlock.LEFT_SCREEN, now) } },
+        takeControl = { bench { now -> takeControl(now) } },
+        arm = { bench { now -> arm(now) } },
+        disarm = { bench { now -> disarm(now) } },
+        manualMode = { bench { now -> manualMode(now) } },
+        hold = { id, forward, turn -> bench { hold(id, forward, turn); emptyList() } },
+        release = { id -> bench { release(id) } },
+    )
     @Volatile private var generation = 0L
     private var session: Session? = null
     private var subscriber: Subscriber<*>? = null
+    private var tunnel: RoverZenohPrivateTunnel? = null
     private var readJob: Job? = null
+    private var activeReservation: String? = null
+    @Volatile internal var lastTunnelDiagnostic: String = "none"
+        private set
+
+    /** The only place that sends anything to the rover. Payloads carry the token; never log them. */
+    private fun bench(action: RoverBenchControl.(Long) -> List<RoverBenchCommand>) {
+        synchronized(benchLock) {
+            val now = SystemClock.elapsedRealtime()
+            val active = synchronized(connectionLock) { session }
+            val sent = bench.action(now).all { command ->
+                active != null && runCatching {
+                    active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow()
+                }.isSuccess
+            }
+            // The rover's command timeout covers what we could not send; do not keep trying to drive.
+            if (!sent) bench.sessionClosed(now)
+            mutableBench.value = bench.status(now)
+        }
+    }
 
     fun setHost(value: String) {
         if (!state.value.opening && !state.value.sessionOpen && value.length <= 45)
             mutable.update { it.copy(host = value.trim()) }
     }
 
-    fun connect(account: String, password: String, port: Int = ZENOH_PORT): Boolean {
+    fun connect(account: String, password: String, selection: RoverTlsSelection,
+        resolver: ContentResolver, port: Int = ZENOH_PORT): Boolean {
+        if (!PRIVATE_CA_ZENOH_AVAILABLE) return false
+        return connectWithMaterial(account, password, { selection.load(resolver) }, selection.complete, port)
+    }
+
+    /** Fixture hook still follows the same TLS-only production path. */
+    internal fun connectWithMaterial(account: String, password: String, loadTls: () -> com.mamadrones.gcs.data.transport.RoverTlsMaterial,
+        hasTls: Boolean = true, port: Int = ZENOH_PORT,
+        startMonitoring: (Context, String) -> Unit = { context, owner ->
+            ConnectionKeepaliveService.start(context, owner)
+        }): Boolean {
         require(port in 1..65535)
         val host = state.value.host
         if (state.value.opening || state.value.sessionOpen) return false
@@ -86,31 +170,67 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
             mutable.update { it.copy(message = "Enter a Zenoh account and password (1–128 characters each).") }
             return false
         }
+        if (!hasTls) {
+            mutable.update { it.copy(message = "Select rover CA, client certificate and key before connecting.") }
+            return false
+        }
+        val reservation = "zenoh-${UUID.randomUUID()}"
+        if (!RoverReceiveLinkGate.tryAcquire(reservation, RoverReceiveLinkGate.Kind.SECURE_ZENOH)) {
+            mutable.update { it.copy(message = "Disconnect T12 Bluetooth before opening secure TCP.") }
+            return false
+        }
+        try {
+            startMonitoring(appContext, reservation)
+        } catch (_: Exception) {
+            RoverReceiveLinkGate.release(reservation)
+            mutable.update { it.copy(message = "Background monitoring could not start. Check app notification and service settings.") }
+            return false
+        }
+        synchronized(connectionLock) { activeReservation = reservation }
         val token = ++generation
         mutable.update { it.copy(opening = true, sessionOpen = false, report = null,
-            receivedAtMs = null, accepted = 0, rejected = 0, message = "Opening read-only Zenoh session…") }
+            receivedAtMs = null, accepted = 0, rejected = 0, rejectReason = null, message = "Opening read-only Zenoh session…") }
         readJob = viewModelScope.launch(Dispatchers.IO) {
             var candidate: Session? = null
             var declared: Subscriber<*>? = null
+            var replies: Subscriber<*>? = null
+            val replySamples = Channel<ByteArray>(8, BufferOverflow.DROP_OLDEST)
+            var localTunnel: RoverZenohPrivateTunnel? = null
             var reason = "Zenoh session closed."
+            var stage = "certificate loading"
             val samples = Channel<ByteArray>(8, BufferOverflow.DROP_OLDEST)
             val rateLock = Any()
             var windowStart = SystemClock.elapsedRealtime()
             var windowCount = 0
             try {
-                // The host has passed strict IPv4 validation; it cannot alter this JSON configuration.
-                // Quote transient credentials as JSON data; never put them in UI state or an error message.
+                val tls = loadTls()
+                tls.validate()
+                stage = "private socket"
+                localTunnel = RoverZenohPrivateTunnel(appContext, host, port, tls)
+                val privateEndpoint = requireNotNull(localTunnel).endpoint
+                synchronized(connectionLock) {
+                    if (token == generation) tunnel = localTunnel
+                }
+                if (!isActive || token != generation) return@launch
+                stage = "configuration"
+                // The native client reaches only this app-private socket. The tunnel verifies
+                // the selected CA and server IP SAN before any Zenoh bytes reach the rover.
                 val config = Config.fromJson("""{
                     "mode":"client", "listen":{"endpoints":[]},
-                    "connect":{"endpoints":["tcp/$host:$port"],"exit_on_failure":true},
+                    "connect":{"endpoints":[${JSONObject.quote(privateEndpoint)}],"exit_on_failure":true},
                     "scouting":{"multicast":{"enabled":false},"gossip":{"enabled":false}},
-                    "transport":{"auth":{"usrpwd":{"user":${JSONObject.quote(account)},"password":${JSONObject.quote(password)}}}}
+                    "transport":{
+                        "link":{"protocols":["unixsock-stream"]},
+                        "auth":{"usrpwd":{"user":${JSONObject.quote(account)},"password":${JSONObject.quote(password)}}}
+                    }
                 }""".trimIndent()).getOrThrow()
+                stage = "secure connection"
                 candidate = Zenoh.open(config).getOrThrow()
                 if (!isActive || token != generation) return@launch
                 val active = candidate
                 synchronized(connectionLock) { if (token == generation) session = active }
                 val key = KeyExpr.tryFrom(TELEMETRY_KEY).getOrThrow()
+                stage = "subscription"
                 declared = active.declareSubscriber(key, callback = { sample ->
                     if (token == generation) {
                         val now = SystemClock.elapsedRealtime()
@@ -129,13 +249,46 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
                     Unit
                 }).getOrThrow()
                 synchronized(connectionLock) { if (token == generation) subscriber = declared }
+                // Receive only. Missing replies must not affect telemetry, so a failure is ignored.
+                replies = runCatching {
+                    active.declareSubscriber(KeyExpr.tryFrom(REPLY_KEY).getOrThrow(), callback = { sample ->
+                        runCatching { sample.payload.toBytes() }.onSuccess { if (it.size <= 1024) replySamples.trySend(it) }
+                        Unit
+                    }).getOrThrow()
+                }.getOrNull()
                 if (!isActive || token != generation) return@launch
                 mutable.update { it.copy(opening = false, sessionOpen = true,
                     message = "Zenoh session open. Waiting for valid telemetry; source is unverified.") }
+                val openedAtMs = SystemClock.elapsedRealtime()
+                val openedAtNs = System.nanoTime()
+                launch {
+                    while (isActive && token == generation) { bench { now -> tick(now) }; delay(BENCH_TICK_MS) }
+                }
+                // Handled off the Zenoh callback thread because bench() can send while holding its lock.
+                launch {
+                    for (bytes in replySamples) if (token == generation)
+                        RoverCommandReplyParser.parse(bytes)?.let { reply -> bench { observeReply(reply); emptyList() } }
+                }
                 var lastSourceTs: Double? = null
                 while (isActive && token == generation) {
+                    if (SystemClock.elapsedRealtime() -
+                        (state.value.receivedAtMs ?: openedAtMs) >= TELEMETRY_SILENCE_CLOSE_MS) {
+                        reason = "No valid rover telemetry for 10 seconds; session closed."
+                        break
+                    }
                     val bytes = withTimeoutOrNull(250) { samples.receive() }
                     if (bytes == null) {
+                        if (localTunnel?.isOpen != true) {
+                            lastTunnelDiagnostic = localTunnel?.diagnosticStage ?: "not_created"
+                            val end = localTunnel?.endSnapshot
+                            val endedAtNs = end?.firstAtNs ?: System.nanoTime()
+                            reason = roverZenohTunnelClosedMessage(end?.first, end?.last,
+                                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
+                                    (endedAtNs - openedAtNs).coerceAtLeast(0L)),
+                                localTunnel?.forwardedToRover ?: 0L,
+                                localTunnel?.outboundAgeAtMs(endedAtNs))
+                            break
+                        }
                         val now = SystemClock.elapsedRealtime()
                         mutable.update { current ->
                             if (token == generation && roverZenohAge(now, current.receivedAtMs) == RoverZenohAge.LOST)
@@ -144,25 +297,43 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
                         }
                         continue
                     }
+                    val unknown = RoverZenohTelemetryParser.unknownFields(bytes)
+                    mutable.update { it.copy(unknownFields = unknown) }
                     val parsed = RoverZenohTelemetryParser.parse(bytes)
                     if (parsed == null || (lastSourceTs != null && parsed.base.sourceEpochSeconds <= lastSourceTs)) {
-                        mutable.update { it.copy(rejected = it.rejected + 1) }
+                        val why = RoverZenohTelemetryParser.rejectReason(bytes)
+                        mutable.update { it.copy(rejected = it.rejected + 1, rejectReason = why) }
                         continue
                     }
                     lastSourceTs = parsed.base.sourceEpochSeconds
-                    mutable.update { it.copy(report = parsed, receivedAtMs = SystemClock.elapsedRealtime(),
+                    val receivedAtMs = SystemClock.elapsedRealtime()
+                    mutable.update { it.copy(report = parsed, receivedAtMs = receivedAtMs,
                         accepted = it.accepted + 1) }
+                    bench { now -> if (token == generation)
+                        observe(RoverBenchReport.from(parsed, receivedAtMs), now) else emptyList() }
                 }
-            } catch (_: Exception) {
-                reason = "Zenoh connection failed or closed."
+            } catch (failure: Exception) {
+                lastTunnelDiagnostic = localTunnel?.diagnosticStage ?: "not_created"
+                reason = if (stage == "certificate loading") roverTlsLoadFailureMessage(failure)
+                    else if (stage == "secure connection") roverZenohConnectionFailureMessage(lastTunnelDiagnostic)
+                    else "Zenoh $stage failed."
             } finally {
                 samples.close()
+                replySamples.close()
+                // Stop and disarm while the session can still carry it. A newer session is left alone.
+                if (token == generation) bench { now -> sessionClosed(now) }
                 runCatching { declared?.close() }
+                runCatching { replies?.close() }
                 runCatching { candidate?.close() }
+                runCatching { localTunnel?.close() }
                 synchronized(connectionLock) {
                     if (subscriber === declared) subscriber = null
                     if (session === candidate) session = null
+                    if (tunnel === localTunnel) tunnel = null
+                    if (activeReservation == reservation) activeReservation = null
                 }
+                RoverReceiveLinkGate.release(reservation)
+                ConnectionKeepaliveService.stop(appContext, reservation)
                 if (token == generation) mutable.update { it.copy(opening = false, sessionOpen = false,
                     report = null, receivedAtMs = null, message = reason) }
             }
@@ -172,16 +343,25 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
 
     fun disconnect() = disconnectWithReason("Disconnected by operator.")
 
-    fun closeForBackground() = disconnectWithReason("Monitoring stopped while app is in background.")
+    fun notificationPermissionRequired() {
+        mutable.update { it.copy(message = "Allow notifications to keep rover monitoring visible in the background.") }
+    }
 
     private fun disconnectWithReason(reason: String) {
-        val active = synchronized(connectionLock) {
+        bench { now -> sessionClosed(now) }
+        val (active, reservation) = synchronized(connectionLock) {
             generation++
-            Pair(subscriber, session).also { subscriber = null; session = null }
+            val current = Triple(subscriber, session, tunnel)
+            val held = activeReservation
+            subscriber = null; session = null; tunnel = null; activeReservation = null
+            current to held
         }
         readJob?.cancel()
         runCatching { active.first?.close() }
         runCatching { active.second?.close() }
+        runCatching { active.third?.close() }
+        reservation?.let(RoverReceiveLinkGate::release)
+        reservation?.let { ConnectionKeepaliveService.stop(appContext, it) }
         mutable.update { it.copy(opening = false, sessionOpen = false, report = null,
             receivedAtMs = null, message = reason) }
     }
@@ -193,40 +373,43 @@ class RoverZenohTelemetryViewModel @Inject constructor() : ViewModel() {
 }
 
 @Composable
-fun RoverZenohForegroundSession(model: RoverZenohTelemetryViewModel) {
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(model, owner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) model.closeForBackground()
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); model.disconnect() }
-    }
-}
-
-@Composable
-fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel) {
+fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Boolean = false) {
     val state by model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val resolver = context.contentResolver
     var account by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var tlsSelection by remember { mutableStateOf(RoverTlsSelection()) }
+    var documentPickerOpen by remember { mutableStateOf(false) }
+    var notificationPromptOpen by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationPromptOpen = false
+        if (granted) {
+            if (model.connect(account, password, tlsSelection, resolver)) {
+                account = ""; password = ""; tlsSelection = RoverTlsSelection()
+            }
+        } else model.notificationPermissionRequired()
+    }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { account = ""; password = "" }
+            if (event == Lifecycle.Event.ON_STOP && !documentPickerOpen && !notificationPromptOpen) {
+                account = ""; password = ""; tlsSelection = RoverTlsSelection()
+            }
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); account = ""; password = "" }
+        onDispose { owner.lifecycle.removeObserver(observer); account = ""; password = ""; tlsSelection = RoverTlsSelection() }
     }
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(state.sessionOpen) {
-        while (state.sessionOpen) { now = SystemClock.elapsedRealtime(); delay(250) }
-    }
+    val now = rememberZenohDisplayNow(state.sessionOpen)
     val age = if (state.sessionOpen) roverZenohAge(now, state.receivedAtMs) else RoverZenohAge.LOST
     ScreenBody {
-        ScreenHeader("Rover Zenoh telemetry", "Receive-only · rover/v1/telemetry · port 7447")
-        Text("Session credentials are not saved. Plain TCP does not encrypt the connection or prove rover identity; reports cannot establish motor safety or command authority.",
-            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        val credentialsEnabled = !state.opening && !state.sessionOpen
+        ScreenHeader("Rover Zenoh telemetry", "Telemetry · rover/v1/telemetry · port 7447")
+        Text("Select the rover CA and client certificate, then enter its local address and Zenoh account. This screen sends no commands. Bench control on Drive uses the same connection once unlocked.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        if (t12Busy) Text("Disconnect T12 Bluetooth before opening secure TCP.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("rover-zenoh-other-link"))
+        val credentialsEnabled = PRIVATE_CA_ZENOH_AVAILABLE && !state.opening && !state.sessionOpen
         if (state.sessionOpen) {
             OutlinedButton(onClick = model::disconnect,
                 modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
@@ -241,16 +424,24 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.weight(1f).testTag("rover-zenoh-password"))
             }
+            RoverTlsPicker(tlsSelection, credentialsEnabled,
+                onPickingChange = { documentPickerOpen = it }, onChange = { tlsSelection = it })
             val hostField: @Composable (Modifier) -> Unit = { fieldModifier ->
                 OutlinedTextField(state.host, model::setHost, label = { Text("Local rover IPv4 address") },
-                    enabled = !state.opening, singleLine = true,
+                    enabled = credentialsEnabled, singleLine = true,
                     modifier = fieldModifier.testTag("rover-zenoh-host"))
             }
             val controls: @Composable () -> Unit = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
-                        if (model.connect(account, password)) { account = ""; password = "" }
-                    }, enabled = credentialsEnabled && account.isNotBlank() && password.isNotEmpty(),
+                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
+                                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            notificationPromptOpen = true
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else if (model.connect(account, password, tlsSelection, resolver)) {
+                            account = ""; password = ""; tlsSelection = RoverTlsSelection()
+                        }
+                    }, enabled = credentialsEnabled && !t12Busy && account.isNotBlank() && password.isNotEmpty() && tlsSelection.complete,
                         modifier = Modifier.testTag("rover-zenoh-connect")) { Text("Connect") }
                     OutlinedButton(onClick = model::disconnect, enabled = state.opening,
                         modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
@@ -291,9 +482,16 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel) {
             if (values == null) Text("No component report yet")
             else values.forEach { (name, value) -> Text("$name: $value (reported)") }
         }
+        if (state.sessionOpen && state.accepted + state.rejected > 0)
+            Text("Fields this app does not know: ${state.unknownFields ?: "none"}",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("rover-zenoh-unknown-fields"))
+        state.rejectReason?.let {
+            Text("Last message rejected because: $it", color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("rover-zenoh-reject-reason"))
+        }
         Text("Accepted samples: ${state.accepted} · Rejected samples: ${state.rejected}",
             style = MaterialTheme.typography.bodySmall)
-        Text("Readings clear after 2.5 seconds without valid telemetry, on disconnect or when the app backgrounds. No commands or RTCM are sent.",
+        Text("Readings clear after 2.5 seconds without valid telemetry or on disconnect. Monitoring continues in the background with a notification. Bench control locks when you leave Drive. RTCM is not sent.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,0 +1,17 @@
+# Phase 345 — local TLS file diagnosis
+
+Date: 2026-12-22. Baseline: `97edc252bbb175c2bb20539d2432a10138c3e69f` with prior Phase 340–344 edits preserved. Model/version: unavailable.
+
+The owner reported `Zenoh certificate loading failed` on the A059 phone. This stage precedes network connection, account authentication and telemetry. Existing `RoverTlsSelection.load` reads three selected documents, and `RoverTlsMaterial.validate` checks PEM/X.509 validity, client key format and key/certificate match. The screen currently collapses every exception into one message. The private files themselves are unavailable to this checkout and must not be read or copied for diagnosis.
+
+Decision D-345-01: map only known local failure categories to fixed, non-secret screen messages. Unknown exceptions keep a generic message. Never interpolate an exception string, selected URI, path, certificate content or account value into UI/log output. Keep file size, validity, signature, trust and mTLS checks identical. Alternative: inspect the owner's private files or relax validation; neither is needed to improve the next attempt. The trade-off is an extra app update and repeated local entry. Revisit the diagnosis if a new safe category is shown by a controlled fixture.
+
+Acceptance: synthetic tests prove specific known categories and that an arbitrary exception message containing a secret is not displayed. Build the debug APK, install without clearing phone data, and ask the owner to retry with the three correct files locally. No live connection is initiated by this phase. If the resulting status moves beyond certificate loading, diagnose that new stage separately. No rover commands, NTRIP forwarding, auth weakening, new dependency, persistent credential storage, commit or push.
+
+## Result
+
+Added a fixed-message mapper for local certificate-loading failures. It distinguishes expired/not-yet-valid certificates, missing or invalid CA/client certificates, unsupported client keys, key/certificate mismatch and unreadable files. Unexpected exception text is never copied into the UI. The existing TLS parser, size bounds, signature verification, selected-CA trust, mTLS handshake and Zenoh authentication were not changed.
+
+`./gradlew.bat :app:assembleDebug :app:testDebugUnitTest --tests com.mamadrones.gcs.data.transport.RoverTlsLoadFailureMessageTest --no-daemon --console=plain` passed with the private map keys supplied as process-only environment variables and `ANDROID_HOME` set to the installed SDK. The focused test has two cases covering known hints and non-disclosure of a private-looking provider exception string. The generated app BuildConfig retained both configured map providers. `adb install -r` reported Success on A059; no app data was cleared. `git diff --check` returned no whitespace error (only line-ending warnings). The owner was asked to retry local file selection; no post-update rover connection result is yet recorded.
+
+Remaining risk: a fixed hint narrows the stage but does not validate that the supplied files belong to the currently running rover. The private files were not inspected, and live TLS/Zenoh connectivity remains unverified. To undo this phase, revert only the failure-message mapper and its call site/test while retaining the earlier connector work, rebuild, then verify the generic failure and unchanged auth tests. The recorded baseline is not a certified release. Review should check that no exception text or URI reaches the UI, and that validation is unchanged.

@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="Local peer probe" android:usesCleartextTraffic="true">
+        <receiver android:name=".ProbeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.mamadrones.localpeerprobe.CONNECT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

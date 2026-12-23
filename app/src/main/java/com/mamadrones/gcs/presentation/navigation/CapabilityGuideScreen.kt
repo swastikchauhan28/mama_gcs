@@ -18,25 +18,25 @@ import com.mamadrones.gcs.presentation.components.ScreenHeader
 /** Static feature inventory. It must never be interpreted as a live vehicle readiness verdict. */
 @Composable
 fun CapabilityGuideScreen() = ScreenBody {
-    ScreenHeader("Capabilities & limits", "Software guide · reviewed 28 Nov 2026")
+    ScreenHeader("Capabilities & limits", "Software guide · reviewed 22 Dec 2026")
     Text(
         "These are app features, not a check of the connected rover. Live measurements and physical readiness must be verified separately.",
         style = MaterialTheme.typography.bodyMedium,
     )
     CapabilitySection("AVAILABLE IN THE APP", listOf(
-        "Telemetry and diagnostics" to "Inspect bounded, read-only Zenoh reports from a manually opened local session. These reports are not yet connected to the map or health screens.",
+        "Telemetry and diagnostics" to "Inspect bounded, read-only Zenoh reports from a manually opened local session. Recent reports also appear on Operate, Map, Drive and Robot Health, and clear when they go stale.",
         "Local mission planning" to "Edit and save routes and field outlines, exchange GeoJSON/GPX files, and preview coverage using tool width and overlap. No route is uploaded to the rover.",
         "Map backgrounds" to "Use configured online MapLibre or Google Maps. Save selected OpenFreeMap field packs for offline viewing; Google Maps is not the offline source.",
         "RTK corrections" to "Unavailable until a reviewed Zenoh correction path and receiver feedback are integrated.",
     ))
     CapabilitySection("REQUIRES LIVE PROOF", listOf(
-        "Position and accuracy" to "Live map position and GPS/RTK accuracy are unavailable until the Zenoh feed is integrated and validated against the installed rover sensors.",
+        "Position and accuracy" to "The map can show a recent rover-reported point and RTK status. GPS source age, physical position and accuracy are unverified until checked against the installed rover sensors.",
         "Link and equipment" to "Radio return path, correction acceptance, VESC telemetry, spray and hydraulic hardware still need vehicle-specific checks.",
         "Release readiness" to "Signed vehicle identity, safety profile, physical stop, failsafe and operator acceptance are not established by this guide or simulated tests.",
     ))
     CapabilitySection("UNAVAILABLE FOR ROVER CONTROL", listOf(
         "Mission execution" to "The app saves local plans but does not upload or start a rover mission.",
-        "Movement and equipment" to "Drive, arm, mode, motor, spray and hydraulic commands are disabled. The app cannot provide an emergency stop.",
+        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for wheels-off tests, and are locked by default. Field driving, missions, spray and hydraulic commands are disabled. The app cannot provide an emergency stop.",
     ))
     Text(
         "For current validation evidence and open work, consult the project handover before a release decision.",

@@ -13,7 +13,6 @@ import com.mamadrones.gcs.domain.model.TcpSocketTransition
 import com.mamadrones.gcs.domain.model.TelemetryLinkKind
 import com.mamadrones.gcs.domain.model.TransportStatus
 import com.mamadrones.gcs.domain.model.VehicleState
-import com.mamadrones.gcs.presentation.screens.DiagnosticsScreen
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import org.junit.Rule
 import org.junit.Test
@@ -23,21 +22,6 @@ import java.io.File
 /** In-memory fixture only; no telemetry socket, device data or vehicle commands. */
 class HeartbeatTimingUiTest {
     @get:Rule val compose = createAndroidComposeRule<FixtureTestActivity>()
-
-    @Test fun realDiagnosticsScreenRefreshesClockWhenTcpTransitionArrives() {
-        val started = SystemClock.elapsedRealtime() - 1_000L
-        val transitions = mutableStateOf(emptyList<TcpSocketTransition>())
-        val vehicle = VehicleState(mavlinkDiagnostics = MavlinkDiagnostics(active = true,
-            linkKind = TelemetryLinkKind.TCP, startedAtElapsedMillis = started))
-        compose.setContent { MamaGcsTheme { Surface {
-            DiagnosticsScreen(vehicle, tcpStatus = TransportStatus.OPEN, tcpTransitions = transitions.value)
-        } } }
-        compose.onNodeWithText("NO EVENTS OBSERVED").assertExists()
-        compose.runOnIdle {
-            transitions.value = listOf(TcpSocketTransition(TransportStatus.OPEN, SystemClock.elapsedRealtime()))
-        }
-        compose.onNodeWithText("TCP OPEN ·", substring = true).assertExists()
-    }
 
     @Test fun socketAndHeartbeatEventsAreOrderedOnScreen() {
         compose.setContent { LinkHealthScenarioFixture(LinkHealthScenarios.recoveredLongGap) }

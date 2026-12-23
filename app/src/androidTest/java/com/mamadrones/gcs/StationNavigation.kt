@@ -9,9 +9,7 @@ fun ComposeTestRule.openWorkspace(route: String) {
         onNodeWithTag("safety-shortcut").performClick()
     } else {
         val parent = when (route) {
-            "health", "motors", "spray", "hydraulic", "parameter-review", "autopilot-info" -> "more"
-            "settings", "classic-bluetooth", "vesc-discovery", "map-settings" -> "general"
-            "telemetry", "rc-pwm", "message-inspector" -> "diagnostics"
+            "map-settings" -> "general"
             "map" -> "dashboard"
             else -> route
         }

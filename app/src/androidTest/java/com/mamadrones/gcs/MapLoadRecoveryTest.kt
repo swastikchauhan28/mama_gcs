@@ -10,6 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.mamadrones.gcs.domain.model.*
 import com.mamadrones.gcs.presentation.map.VehicleMap
+import com.mamadrones.gcs.presentation.map.ReportedZenohPosition
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -460,6 +461,40 @@ class MapLoadRecoveryTest {
         compose.onNodeWithTag("operation-position-status").assertTextContains("-35.3630000", substring = true)
         compose.runOnIdle { state.value = state.value.copy(connectionStatus = VehicleConnectionState.DISCONNECTED) }
         compose.onNodeWithTag("operation-position-status").assertTextContains("Position unavailable", substring = true)
+    }
+
+    @Test fun reportedZenohMarkerIsSeparateAndClearsWhenReportExpires() {
+        val styleFile = File.createTempFile("zenoh-reported-style-", ".json", compose.activity.cacheDir)
+        styleFile.writeText(VALID_STYLE)
+        val reported = mutableStateOf<ReportedZenohPosition?>(null)
+        try {
+            compose.setContent { MamaGcsTheme {
+                VehicleMap(VehicleState(), Modifier.fillMaxSize(),
+                    styleUrl = Uri.fromFile(styleFile).toString(),
+                    reportedZenohPosition = reported.value)
+            } }
+            val map = awaitLoaded()
+            compose.runOnIdle { reported.value = ReportedZenohPosition(18.5204, 73.8567) }
+            awaitPosition(map, 18.5204, "mama-reported-zenoh-source")
+            awaitPosition(map, null, "mama-vehicle-source")
+            compose.onNodeWithTag("map-center").assertIsEnabled()
+            compose.onNodeWithTag("map-follow").assertIsEnabled()
+            val screenshot = requireNotNull(
+                androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                    .uiAutomation.takeScreenshot())
+            try {
+                File(compose.activity.getExternalFilesDir(null), "phase352-reported-zenoh.png")
+                    .outputStream().use {
+                        assertTrue(screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+            } finally { screenshot.recycle() }
+            compose.runOnIdle { reported.value = null }
+            awaitPosition(map, null, "mama-reported-zenoh-source")
+            compose.onNodeWithTag("map-center").assertIsNotEnabled()
+            compose.onNodeWithTag("map-follow").assertIsNotEnabled()
+        } finally {
+            check(styleFile.delete())
+        }
     }
     @Test fun stalePositionClearsMapDespiteOngoingHeartbeatAndReturnsWhenUpdated() {
         val file = File.createTempFile("phase92-style-", ".json", compose.activity.cacheDir)

@@ -1,0 +1,19 @@
+# Phase 338 — separate-UID loopback access probe
+
+Date: 2026-12-21. Baseline: `16aef2a2a66a91ec3a51c50053797184fbce322a`, clean checkout. Model/version: unavailable. The owner approved a test-only Android helper app and build configuration to test the Phase 337 tunnel's local listener from another app UID.
+
+## Decision D-338-01 (before implementation)
+
+Add a minimal test-only `:localPeerProbe` helper package with a distinct application ID, INTERNET permission, and an explicit receiver that can connect only to `127.0.0.1` at a bounded port passed by the test. It sends a fixed synthetic marker and no credential, Zenoh command, location or rover address. The instrumentation test starts the helper while a one-use Phase 337 tunnel and synthetic TLS router are running. It checks whether the helper's bytes pass through the tunnel's client-certificate TLS link. If they do, the listener has no caller isolation and must not be a production route. The helper's debug APK is installed only on the emulator and removed afterward.
+
+Alternative: infer cross-app reachability from loopback TCP semantics without a second UID. That would leave the key abuse case untested. A production mitigation (Unix domain socket with app-private permissions, isolated IPC, or a different pinned native SDK) requires separate Android/Zenoh compatibility and threat review; this phase does not choose or implement one.
+
+Trust boundary: the local TCP acceptor cannot know the connecting Android UID from its TCP socket, and its mTLS client certificate belongs to Mama GCS, not the caller. The helper must remain test-only; no source under `app/src/main`, production dependency, customer UI, rover endpoint or control path should change. Success here is expected evidence of a vulnerability, not a release pass.
+
+## Verification and finding
+
+On the Pixel 3a API 34 emulator, the helper had a distinct Android UID and its INTERNET permission was granted. Its first localhost attempts timed out, including an attempt to closed port 1. The emulator had placed the helper in standby bucket 50; after temporarily setting that test package to active (bucket 10), the closed-port attempt returned `ConnectException` as expected. With the helper active, `adb shell am instrument -w -e class com.mamadrones.gcs.ZenohTunnelProbeTest com.mamadrones.gcs.test/androidx.test.runner.AndroidJUnitRunner` passed 3/3 tests. The existing selected-CA and wrong-CA tests passed, and the separate-UID test observed bytes written from the helper through the one-use listener to the TLS socket. The intermediate failed runs were environment/setup failures, not evidence of local peer isolation.
+
+Finding: an unauthenticated localhost listener lets another installed app consume the GCS-owned one-use tunnel when that app is permitted to use the network. The counter proves bytes reached the TLS socket after the mTLS handshake; it does not prove the malformed synthetic marker became a valid Zenoh message. Do not use this listener in production. This phase did not contact the rover, alter production networking, or test command acceptance. A future design must establish local caller authority before any production tunnel exists.
+
+Reproduction on a disposable emulator: build `:localPeerProbe:assembleDebug` and `:app:assembleDebugAndroidTest`, install the helper debug APK and app instrumentation APK, set only `com.mamadrones.localpeerprobe` to the active standby bucket with `adb shell am set-standby-bucket com.mamadrones.localpeerprobe active`, then run the focused instrumentation command above. Expected: `OK (3 tests)`. Restore the helper's prior standby state or uninstall it after the check. The helper APK was uninstalled from this emulator after verification. A restricted standby bucket can make this test fail before localhost access is attempted.
