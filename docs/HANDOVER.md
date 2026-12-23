@@ -2,9 +2,9 @@
 
 ## 2026-12-23 — Phase 359 RTK corrections from the app to the rover
 
-- Done: the NTRIP screen can, when the operator ticks the box and enters the rover token, send the rover's position to the caster every 5 s and pass CRC-checked RTCM3 frames to `rover/v1/cmd/rtcm`. Nothing is sent while the rover is armed outside Manual unless this app's own target is running.
+- Done: the NTRIP screen can, when the operator ticks the box and enters the rover token, send the rover's position to the caster every 5 s and pass CRC-checked RTCM3 frames to `rover/v1/cmd/rtcm`. The owner chose to send them in any armed state once the builder reported that `cmd/rtcm` no longer refreshes `app_ok`.
 - Verification: 301 JVM tests, 0 failures; lint passes; device tests compile. Fake caster and rules only; not run against the real caster or rover.
-- Broken or risky: per the builder, each correction also refreshes `app_ok`; the builder should stop that. The GGA carries placeholder altitude, satellites and HDOP. With an `http://` caster the password and position are unencrypted.
+- Broken or risky: the rtcm heartbeat fix is builder-reported only. On 2026-12-23 the rover stayed armed in a self-driving mode with CH5 in the middle; motor power was cut and this is unexplained. The GGA carries placeholder altitude, satellites and HDOP. With an `http://` caster the password and position are unencrypted.
 - Next: owner's push, phone install, then confirm `gps.rtk` reaches 2 or 3. The cleanup is now Phase 360 and needs approval.
 - Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
 

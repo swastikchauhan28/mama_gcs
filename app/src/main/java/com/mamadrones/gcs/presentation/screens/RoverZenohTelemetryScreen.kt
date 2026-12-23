@@ -29,7 +29,6 @@ import androidx.lifecycle.viewModelScope
 import com.mamadrones.gcs.data.rtk.NmeaGga
 import com.mamadrones.gcs.data.rtk.RoverCorrectionLink
 import com.mamadrones.gcs.data.transport.roverCorrectionCommand
-import com.mamadrones.gcs.data.transport.roverCorrectionsAllowed
 import com.mamadrones.gcs.data.transport.RoverBenchBlock
 import com.mamadrones.gcs.data.transport.RoverBenchCommand
 import com.mamadrones.gcs.data.transport.RoverBenchControl
@@ -144,10 +143,8 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     }
 
     override fun sendCorrection(token: String, frame: ByteArray): Boolean = synchronized(benchLock) {
-        val report = freshReport() ?: return false
+        if (freshReport() == null) return false
         val active = synchronized(connectionLock) { session } ?: return false
-        val goal = bench.status(SystemClock.elapsedRealtime()).goalRunning
-        if (!roverCorrectionsAllowed(report.base.mode, report.base.armed, goal)) return false
         val command = roverCorrectionCommand(token, frame, "$correctionPrefix-${++correctionSequence}")
         runCatching { active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow() }.isSuccess
     }

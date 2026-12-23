@@ -24,13 +24,6 @@ internal class RoverBenchCommand(val key: String, val payload: String) {
 internal fun validRoverToken(token: String): Boolean =
     token.length in 1..128 && token.all { it in ' '..'~' && it != '"' && it != '\\' }
 
-/**
- * Each correction also refreshes the rover's "app is here" timer, which would keep a self-driving
- * mode alive. So none is sent while the rover is armed outside Manual, unless this app's own target is running.
- */
-internal fun roverCorrectionsAllowed(mode: Int, armed: Boolean, goalRunning: Boolean): Boolean =
-    !armed || mode == 0 || mode == 1 || goalRunning
-
 /** One CRC-checked correction frame. It asks for no reply; the rover still reports errors. */
 internal fun roverCorrectionCommand(token: String, frame: ByteArray, requestId: String): RoverBenchCommand {
     require(validRoverToken(token) && frame.size in 1..4096)

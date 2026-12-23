@@ -2170,3 +2170,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-359-01: Corrections go through the phone
 
 - 2026-12-23. The builder added `rover/v1/cmd/rtcm` and the owner relayed the request to connect it. Opt-in per session with its own token entry, because Bench control drops its token on leaving Drive. Only whole CRC-checked frames are forwarded. Alternative: NTRIP on the Jetson, which keeps the drive token off the correction path and needs no phone.
+
+## D-359-02: No app-side hold on corrections
+
+- 2026-12-23. The owner chose "Yes, change the app" after all 719 frames were held because the rover reported armed in AUTO. The hold existed because `cmd/rtcm` refreshed `app_ok`; the builder reports that fixed and checked live. Risk: if that report is wrong, corrections could keep a self-driving mode alive. Motor power stays off until the arm state is explained.
