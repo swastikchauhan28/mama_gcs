@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-24 — Phase 363 saved rover key and E-STOP after bad telemetry
+
+- Done: after the first accepted connection the rover CA, client certificate and key are saved in Android Keystore, so the files are no longer picked every time. Refused telemetry no longer closes the session, so the app's E-STOP stays available, and one wrong future time no longer blocks later messages. The owner approved both. See [Phase 363](phase-363-saved-rover-key.md).
+- Verification: 325 JVM tests, 0 failures; lint 0 errors, 26 warnings; debug and device-test APKs build. The JVM tests include real loopback mTLS on TLS 1.2 and 1.3 with synthetic certificates.
+- Broken or risky: not yet run on a phone. Saving to and signing with a real Keystore key is covered only by device tests that were compiled, not run, and the new buttons have not been viewed.
+- Next: with motor power off, connect once with the files, disconnect, reconnect without them, and only then delete the files from the phone. The cleanup is now Phase 364 and needs approval.
+- Do not touch: field Drive gate, rover credentials, motor power or `main`.
+
 ## 2026-12-24 — Phase 362b app-link warning wording
 
 - Done: the owner asked to fix the "Rover lost contact with the app" warning. It now shows only in the self-driving modes (2-4). Otherwise the fault is listed as "App is not controlling the rover" and is left off the Operate warning strip. No ping or fault handling changed. A loss that happens in modes 2-4 keeps the real warning after the rover disarms, until the fault clears.

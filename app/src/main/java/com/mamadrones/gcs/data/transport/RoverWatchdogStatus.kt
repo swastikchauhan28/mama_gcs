@@ -26,7 +26,7 @@ object RoverWatchdogStatusProtocol {
     /** The only command on this path is stack_status; TLS and req_id are mandatory. */
     fun query(
         host: String,
-        tls: RoverTlsMaterial,
+        tls: RoverTls,
         authToken: String,
         port: Int = PORT,
         registerSocket: (Socket) -> Boolean = { true },

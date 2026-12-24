@@ -22,6 +22,7 @@ import androidx.lifecycle.viewModelScope
 import com.mamadrones.gcs.data.transport.RoverWatchdogStatus
 import com.mamadrones.gcs.data.transport.RoverWatchdogStatusProtocol
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
+import com.mamadrones.gcs.data.transport.RoverTlsVault
 import com.mamadrones.gcs.data.transport.roverBridgeLocalHost
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
@@ -70,7 +71,7 @@ class RoverWatchdogStatusViewModel @Inject constructor() : ViewModel() {
                 message = "Enter a private LAN or loopback IPv4 address.") }
             return
         }
-        if (!selection.complete || authToken.isBlank() || authToken.length > 256) {
+        if (!selection.usable(RoverTlsVault.saved.value) || authToken.isBlank() || authToken.length > 256) {
             mutable.update { it.copy(report = null, checkedAtElapsedMs = null,
                 message = "Select the TLS files and enter the launcher token.") }
             return
@@ -80,7 +81,7 @@ class RoverWatchdogStatusViewModel @Inject constructor() : ViewModel() {
             message = "Checking watchdog status…") }
         checkJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val tls = selection.load(resolver)
+                val tls = if (selection.complete) selection.load(resolver) else RoverTlsVault.load()
                 val result = RoverWatchdogStatusProtocol.query(host, tls, authToken) { candidate ->
                     synchronized(socketLock) {
                         if (token == generation) {
@@ -128,6 +129,7 @@ fun RoverWatchdogStatusScreen(model: RoverWatchdogStatusViewModel = hiltViewMode
     val state by model.state.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.contentResolver
     var tlsSelection by remember { mutableStateOf(RoverTlsSelection()) }
+    val tlsSaved by RoverTlsVault.saved.collectAsStateWithLifecycle()
     var authToken by remember { mutableStateOf("") }
     var documentPickerOpen by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
@@ -185,7 +187,7 @@ fun RoverWatchdogStatusScreen(model: RoverWatchdogStatusViewModel = hiltViewMode
                 Button(onClick = {
                     model.checkStatus(resolver, tlsSelection, authToken)
                     authToken = ""; tlsSelection = RoverTlsSelection()
-                }, enabled = !state.checking && authToken.isNotBlank() && tlsSelection.complete,
+                }, enabled = !state.checking && authToken.isNotBlank() && tlsSelection.usable(tlsSaved),
                     modifier = Modifier.testTag("watchdog-check")) {
                     Text(if (state.checking) "Checking…" else "Check status")
                 }

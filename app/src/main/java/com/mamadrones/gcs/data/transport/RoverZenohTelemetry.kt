@@ -150,6 +150,35 @@ object RoverCommandReplyParser {
     }
 }
 
+/**
+ * Orders messages by the rover's own timestamp. One wrong future time, or a rover clock set backwards,
+ * must not block every later message: a steadily advancing run is adopted after [RESYNC_MS]. That is
+ * longer than the freshness limit, so bench control has always locked before the new times are used.
+ */
+internal class RoverSourceClock {
+    private var last: Double? = null
+    private var candidate: Double? = null
+    private var candidateSinceMs = 0L
+
+    fun accept(sourceSeconds: Double, nowMs: Long): Boolean {
+        val newest = last
+        if (newest != null && sourceSeconds <= newest) {
+            val previous = candidate
+            candidate = sourceSeconds
+            if (previous == null || sourceSeconds <= previous) {
+                candidateSinceMs = nowMs
+                return false
+            }
+            if (nowMs - candidateSinceMs < RESYNC_MS) return false
+        }
+        last = sourceSeconds
+        candidate = null
+        return true
+    }
+
+    companion object { const val RESYNC_MS = 2_000L }
+}
+
 enum class RoverZenohAge { WAITING, FRESH, STALE, LOST }
 
 /** Receipt age is local; the bridge's top-level timestamp can advance while components are cached. */
