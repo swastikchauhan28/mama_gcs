@@ -8,12 +8,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
-import com.mamadrones.gcs.presentation.components.PanelSpec
-import com.mamadrones.gcs.presentation.components.SubsystemCard
 import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
-import com.mamadrones.gcs.presentation.screens.zenohObservation
+import com.mamadrones.gcs.presentation.components.AdaptiveGrid
+import com.mamadrones.gcs.presentation.components.StatusCard
+import com.mamadrones.gcs.presentation.screens.RoverStatus
+import com.mamadrones.gcs.presentation.screens.currentZenohReport
+import com.mamadrones.gcs.presentation.screens.rememberZenohDisplayNow
 import com.mamadrones.gcs.presentation.screens.T12BluetoothUiState
-import android.os.SystemClock
 
 private data class SystemsDestination(
     val route: String,
@@ -25,9 +26,13 @@ private data class SystemsDestination(
 @Composable
 fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modifier: Modifier = Modifier,
     t12State: T12BluetoothUiState = T12BluetoothUiState()) = ScreenBody(modifier) {
-    val observationPanel = zenohObservation(zenohState, SystemClock.elapsedRealtime(), components = false)
-    val reportedRows = observationPanel.rows.toMap()
-    ScreenHeader("Rover summary", "Connection methods and local tools")
+    val now = rememberZenohDisplayNow(zenohState.sessionOpen)
+    val report = currentZenohReport(zenohState, now)
+    ScreenHeader("Rover summary", if (report == null) "No live report. Connect the rover below." else "As reported by the rover")
+    if (report != null) AdaptiveGrid(listOf(RoverStatus.link(zenohState, now), RoverStatus.mode(report), RoverStatus.arming(report),
+        RoverStatus.faults(report)) + RoverStatus.components(report), minCell = 210, maxColumns = 3) { item, modifier ->
+        StatusCard(item, modifier)
+    }
     Text("Choose one connection: T12 Bluetooth for serial reception, or secure TCP for Zenoh telemetry. Disconnect the active link before switching.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val connections = listOf(
@@ -58,22 +63,8 @@ fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modi
         val columns = if (maxWidth >= 620.dp) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             SystemsGroup("CONNECT", connections, columns, onNavigate)
-            SubsystemCard(PanelSpec("Rover connection", when {
-                t12State.connected -> "T12 SERIAL OPEN · ROVER UNVERIFIED"
-                t12State.connecting -> "OPENING T12 SERIAL"
-                zenohState.sessionOpen -> "SECURE TCP OPEN · CHECK TELEMETRY"
-                zenohState.opening -> "OPENING SECURE TCP"
-                else -> "NO ROVER RECEIVE LINK"
-            },
-                listOf("T12 serial" to if (t12State.connected) "OPEN · ROVER UNVERIFIED" else "OFF",
-                    "Telemetry" to observationPanel.status,
-                    "Mode (reported)" to (reportedRows["Mode (reported)"] ?: "UNAVAILABLE"),
-                    "Battery" to "UNAVAILABLE",
-                    "GPS / RTK (reported)" to (reportedRows["RTK (reported)"] ?: "UNAVAILABLE"),
-                    "App control" to "LOCKED · MONITORING ONLY"),
-                "A session or report does not prove rover identity or motor safety. The map point is an unverified report; battery remains unavailable."))
-            SystemsGroup("MONITOR", monitor, columns, onNavigate)
-            SystemsGroup("CONFIGURATION", setup, columns, onNavigate)
+            SystemsGroup("ROVER TOOLS", monitor, columns, onNavigate)
+            SystemsGroup("THIS APP", setup, columns, onNavigate)
         }
     }
     Text(

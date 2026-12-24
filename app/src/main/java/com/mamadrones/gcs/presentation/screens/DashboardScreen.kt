@@ -1,6 +1,7 @@
 package com.mamadrones.gcs.presentation.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import com.mamadrones.gcs.domain.model.MapPositionEvidence
 import com.mamadrones.gcs.domain.model.MapPositionStatus
 import com.mamadrones.gcs.domain.model.GpsFix
 import com.mamadrones.gcs.data.transport.RoverZenohAge
+import com.mamadrones.gcs.data.transport.roverFaultHelp
 import com.mamadrones.gcs.data.transport.roverZenohAge
 import kotlinx.coroutines.delay
 import com.mamadrones.gcs.presentation.components.*
@@ -46,10 +48,36 @@ fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier:
     Column(modifier.fillMaxSize()) {
         MapWorkspace(state, Modifier.weight(1f).fillMaxWidth(), onNavigate,
             showOperatorTools = true, zenohState = zenohState)
-        Text(if (zenohState == null) "Rover telemetry unavailable · Battery unavailable"
-            else reportedZenohSummary(zenohState, zenohNow),
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                .testTag("operate-zenoh-summary"), style = MaterialTheme.typography.bodyMedium)
+        OperateReadings(zenohState ?: RoverZenohUiState(), zenohNow, onNavigate)
+    }
+}
+
+/** The strip under the map: the most urgent fault, then six readings. */
+@Composable
+internal fun OperateReadings(state: RoverZenohUiState, nowMs: Long, onNavigate: (String) -> Unit) {
+    // The most urgent fault stays on screen in words, with what to do about it.
+    currentZenohReport(state, nowMs)?.base?.faults?.minByOrNull { faultUrgency(it) }?.let { fault ->
+        val help = roverFaultHelp(fault)
+        val stop = faultUrgency(fault) <= 1
+        Surface(onClick = { onNavigate("vehicle-safety") },
+            color = if (stop) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = if (stop) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("operate-fault")) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${help.title}. ${help.check}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text("Details ›", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    val readings = RoverStatus.instruments(state, nowMs)
+    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .testTag("operate-zenoh-summary")) {
+        // Equal tiles when all six fit; otherwise they scroll sideways and keep the map tall.
+        val fits = maxWidth.value >= 700 * LocalDensity.current.fontScale
+        Row(Modifier.then(if (fits) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()))
+            .padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            readings.forEach { StatusTile(it, if (fits) Modifier.weight(1f) else Modifier) }
+        }
     }
 }
 
@@ -84,7 +112,7 @@ fun MapWorkspace(
                 FilledTonalButton(onClick = { actionsOpen = true }, modifier = Modifier.heightIn(min = 48.dp)
                     .testTag("operation-actions")) { Text("Actions") }
                 DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
-                    listOf("Plan" to "mission", "Drive" to "control", "Systems" to "more",
+                    listOf("Plan" to "mission", "Drive" to "control", "Vehicle" to "more",
                         "Browse planned areas" to "map/browse").forEach { (label, route) ->
                         DropdownMenuItem(text = { Text(label) }, onClick = {
                             actionsOpen = false
@@ -100,7 +128,7 @@ fun MapWorkspace(
             Column(Modifier.heightIn(max = 192.dp).verticalScroll(rememberScrollState())) {
                 MapAction("Plan", ConsoleIcon.MISSION) { onNavigate("mission") }
                 MapAction("Drive", ConsoleIcon.CONTROL) { onNavigate("control") }
-                MapAction(if (largeTextOnPhone) "More" else "Systems", ConsoleIcon.MORE) { onNavigate("more") }
+                MapAction(if (largeTextOnPhone) "More" else "Vehicle", ConsoleIcon.MORE) { onNavigate("more") }
             }
         }
         Surface(
@@ -118,8 +146,7 @@ fun MapWorkspace(
                 val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
                 if (zenohState != null) {
                     val report = currentZenohReport(zenohState, zenohNow)
-                    Text(if (report == null) "No current Zenoh telemetry"
-                        else "Zenoh reported · ${if (report.base.armed) "ARMED" else "DISARMED"}",
+                    Text(if (report == null) "No rover data" else "Rover position",
                         style = MaterialTheme.typography.labelMedium)
                 } else if (live.connectionStatus == VehicleConnectionState.DISCONNECTED) {
                     Text("Rover position unavailable", style = MaterialTheme.typography.labelMedium)
@@ -144,11 +171,15 @@ fun MapWorkspace(
                 }
             }
         }
-        if (zenohState != null) RoverZenohStatusChip(zenohState,
+        if (zenohState != null && !showOperatorTools) RoverZenohStatusChip(zenohState,
             onClick = { onNavigate("rover-zenoh") },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
     }
 }
+
+/** Lower is more urgent. The first two are latched stops. */
+private fun faultUrgency(fault: String) = listOf("ESTOP_ACTIVE", "ESP32_USB_LOST_LATCHED", "SBUS_UNAVAILABLE",
+    "APP_LINK_LOST", "IMU_STALE", "GPS_RTK_BELOW_THRESHOLD", "DEPTH_UNHEALTHY").indexOf(fault).let { if (it < 0) 99 else it }
 
 /** A separate, untrusted receive indicator; never promotes Zenoh reports to vehicle state. */
 @Composable
@@ -170,12 +201,12 @@ internal fun RoverZenohStatusChip(state: RoverZenohUiState, onClick: () -> Unit,
 internal fun roverZenohStatusLabel(state: RoverZenohUiState, nowMs: Long): String {
     val age = if (state.sessionOpen) roverZenohAge(nowMs, state.receivedAtMs) else RoverZenohAge.LOST
     return when {
-        state.opening -> "Zenoh opening · unverified"
-        !state.sessionOpen -> "Zenoh off · unverified"
-        age == RoverZenohAge.FRESH -> "Zenoh recent · unverified"
-        age == RoverZenohAge.STALE -> "Zenoh stale · unverified"
-        age == RoverZenohAge.WAITING -> "Zenoh waiting · unverified"
-        else -> "Zenoh silent · unverified"
+        state.opening -> "Connecting to rover"
+        !state.sessionOpen -> "Rover not connected"
+        age == RoverZenohAge.FRESH -> "Rover data live"
+        age == RoverZenohAge.STALE -> "Rover data delayed"
+        age == RoverZenohAge.WAITING -> "Waiting for rover data"
+        else -> "No rover data"
     }
 }
 

@@ -88,11 +88,11 @@ class RoverZenohTelemetryTest {
             ControlScreen(VehicleState(), zenohState = status.value,
                 onZenohDetails = { opened.value = true })
         } }
-        compose.onNodeWithText("Zenoh off · unverified").assertExists()
+        compose.onNodeWithText("Rover not connected").assertExists()
         compose.runOnIdle { status.value = RoverZenohUiState(
             sessionOpen = true, receivedAtMs = android.os.SystemClock.elapsedRealtime(),
             report = RoverZenohTelemetryParser.parse(sample.toByteArray(StandardCharsets.UTF_8))) }
-        compose.onNodeWithText("Zenoh recent · unverified").assertExists()
+        compose.onNodeWithText("Rover data live").assertExists()
         compose.onNodeWithTag("zenoh-observation").assertExists()
         compose.onNodeWithTag("drive-zenoh-status").performClick()
         compose.runOnIdle { assertTrue(opened.value) }
@@ -402,14 +402,14 @@ class RoverZenohTelemetryTest {
                 compose.onNodeWithText("Test screen closed").assertExists()
                 assertTrue("Foreground navigation must retain monitoring", model.state.value.sessionOpen)
                 publishUntilAccepted(peer, telemetryKey, model, sample, 1)
-                compose.onNodeWithText("Zenoh recent · unverified").assertExists()
+                compose.onNodeWithText("Rover data live").assertExists()
                 compose.onNodeWithTag("operate-zenoh-status").performClick()
                 compose.runOnIdle { assertTrue(opened.value) }
                 await { model.state.value.report == null }
-                compose.onNodeWithText("Zenoh silent · unverified").assertExists()
+                compose.onNodeWithText("No rover data").assertExists()
                 model.disconnect()
                 assertNull(model.state.value.report)
-                compose.onNodeWithText("Zenoh off · unverified").assertExists()
+                compose.onNodeWithText("Rover not connected").assertExists()
             } finally {
                 model.disconnect()
             }

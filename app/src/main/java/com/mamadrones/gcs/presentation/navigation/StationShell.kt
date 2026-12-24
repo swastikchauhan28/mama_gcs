@@ -14,35 +14,109 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mamadrones.gcs.domain.model.VehicleState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
 import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
 import com.mamadrones.gcs.presentation.screens.T12BluetoothUiState
+import com.mamadrones.gcs.presentation.screens.RoverStatus
+import com.mamadrones.gcs.presentation.screens.currentZenohReport
+import com.mamadrones.gcs.presentation.screens.rememberZenohDisplayNow
 import com.mamadrones.gcs.presentation.components.ConsoleIcon
+import com.mamadrones.gcs.presentation.components.AdaptiveGrid
 import com.mamadrones.gcs.presentation.components.MamaIcon
+import com.mamadrones.gcs.presentation.components.StatusItem
+import com.mamadrones.gcs.presentation.components.StatusTone
+import com.mamadrones.gcs.presentation.components.ToneMark
+import com.mamadrones.gcs.presentation.components.toneColor
 
 private data class WorkspacePage(val route: String, val title: String)
-private val vehiclePages = listOf(
-    WorkspacePage("more", "Summary"), WorkspacePage("capabilities", "Capabilities"),
-    WorkspacePage("demo", "Guided demo"),
-    WorkspacePage("control", "Drive & safety"),
+private data class Workspace(val title: String, val pages: List<WorkspacePage>)
+private data class MenuEntry(val route: String, val title: String, val detail: String)
+
+private val workspaces = listOf(
+    Workspace("Vehicle configuration", listOf(
+        WorkspacePage("more", "Summary"),
+        WorkspacePage("vehicle-sensors", "Sensors & parts"),
+        WorkspacePage("vehicle-remote", "Remote & modes"),
+        WorkspacePage("vehicle-safety", "Faults & limits"),
+        WorkspacePage("control", "Drive & safety"),
+    )),
+    Workspace("Analyze tools", listOf(
+        WorkspacePage("message-inspector", "Message inspector"),
+        WorkspacePage("live-charts", "Live charts"),
+        WorkspacePage("link-quality", "Link quality"),
+        WorkspacePage("event-log", "Event log"),
+        WorkspacePage("health", "Robot health"),
+    )),
+    Workspace("Connect rover", listOf(
+        WorkspacePage("rover-zenoh", "Zenoh telemetry"),
+        WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
+        WorkspacePage("ntrip-caster", "NTRIP"),
+        WorkspacePage("rover-watchdog", "Rover software"),
+    )),
+    Workspace("Application settings", listOf(
+        WorkspacePage("general", "General"), WorkspacePage("map-settings", "Maps"),
+        WorkspacePage("admin", "Accounts & audit"),
+        WorkspacePage("capabilities", "Capabilities"), WorkspacePage("demo", "Guided demo"),
+    )),
 )
-private val analyzePages = listOf(WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
-    WorkspacePage("rover-zenoh", "Zenoh telemetry"),
-    WorkspacePage("ntrip-caster", "NTRIP"),
-    WorkspacePage("rover-watchdog", "Rover software"),
-    WorkspacePage("health", "Robot health"))
-private val settingsPages = listOf(
-    WorkspacePage("general", "General"), WorkspacePage("map-settings", "Maps"),
-    WorkspacePage("admin", "Accounts & audit"),
+
+private val menuEntries = listOf(
+    MenuEntry("dashboard", "Operate rover", "Live map and status"),
+    MenuEntry("mission", "Plan route", "Routes and field outlines"),
+    MenuEntry("control", "Drive & safety", "Bench control and checks"),
+    MenuEntry("more", "Vehicle configuration", "Sensors, remote, limits"),
+    MenuEntry("message-inspector", "Analyze tools", "Messages, charts, events"),
+    MenuEntry("rover-zenoh", "Connect rover", "Zenoh over Wi-Fi"),
+    MenuEntry("t12-bluetooth", "T12 Bluetooth", "Remote serial link"),
+    MenuEntry("health", "Robot health", "All reported values"),
+    MenuEntry("general", "App settings", "Display and maps"),
+    MenuEntry("admin", "Accounts & audit", "Sign-in and roles"),
 )
 
 @Composable
-private fun VehicleSelector(vehicle: VehicleState, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).testTag("vehicle-selector"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
-        Text(vehicle.displayName ?: vehicle.systemId?.let { "Rover · SYS $it" } ?: "Rover details",
-            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun StationMenu(onDismiss: () -> Unit, onNavigate: (String) -> Unit) {
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.widthIn(max = 840.dp).padding(12.dp), shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Where to?", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onDismiss, Modifier.heightIn(min = 48.dp).testTag("menu-close")) { Text("Close") }
+                }
+                AdaptiveGrid(menuEntries, minCell = 145, maxColumns = 5) { entry, modifier ->
+                    Surface(onClick = { onNavigate(entry.route) }, modifier = modifier.heightIn(min = 96.dp).testTag("menu-${entry.route}"),
+                        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                            Text(entry.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What the rover reports right now, on every page. Tap for the vehicle summary. */
+@Composable
+private fun RoverStateButton(state: RoverZenohUiState, compact: Boolean, onClick: () -> Unit) {
+    val now = rememberZenohDisplayNow(state.sessionOpen)
+    val report = currentZenohReport(state, now)
+    val items = if (report == null) listOf(StatusItem("none", "", "No rover data", StatusTone.NEUTRAL))
+        // With little room, keep the one reading that says whether the wheels can move.
+        else if (compact) listOf(RoverStatus.mode(report).takeIf { it.tone == StatusTone.BAD } ?: RoverStatus.arming(report))
+        else listOf(RoverStatus.mode(report), RoverStatus.arming(report), RoverStatus.gps(report))
+    TextButton(onClick, Modifier.heightIn(min = 48.dp).testTag("vehicle-selector"),
+        contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.forEach {
+                ToneMark(it.tone)
+                Text(it.value, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                    color = if (it.tone == StatusTone.NEUTRAL) MaterialTheme.colorScheme.onSurface else toneColor(it.tone))
+            }
+        }
     }
 }
 
@@ -64,86 +138,63 @@ private fun RoverLinkStatusChip(
 /** A map-first shell. Configuration categories never permanently consume the operating map. */
 @Composable
 fun StationShell(
-    vehicle: VehicleState,
     route: String,
     onNavigate: (String) -> Unit,
-    onVehicleDetails: () -> Unit,
     zenohState: RoverZenohUiState = RoverZenohUiState(),
     t12State: T12BluetoothUiState = T12BluetoothUiState(),
+    benchUnlocked: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val selectedTabRequester = remember { BringIntoViewRequester() }
-    val pages = when {
-        vehiclePages.any { it.route == route } -> vehiclePages
-        analyzePages.any { it.route == route } -> analyzePages
-        settingsPages.any { it.route == route } -> settingsPages
-        else -> emptyList()
-    }
-    val workspace = when (pages) {
-        vehiclePages -> "Rover configuration"
-        analyzePages -> "Analyze telemetry"
-        settingsPages -> "Application settings"
-        else -> if (route == "mission") "Plan route" else "Operate"
-    }
+    val current = workspaces.firstOrNull { group -> group.pages.any { it.route == route } }
+    val pages = current?.pages.orEmpty()
+    val workspace = current?.title ?: if (route == "mission") "Plan route" else "Operate"
     // MaterialTheme alone does not paint a background or provide a content color.
     // Own both here so transparent pages cannot expose the Android window theme.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground) {
     BoxWithConstraints(Modifier.fillMaxSize().displayCutoutPadding().imePadding()) {
         val wide = maxWidth >= 720.dp
+        val compactState = maxWidth.value / LocalDensity.current.fontScale < 840
         val enlargedWideHeader = wide && LocalDensity.current.fontScale >= 1.8f
         Column(Modifier.fillMaxSize()) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box {
-                            FilledTonalButton(onClick = { menuOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("station-menu"),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
-                                MamaIcon(ConsoleIcon.DASHBOARD)
-                                if (wide && !enlargedWideHeader) Text("  MAMA GCS", style = MaterialTheme.typography.labelLarge)
-                                else Text(" Menu", style = MaterialTheme.typography.labelMedium)
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                Text("ROVER GROUND STATION", Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall)
-                                if (enlargedWideHeader) DropdownMenuItem(
-                                    text = { Text(vehicle.displayName ?: vehicle.systemId?.let { "Rover · SYS $it" } ?: "Rover details") },
-                                    onClick = { menuOpen = false; onVehicleDetails() },
-                                    modifier = Modifier.testTag("vehicle-selector"),
-                                )
-                                listOf(
-                                    WorkspacePage("dashboard", "Operate rover"), WorkspacePage("mission", "Plan route"),
-                                    WorkspacePage("more", "Rover configuration"), WorkspacePage("rover-zenoh", "Rover telemetry"),
-                                    WorkspacePage("t12-bluetooth", "T12 Bluetooth"),
-                                    WorkspacePage("health", "Robot health"),
-                                    WorkspacePage("general", "Application settings"), WorkspacePage("admin", "Accounts & audit"),
-                                ).forEach { page ->
-                                    DropdownMenuItem(text = { Text(page.title) }, onClick = {
-                                        menuOpen = false; onNavigate(page.route)
-                                    }, modifier = Modifier.testTag("menu-${page.route}"))
-                                }
-                            }
+                        FilledTonalButton(onClick = { menuOpen = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("station-menu"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+                            MamaIcon(ConsoleIcon.DASHBOARD)
+                            Text("  Menu", style = MaterialTheme.typography.labelLarge)
                         }
-                        if (wide && !enlargedWideHeader) VehicleSelector(vehicle, onVehicleDetails)
+                        if (wide && route != "dashboard") TextButton(onClick = { onNavigate("dashboard") },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Operate") }
                         Text(workspace, Modifier.weight(1f).padding(horizontal = 4.dp).testTag("workspace-title"),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
                             overflow = TextOverflow.Ellipsis)
-                        if (wide) RoverLinkStatusChip(zenohState, t12State, onNavigate)
+                        if (wide) {
+                            // Operate already shows these readings under the map.
+                            if (!enlargedWideHeader && route != "dashboard") RoverStateButton(zenohState, compactState) { onNavigate("more") }
+                            RoverLinkStatusChip(zenohState, t12State, onNavigate)
+                            if (!enlargedWideHeader) OutlinedButton({ onNavigate("control") }, Modifier.heightIn(min = 48.dp)
+                                .testTag("safety-shortcut"), contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Drive") }
+                        }
                     }
                     if (!wide) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.End) {
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        RoverStateButton(zenohState, compact = true) { onNavigate("more") }
                         RoverLinkStatusChip(zenohState, t12State, onNavigate)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-            if (pages.isNotEmpty() || route == "mission") {
+            if (!wide && (pages.isNotEmpty() || route == "mission")) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { onNavigate("dashboard") }, modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Operate") }
-                        if (!wide && pages.isNotEmpty()) {
+                        if (pages.isNotEmpty()) {
                             // Move only when navigation selects another page; manual tab scrolling stays under the user's control.
                             LaunchedEffect(route) { selectedTabRequester.bringIntoView() }
                             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).testTag("category-strip")) {
@@ -154,7 +205,7 @@ fun StationShell(
                                             .testTag("category-${page.route}"))
                                 }
                             }
-                        } else Text(if (route == "mission") "Local plan · Not uploaded to rover" else pages.firstOrNull { it.route == route }?.title.orEmpty(),
+                        } else Text("Local plan · Not uploaded to rover",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -171,21 +222,23 @@ fun StationShell(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) { content() }
             }
-            // Persistent, truthful safety status, not a simulated emergency-stop control.
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Monitor only · App stop unavailable · Verify physical stop before operation",
-                        Modifier.weight(1f).testTag("station-safety-status"), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { onNavigate("control") }, modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) {
-                        Text("Safety ›")
-                    }
-                }
+            // Always visible. It must match what the app can really do, so it changes with bench control.
+            Surface(color = if (benchUnlocked) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = if (benchUnlocked) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (wide && !enlargedWideHeader) 4.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stationSafetyText(benchUnlocked), Modifier.weight(1f).testTag("station-safety-status"),
+                        style = MaterialTheme.typography.labelSmall)
+                    if (!wide || enlargedWideHeader) TextButton(onClick = { onNavigate("control") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) { Text("Drive ›") }
                 }
             }
         }
     }
     }
+    if (menuOpen) StationMenu({ menuOpen = false }) { menuOpen = false; onNavigate(it) }
 }
+
+internal fun stationSafetyText(benchUnlocked: Boolean) =
+    (if (benchUnlocked) "Bench control is unlocked · Wheels off the ground" else "App driving is locked") +
+        " · In an emergency use the R12 E-stop or cut motor power"

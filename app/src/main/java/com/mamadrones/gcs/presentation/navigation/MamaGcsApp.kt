@@ -54,11 +54,11 @@ fun MamaGcsApp(
     val sharedZenohModel = roverZenohModel ?: remember(appContext) { RoverZenohTelemetryViewModel(appContext) }
     val zenohState by sharedZenohModel.state.collectAsStateWithLifecycle()
     val benchState by sharedZenohModel.benchState.collectAsStateWithLifecycle()
+    val logState by sharedZenohModel.logState.collectAsStateWithLifecycle()
     val t12Model = remember(appContext) { T12BluetoothReceiveViewModel(appContext) }
     DisposableEffect(t12Model) { onDispose { t12Model.disconnect() } }
     val t12State by t12Model.state.collectAsStateWithLifecycle()
     val navController = rememberNavController()
-    var showVehicles by remember { mutableStateOf(false) }
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: AppDestination.DASHBOARD.route
     val navigate: (String) -> Unit = { destination ->
@@ -71,8 +71,8 @@ fun MamaGcsApp(
         LocalBasemapStyle provides settings.preferences.basemap,
         LocalMapSettingsNavigation provides { navigate("map-settings") },
     ) {
-    StationShell(vehicle, route,
-        navigate, onVehicleDetails = { showVehicles = true }, zenohState = zenohState, t12State = t12State) {
+    StationShell(route, navigate, zenohState = zenohState, t12State = t12State,
+        benchUnlocked = benchState.unlocked) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
                         composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }
                         composable("map") { MapScreen(vehicle, onNavigate = navigate,
@@ -113,6 +113,16 @@ fun MamaGcsApp(
                             bench = benchState, benchActions = sharedZenohModel.benchActions) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
                         composable("more") { MoreScreen(zenohState, onNavigate = navigate, t12State = t12State) }
+                        composable("vehicle-sensors") { VehicleSensorsScreen(zenohState) }
+                        composable("vehicle-remote") { VehicleRemoteScreen(zenohState) }
+                        composable("vehicle-safety") { VehicleSafetyScreen(zenohState, onDrive = { navigate("control") }) }
+                        composable("message-inspector") { MessageInspectorScreen(logState, zenohState.sessionOpen,
+                            onConnect = { navigate("rover-zenoh") }) }
+                        composable("live-charts") { LiveChartsScreen(logState, zenohState.sessionOpen,
+                            onConnect = { navigate("rover-zenoh") }) }
+                        composable("link-quality") { LinkQualityScreen(zenohState, logState,
+                            onConnect = { navigate("rover-zenoh") }) }
+                        composable("event-log") { EventLogScreen(logState, sharedZenohModel::clearEvents) }
                         composable("capabilities") { CapabilityGuideScreen() }
                         composable("demo") { GuidedDemoScreen() }
                         composable("ntrip-caster") {
@@ -145,16 +155,5 @@ fun MamaGcsApp(
                         }
                     }
     }
-    }
-    if (showVehicles) {
-        AlertDialog(
-            onDismissRequest = { showVehicles = false }, title = { Text("Vehicle selection") },
-            text = {
-                Text("Zenoh monitoring is ${if (zenohState.sessionOpen) "open" else "off"}. " +
-                    "A received report does not verify rover identity or control safety. Operate, Map, Drive and Robot Health show recent Zenoh observations. GPS source age and battery remain unavailable.")
-            },
-            confirmButton = { TextButton(onClick = { showVehicles = false; navigate("rover-zenoh") }) { Text("Zenoh telemetry") } },
-            dismissButton = { TextButton(onClick = { showVehicles = false }) { Text("Close") } },
-        )
     }
 }

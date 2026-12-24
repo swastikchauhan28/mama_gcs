@@ -1,0 +1,68 @@
+package com.mamadrones.gcs.data.transport
+
+/** Operator wording for rover values. Unknown values are shown as reported, never guessed. */
+fun roverModeName(mode: Int): String = when (mode) {
+    0 -> "Disarmed"
+    1 -> "Manual"
+    2 -> "Auto GPS + depth"
+    3 -> "Auto depth"
+    4 -> "Guided"
+    255 -> "E-stop"
+    else -> "Mode $mode"
+}
+
+fun roverRtkName(rtk: Int): String = when (rtk) {
+    0 -> "No fix"
+    1 -> "Single"
+    2 -> "RTK float"
+    3 -> "RTK fixed"
+    else -> "Status $rtk"
+}
+
+fun roverOwnerName(owner: String?): String = when (owner) {
+    "auto" -> "Automatic (remote or app)"
+    "app_only" -> "App only"
+    "r12_only" -> "Remote only"
+    else -> "Not reported"
+}
+
+fun roverComponentName(name: String): String = when (name) {
+    "overall" -> "Rover overall"
+    "imu" -> "Motion sensor (IMU)"
+    "gps" -> "GPS receiver"
+    "sbus" -> "Remote receiver (R12)"
+    "esp32" -> "Motor controller (ESP32)"
+    "depth_cam" -> "Depth camera"
+    "ekf" -> "Position estimate (EKF)"
+    else -> name
+}
+
+fun roverWords(value: String): String = when (value) {
+    "OK" -> "OK"
+    "RTK_FIXED" -> "RTK fixed"
+    "RTK_FLOAT" -> "RTK float"
+    "SINGLE_NO_RTK" -> "Fix without RTK"
+    "NO_FIX" -> "No fix"
+    else -> value.lowercase(java.util.Locale.ROOT).replace('_', ' ').replaceFirstChar(Char::uppercase)
+}
+
+/** What a reported fault means and what the operator can check. It never clears a fault. */
+data class RoverFaultHelp(val title: String, val check: String)
+
+fun roverFaultHelp(fault: String): RoverFaultHelp = when (fault) {
+    "ESTOP_ACTIVE" -> RoverFaultHelp("Emergency stop active",
+        "Make sure the area is clear, then clear the stop from the remote.")
+    "SBUS_UNAVAILABLE" -> RoverFaultHelp("No signal from the remote",
+        "Check that the remote is on and paired. Do not operate without a working remote E-stop.")
+    "IMU_STALE" -> RoverFaultHelp("Motion sensor not updating",
+        "Do not use automatic modes. Ask the rover builder to check the sensor.")
+    "GPS_RTK_BELOW_THRESHOLD" -> RoverFaultHelp("GPS accuracy too low",
+        "Move to open sky and check that NTRIP corrections are arriving.")
+    "DEPTH_UNHEALTHY" -> RoverFaultHelp("Depth camera not working",
+        "The rover cannot see obstacles. Do not use automatic modes that need the camera.")
+    "ESP32_USB_LOST_LATCHED" -> RoverFaultHelp("Motor controller was disconnected",
+        "Cut motor power and check the USB cable before you clear the stop.")
+    "APP_LINK_LOST" -> RoverFaultHelp("Rover lost contact with the app",
+        "Check Wi-Fi and stay close to the router. See Link quality.")
+    else -> RoverFaultHelp(roverWords(fault), "Ask the rover builder what this means.")
+}

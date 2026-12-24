@@ -42,18 +42,6 @@ internal fun reportedZenohPosition(state: RoverZenohUiState?, nowMs: Long): Repo
     return ReportedZenohPosition(lat, lon)
 }
 
-internal fun reportedZenohSummary(state: RoverZenohUiState?, nowMs: Long): String {
-    val report = currentZenohReport(state, nowMs) ?: return "No current Zenoh telemetry · Battery unavailable"
-    val base = report.base
-    val mode = when (base.mode) {
-        0 -> "Disarmed"; 1 -> "Manual"; 2 -> "Auto GPS + depth"
-        3 -> "Auto depth"; 4 -> "Guided"; else -> "E-stop"
-    }
-    val rtk = listOf("No fix", "Single", "Float", "Fixed")[base.rtk]
-    return "Reported $mode · ${if (base.armed) "Armed" else "Disarmed"} · RTK $rtk · " +
-        "%.2f m/s · Battery unavailable".format(Locale.ROOT, base.speedMps)
-}
-
 /** A display-only view of one bounded Zenoh report. Never use this as drive authority. */
 internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components: Boolean): PanelSpec {
     val age = if (state.sessionOpen) roverZenohAge(nowMs, state.receivedAtMs) else RoverZenohAge.LOST

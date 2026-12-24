@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-24 — Phase 361 operator screens
+
+- Done: new menu, header and Operate readings; message inspector, live charts, link quality and event log; read-only Vehicle configuration pages. No command, subscription, permission or dependency was added. See [Phase 361](phase-361-operator-ui.md).
+- Verification: 310 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Screens were rendered with sample data in a temporary JVM harness; no phone, emulator or rover was used.
+- In progress: phone install. The owner approved a push to a review branch and a phone install; `main` is unchanged.
+- Broken or risky: the map overlay on Operate has not been seen. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
+- Next: a look at each new page with the rover connected and motor power off. The cleanup is now Phase 362.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-23 — Phase 360 E-stop button and new rover authority rules
 
 - Done: Bench control has an E-STOP button that sends `cmd/estop` `estop:true`, under any owner, locked or not (token needed). It retries for 3 s until telemetry reports E-stop. The app never clears one. Hints now say to turn R12 Button A off instead of checking CH5.
