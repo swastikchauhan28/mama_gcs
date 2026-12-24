@@ -26,7 +26,9 @@ class RoverZenohObservationPanelTest {
     }
 
     @Test fun modeSourceNamesTheRemoteAndStandstillIsNeverNegativeZero() {
-        assertTrue("Set by: Remote." in RoverStatus.mode(report.copy(modeSource = "sbus_switch")).detail)
+        listOf("sbus", "sbus_switch").forEach {
+            assertTrue("Set by: Remote." in RoverStatus.mode(report.copy(modeSource = it)).detail)
+        }
         assertEquals(listOf("0 m/s", "0 m/s", "-0.40 m/s", "3"),
             listOf(-0.0, -0.003, -0.4).map { chartValueText(it, "m/s") } + chartValueText(3.0, ""))
     }

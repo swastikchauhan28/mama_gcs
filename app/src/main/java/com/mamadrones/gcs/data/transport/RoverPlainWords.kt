@@ -28,8 +28,10 @@ fun roverOwnerName(owner: String?): String = when (owner) {
 
 /** What last set the mode, as the rover reports it. */
 fun roverSourceName(source: String): String = when (source) {
-    "sbus_switch" -> "Remote"
+    "sbus", "sbus_switch" -> "Remote"
+    "sbus_override", "sbus_takeover" -> "Remote (took over)"
     "zenoh_remote" -> "Network command (app)"
+    "esp32_watchdog" -> "Motor controller watchdog"
     "init" -> "Rover start-up"
     else -> roverWords(source)
 }

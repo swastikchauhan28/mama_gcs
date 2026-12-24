@@ -50,6 +50,12 @@ import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
 import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.roverBridgeLocalHost
 import com.mamadrones.gcs.data.transport.roverZenohAge
+import com.mamadrones.gcs.data.transport.roverComponentName
+import com.mamadrones.gcs.data.transport.roverFaultHelp
+import com.mamadrones.gcs.data.transport.roverModeName
+import com.mamadrones.gcs.data.transport.roverRtkName
+import com.mamadrones.gcs.data.transport.roverSourceName
+import com.mamadrones.gcs.data.transport.roverWords
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
 import com.mamadrones.gcs.presentation.components.RoverTlsPicker
@@ -528,19 +534,14 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
         }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("rover-zenoh-freshness"))
         if (age == RoverZenohAge.FRESH) state.report?.let { report ->
             val base = report.base
-            val mode = when (base.mode) {
-                0 -> "DISARMED"; 1 -> "MANUAL"; 2 -> "AUTO GPS + DEPTH"
-                3 -> "AUTO DEPTH"; 4 -> "GUIDED"; else -> "ESTOP"
-            }
-            val rtk = listOf("NO FIX", "SINGLE", "FLOAT", "FIXED")[base.rtk]
-            Text("Mode: $mode · ${if (base.armed) "ARMED" else "DISARMED"} · Source: ${report.modeSource}")
-            Text("Emergency stop: ${if (base.estop) "REPORTED ACTIVE" else "not reported active"}")
-            Text("GPS RTK: $rtk · Speed: %.2f m/s".format(Locale.ROOT, base.speedMps))
-            Text("Faults: ${base.faults.ifEmpty { listOf("none reported") }.joinToString()}")
-            Text("Component reports · individual freshness unknown", style = MaterialTheme.typography.titleSmall)
+            Text("Mode: ${roverModeName(base.mode)} · Motors: ${if (base.armed) "Armed" else "Disarmed"} · Set by: ${roverSourceName(report.modeSource)}")
+            Text("E-stop: ${if (base.estop) "Active" else "Not reported active"}")
+            Text("GPS: ${roverRtkName(base.rtk)} · Speed: %.2f m/s".format(Locale.ROOT, base.speedMps))
+            Text("Faults: ${base.faults.joinToString { roverFaultHelp(it).title }.ifEmpty { "None reported" }}")
+            Text("Rover parts · the age of each value is not known", style = MaterialTheme.typography.titleSmall)
             val values = report.components?.values
-            if (values == null) Text("No component report yet")
-            else values.forEach { (name, value) -> Text("$name: $value (reported)") }
+            if (values == null) Text("No report on parts yet")
+            else values.forEach { (name, value) -> Text("${roverComponentName(name)}: ${roverWords(value)}") }
         }
         if (state.sessionOpen && state.accepted + state.rejected > 0)
             Text("Fields this app does not know: ${state.unknownFields ?: "none"}",

@@ -40,7 +40,7 @@ Linux cloud container, Android SDK 36, no map keys, a Maven Central mirror set i
 
 ## Not checked
 
-- `500a6dc` was viewed on the phone with the live rover on 2026-12-24, viewing only: no crash or overlap. Eight display fixes made after that were rendered with sample data, not on the phone. The lower Operate position box was not rendered at all.
+- `500a6dc` was viewed on the phone with the live rover on 2026-12-24, viewing only: no crash or overlap. The display fixes in `b8a6aab` were checked the same way. The wording follow-up after that has not been on a phone.
 - The R12 switch map is builder-reported, and the remote was adjusted later the same day.
 
 Rollback: revert this change. There is no data migration.
