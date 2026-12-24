@@ -35,7 +35,7 @@ class CapabilityGuideUiTest {
             compose.assertMonitoringOnlySafety()
             capture("phase246-capability-guide-portrait-limits")
 
-            compose.onNodeWithTag("category-more").performScrollTo().performClick()
+            compose.openWorkspace("more")
             compose.onNodeWithText("Rover summary").assertIsDisplayed()
         } finally {
             compose.activityRule.scenario.onActivity { it.requestedOrientation = previousOrientation }

@@ -59,7 +59,7 @@ fun SettingsScreen(
         }
     }
     SubsystemCard(PanelSpec("Units", "METRIC", listOf("Speed" to "m/s", "Distance" to "m / km", "Temperature" to "°C", "Pressure" to "bar")))
-    Notice("ROVER WORKSPACE", "Operate shows the live map and instruments. Plan prepares local routes and field outlines. Rover configuration shows the rover summary and drive safety. Analyze groups T12, Zenoh, NTRIP, rover software and health.")
+    Notice("ROVER WORKSPACE", "Operate shows the live map and instruments. Plan prepares local routes and field outlines. Vehicle configuration shows sensors, the remote, faults and limits. Analyze tools has the message inspector, charts, link quality and event log. Connect rover has Zenoh, T12, NTRIP and rover software.")
     Notice("LOCAL DISPLAY PREFERENCES", "Theme is saved offline. Passwords, credentials and machine commands are not stored in display preferences.")
 }
 

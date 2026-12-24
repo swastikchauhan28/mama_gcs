@@ -62,10 +62,6 @@ class LandscapeOverlapTest {
                 } finally { screenshot.recycle() }
             }
             compose.onNodeWithTag("station-menu").performClick()
-            compose.onNodeWithTag("vehicle-selector").assertIsDisplayed().assertIsEnabled().performClick()
-            compose.onNodeWithText("Vehicle selection").assertIsDisplayed()
-            compose.onNodeWithText("Close").performClick()
-            compose.onNodeWithTag("station-menu").performClick()
             compose.onNodeWithTag("menu-general").performClick()
             assertHeader("Application settings")
             compose.onNodeWithTag("connection-shortcut").performClick()

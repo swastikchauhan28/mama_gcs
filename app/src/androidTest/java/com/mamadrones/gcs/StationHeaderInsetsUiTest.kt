@@ -36,7 +36,7 @@ class StationHeaderInsetsUiTest {
             }
             compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == if (portrait) Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE }
             var theme by mutableStateOf(ThemeMode.DARK)
-            compose.setContent { MamaGcsTheme(theme) { StationShell(VehicleState(), "general", {}, {}) {} } }
+            compose.setContent { MamaGcsTheme(theme) { StationShell("general", {}) {} } }
             for (mode in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) {
                 compose.runOnIdle { theme = mode }
                 for (visible in listOf(true, false)) {

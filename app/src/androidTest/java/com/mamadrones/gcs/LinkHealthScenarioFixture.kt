@@ -104,14 +104,8 @@ internal object LinkHealthScenarios {
 internal fun LinkHealthScenarioFixture(scenario: LinkHealthScenario) {
     MamaGcsTheme {
         StationShell(
-            vehicle = VehicleState(
-                displayName = "SIMULATED TCP",
-                connectionStatus = scenario.vehicleStatus,
-                mavlinkDiagnostics = scenario.diagnostics,
-            ),
             route = "diagnostics",
             onNavigate = {},
-            onVehicleDetails = {},
         ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),

@@ -1,12 +1,22 @@
 # Current handover
 
-## 2026-12-24 — Phase 361 keep Wi-Fi awake during a rover session
+## 2026-12-24 — Phase 362 keep Wi-Fi awake during a rover session
 
 - Done: the owner asked to fix telemetry flipping between recent and stale. While a rover session is open the app holds a low-latency Wi-Fi lock and keeps the screen on. The stale limits are unchanged.
 - Why: the builder reports the Jetson publishes a steady 5 Hz and that delays build up on the TCP link to the phone. Phone Wi-Fi power saving is a likely cause, not proven.
-- Verification: 303 JVM tests and lint pass. On the owner's phone, about one minute near the router: 0 of 28 checks stale (7 of 28 before), 5 samples/s, 0 rejected, motor power off.
-- Next: watch for stale at range and with motors on; get GPS to RTK float or fixed. The lock may not apply with the app in the background. The cleanup is now Phase 362 and needs approval.
+- Verification: 312 JVM tests and lint pass after merging `main`. On the owner's phone, about one minute near the router: 0 of 28 checks stale (7 of 28 before, on an older app version, so not a like-for-like comparison), 5 samples/s, 0 rejected, motor power off.
+- Next: watch for stale at range and with motors on; get GPS to RTK float or fixed. The lock may not apply with the app in the background. The cleanup is now Phase 363 and needs approval.
 - Do not touch: field Drive gate, rover credentials, TLS policy, stale limits or `main`.
+
+## 2026-12-24 — Phase 361 operator screens
+
+- Done: new menu, header and Operate readings; message inspector, live charts, link quality and event log; read-only Vehicle configuration pages. No command, subscription, permission or dependency was added. See [Phase 361](phase-361-operator-ui.md).
+- Verification: 312 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were not run.
+- On the phone: `500a6dc` was installed in place on 2026-12-24 and viewed with the live rover, viewing only. No crash; about 5 messages per second; longest gap 0.7 s on that connection. The log does not explain an earlier connection that closed after 10 s without data.
+- Display fixes: `b8a6aab` is on the phone and was checked with the live rover. A small wording follow-up ("Set by: Remote" for source `sbus`, plain words on Connect rover) is not on the phone yet. PR 2 merges this and Phases 358-360 into `main` at the owner's request.
+- Broken or risky: the depth camera is unplugged on purpose for now, so do not use the Auto modes. GPS had no RTK because the rover was indoors without NTRIP. The 2026-12-24 11:38 arming in the event log was the owner arming from the R12. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
+- Next: install the wording follow-up with the next app change. The cleanup is now Phase 363.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
 
 ## 2026-12-23 — Phase 360 E-stop button and new rover authority rules
 

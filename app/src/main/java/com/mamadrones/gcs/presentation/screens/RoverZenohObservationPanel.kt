@@ -6,9 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.mamadrones.gcs.data.transport.RoverZenohAge
-import com.mamadrones.gcs.data.transport.roverZenohAge
-import com.mamadrones.gcs.data.transport.RoverZenohTelemetry
+import com.mamadrones.gcs.data.transport.*
 import com.mamadrones.gcs.presentation.components.PanelSpec
 import com.mamadrones.gcs.presentation.components.SubsystemCard
 import com.mamadrones.gcs.presentation.map.ReportedZenohPosition
@@ -42,50 +40,34 @@ internal fun reportedZenohPosition(state: RoverZenohUiState?, nowMs: Long): Repo
     return ReportedZenohPosition(lat, lon)
 }
 
-internal fun reportedZenohSummary(state: RoverZenohUiState?, nowMs: Long): String {
-    val report = currentZenohReport(state, nowMs) ?: return "No current Zenoh telemetry · Battery unavailable"
-    val base = report.base
-    val mode = when (base.mode) {
-        0 -> "Disarmed"; 1 -> "Manual"; 2 -> "Auto GPS + depth"
-        3 -> "Auto depth"; 4 -> "Guided"; else -> "E-stop"
-    }
-    val rtk = listOf("No fix", "Single", "Float", "Fixed")[base.rtk]
-    return "Reported $mode · ${if (base.armed) "Armed" else "Disarmed"} · RTK $rtk · " +
-        "%.2f m/s · Battery unavailable".format(Locale.ROOT, base.speedMps)
-}
-
 /** A display-only view of one bounded Zenoh report. Never use this as drive authority. */
 internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components: Boolean): PanelSpec {
     val age = if (state.sessionOpen) roverZenohAge(nowMs, state.receivedAtMs) else RoverZenohAge.LOST
     val report = currentZenohReport(state, nowMs)
     if (report == null) return PanelSpec(
-        "Zenoh rover report",
+        "Rover report",
         when (age) {
-            RoverZenohAge.WAITING -> "WAITING FOR TELEMETRY"
-            RoverZenohAge.STALE -> "STALE · VALUES HIDDEN"
-            RoverZenohAge.FRESH -> "WAITING FOR VALID REPORT"
-            RoverZenohAge.LOST -> "NO CURRENT TELEMETRY"
-        }, emptyList(), "No retained value is presented as live. Rover commands stay locked without current telemetry.")
+            RoverZenohAge.WAITING -> "Waiting for the first message"
+            RoverZenohAge.STALE -> "Data delayed · values hidden"
+            RoverZenohAge.FRESH -> "Waiting for a valid message"
+            RoverZenohAge.LOST -> "No live data"
+        }, emptyList(), "Old values are not shown. Drive stays locked without live data.")
 
     val base = report.base
-    val mode = when (base.mode) {
-        0 -> "DISARMED"; 1 -> "MANUAL"; 2 -> "AUTO GPS + DEPTH"
-        3 -> "AUTO DEPTH"; 4 -> "GUIDED"; else -> "ESTOP"
-    }
     val rows = mutableListOf(
-        "Mode (reported)" to mode,
-        "Arming (reported)" to if (base.armed) "ARMED" else "DISARMED",
-        "Stop (reported)" to if (base.estop) "ACTIVE" else "Not reported active",
-        "RTK (reported)" to listOf("NO FIX", "SINGLE", "FLOAT", "FIXED")[base.rtk],
-        "Speed (reported)" to "%.2f m/s".format(Locale.ROOT, base.speedMps),
-        "Faults (reported)" to base.faults.ifEmpty { listOf("none reported") }.joinToString(),
-        "Battery" to "UNAVAILABLE",
+        "Mode" to roverModeName(base.mode),
+        "Motors" to if (base.armed) "Armed" else "Disarmed",
+        "E-stop" to if (base.estop) "Active" else "Not reported active",
+        "GPS quality" to roverRtkName(base.rtk),
+        "Speed" to "%.2f m/s".format(Locale.ROOT, base.speedMps),
+        "Faults" to base.faults.joinToString { roverFaultHelp(it).title }.ifEmpty { "None reported" },
+        "Battery" to "Not reported",
     )
     if (components) {
-        report.components?.values?.forEach { (name, value) -> rows += "$name (reported)" to value }
+        report.components?.values?.forEach { (name, value) -> rows += roverComponentName(name) to roverWords(value) }
     }
-    return PanelSpec("Zenoh rover report", "RECENT · SOURCE UNVERIFIED", rows,
-        "Mode source: ${report.modeSource}. Component values have no individual freshness timestamp. This is monitoring evidence, not a safety or control verdict.")
+    return PanelSpec("Rover report", "Live · source not verified", rows,
+        "Mode set by: ${roverSourceName(report.modeSource)}. The rover does not say how old each part's value is. Do not use this page to decide that the rover is safe. Message inspector shows the original codes.")
 }
 
 @Composable

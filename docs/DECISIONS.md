@@ -1,5 +1,9 @@
 # Decisions and alternatives
 
+## D-361-01: Read-only operator tools on the existing telemetry
+
+- 2026-12-24. The owner asked for a message inspector, analyze tools and vehicle configuration. They use only topics the app already receives, and vehicle configuration stays read-only because the rover has no settings message. Details are in [Phase 361](phase-361-operator-ui.md). Revisit when the rover builder defines a settings message.
+
 ## D-357-01: Bench-only arm and drive, separate from the field-driving gate
 
 - 2026-12-23. The owner approved arm and drive together for wheels-off tests. The full decision, alternatives and limits are in [Phase 357](phase-357-bench-control.md). Revisit when written bench results exist or driving on the ground is proposed.

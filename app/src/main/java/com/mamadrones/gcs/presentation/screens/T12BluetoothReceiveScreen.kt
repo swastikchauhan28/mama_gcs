@@ -95,7 +95,7 @@ class T12BluetoothReceiveViewModel internal constructor(
                 return false
             }
             if (!RoverReceiveLinkGate.tryAcquire(reservation, RoverReceiveLinkGate.Kind.T12_BLUETOOTH)) {
-                mutable.update { it.copy(message = "Disconnect secure TCP before opening T12 Bluetooth.") }
+                mutable.update { it.copy(message = "Disconnect the rover before you open T12 Bluetooth.") }
                 return false
             }
             candidate = try { source.createSocket(selected) } catch (failure: Exception) {
@@ -252,7 +252,7 @@ fun T12BluetoothReceiveScreen(model: T12BluetoothReceiveViewModel, secureTcpBusy
                 }
             }
         }
-        if (secureTcpBusy) Text("Disconnect secure TCP before opening T12 Bluetooth.",
+        if (secureTcpBusy) Text("Disconnect the rover before you open T12 Bluetooth.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("t12-tcp-busy"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = model::connect, enabled = state.selectedName != null && !secureTcpBusy &&

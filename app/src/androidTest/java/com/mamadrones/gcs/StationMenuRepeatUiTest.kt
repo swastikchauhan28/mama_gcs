@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.mamadrones.gcs.domain.model.ThemeMode
-import com.mamadrones.gcs.domain.model.VehicleState
 import com.mamadrones.gcs.presentation.navigation.StationShell
 import com.mamadrones.gcs.presentation.theme.MamaGcsTheme
 import org.junit.Assert.assertEquals
@@ -35,7 +34,7 @@ class StationMenuRepeatUiTest {
             var navigationCount = 0
             compose.setContent {
                 MamaGcsTheme(ThemeMode.DARK) {
-                    StationShell(VehicleState(), route, { route = it; navigationCount++ }, {}) {}
+                    StationShell(route, { route = it; navigationCount++ }) {}
                 }
             }
             repeat(12) { iteration ->
@@ -48,7 +47,7 @@ class StationMenuRepeatUiTest {
                     assertEquals("Duplicate or missing navigation at iteration $iteration", iteration + 1, navigationCount)
                 }
                 compose.onNodeWithTag("workspace-title").assertTextEquals(
-                    if (expected == "more") "Rover configuration" else "Application settings"
+                    if (expected == "more") "Vehicle configuration" else "Application settings"
                 )
             }
         } finally {

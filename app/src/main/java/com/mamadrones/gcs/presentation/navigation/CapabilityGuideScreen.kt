@@ -18,16 +18,16 @@ import com.mamadrones.gcs.presentation.components.ScreenHeader
 /** Static feature inventory. It must never be interpreted as a live vehicle readiness verdict. */
 @Composable
 fun CapabilityGuideScreen() = ScreenBody {
-    ScreenHeader("Capabilities & limits", "Software guide · reviewed 22 Dec 2026")
+    ScreenHeader("Capabilities & limits", "Software guide · reviewed 24 Dec 2026")
     Text(
         "These are app features, not a check of the connected rover. Live measurements and physical readiness must be verified separately.",
         style = MaterialTheme.typography.bodyMedium,
     )
     CapabilitySection("AVAILABLE IN THE APP", listOf(
-        "Telemetry and diagnostics" to "Inspect bounded, read-only Zenoh reports from a manually opened local session. Recent reports also appear on Operate, Map, Drive and Robot Health, and clear when they go stale.",
+        "Telemetry and analysis" to "See rover messages, charts, link quality and an event log for the current connection. Live values clear when they go stale. Nothing is saved unless you save the event log.",
         "Local mission planning" to "Edit and save routes and field outlines, exchange GeoJSON/GPX files, and preview coverage using tool width and overlap. No route is uploaded to the rover.",
         "Map backgrounds" to "Use configured online MapLibre or Google Maps. Save selected OpenFreeMap field packs for offline viewing; Google Maps is not the offline source.",
-        "RTK corrections" to "Unavailable until a reviewed Zenoh correction path and receiver feedback are integrated.",
+        "RTK corrections" to "The NTRIP page can receive corrections from a caster and, when you turn it on, send them to the rover. Check that GPS reaches RTK float or fixed.",
     ))
     CapabilitySection("REQUIRES LIVE PROOF", listOf(
         "Position and accuracy" to "The map can show a recent rover-reported point and RTK status. GPS source age, physical position and accuracy are unverified until checked against the installed rover sensors.",
@@ -36,7 +36,7 @@ fun CapabilityGuideScreen() = ScreenBody {
     ))
     CapabilitySection("UNAVAILABLE FOR ROVER CONTROL", listOf(
         "Mission execution" to "The app saves local plans but does not upload or start a rover mission.",
-        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for wheels-off tests, and are locked by default. Field driving, missions, spray and hydraulic commands are disabled. The app cannot provide an emergency stop.",
+        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for wheels-off tests, and are locked by default. Field driving, missions, spray and hydraulic commands are disabled. Bench control has an E-STOP button, but it depends on Wi-Fi and does not replace the R12 E-stop.",
     ))
     Text(
         "For current validation evidence and open work, consult the project handover before a release decision.",

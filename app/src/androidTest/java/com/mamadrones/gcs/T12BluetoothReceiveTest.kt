@@ -72,7 +72,7 @@ class T12BluetoothReceiveTest {
                 assertFalse(model.connect())
             }
             assertEquals(0, source.created.get())
-            assertEquals("Disconnect secure TCP before opening T12 Bluetooth.", model.state.value.message)
+            assertEquals("Disconnect the rover before you open T12 Bluetooth.", model.state.value.message)
         } finally {
             RoverReceiveLinkGate.release(holder)
         }

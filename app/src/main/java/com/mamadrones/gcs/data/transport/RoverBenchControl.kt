@@ -195,6 +195,12 @@ internal class RoverBenchControl(
         else if (refusal?.first == reply.command && reply.command != "arm") refusal = null
     }
 
+    /** The rover's text for this session's own request, with the token masked. Null for any other reply. */
+    fun ownReplyReason(reply: RoverCommandReply): String? {
+        if (!reply.requestId.startsWith("$requestPrefix-")) return null
+        return listOfNotNull(token, stopToken, disarmToken).fold(reply.reason) { text, held -> text.replace(held, "[hidden]") }
+    }
+
     fun observe(value: RoverBenchReport, nowMs: Long): List<RoverBenchCommand> {
         report = value
         if (token != null && value.controlOwner == "app_only") {
