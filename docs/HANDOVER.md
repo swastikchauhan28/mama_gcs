@@ -3,7 +3,7 @@
 ## 2026-12-24 — Phase 364 E-STOP sent ahead of other messages
 
 - Changed (owner approved; audit finding L2): E-STOP and its retries are published at Zenoh real-time priority with blocking congestion control and no batching. Every other message is unchanged.
-- Limits: it cannot overtake bytes already handed to the socket. On a jammed link the send waits, which can stall the screen until Zenoh's own timeout closes the session. The R12 E-stop remains the main stop.
+- Limits: it cannot overtake bytes already handed to the socket. The send runs off the screen thread, so a jammed link does not freeze the screen; Zenoh's own timeout may still close the session. The R12 E-stop remains the main stop.
 - Verification: 328 JVM tests, 0 failures; lint 0 errors; debug APK built; device tests compiled, not run. The priority received by the rover has not been observed.
 - Phone: not installed; the phone still runs the Phase 363 build. The cleanup is now Phase 365.
 

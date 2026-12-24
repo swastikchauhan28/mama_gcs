@@ -163,6 +163,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     @Volatile internal var lastTunnelDiagnostic: String = "none"
         private set
 
+    private val stopSender = Dispatchers.IO.limitedParallelism(1)
     private var correctionSequence = 0L
     private val correctionPrefix = "rtcm-" + UUID.randomUUID().toString().take(8)
     @Volatile private var correctionRefused: String? = null
@@ -200,16 +201,31 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         synchronized(benchLock) {
             val now = SystemClock.elapsedRealtime()
             val active = synchronized(connectionLock) { session }
-            val sent = bench.action(now).all { command ->
+            val (urgent, ordinary) = bench.action(now).partition { it.urgent }
+            val sent = ordinary.all { command ->
                 active != null && runCatching {
-                    val key = KeyExpr.tryFrom(command.key).getOrThrow()
-                    if (command.urgent) active.put(key, command.payload, qos = STOP_QOS).getOrThrow()
-                    else active.put(key, command.payload).getOrThrow()
+                    active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow()
                 }.isSuccess
-            }
+            } && (urgent.isEmpty() || active != null)
+            if (active != null) urgent.forEach { sendStop(active, it) }
             // The rover's command timeout covers what we could not send; do not keep trying to drive.
             if (!sent) bench.sessionClosed(now)
             mutableBench.value = bench.status(now)
+        }
+    }
+
+    /** E-stop may wait on a jammed link, so it is sent off the screen thread and outside [benchLock]. */
+    private fun sendStop(active: Session, command: RoverBenchCommand) {
+        viewModelScope.launch(stopSender) {
+            val sent = runCatching {
+                active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload, qos = STOP_QOS).getOrThrow()
+            }.isSuccess
+            if (!sent) synchronized(benchLock) {
+                if (synchronized(connectionLock) { session } !== active) return@launch
+                val now = SystemClock.elapsedRealtime()
+                bench.sessionClosed(now)
+                mutableBench.value = bench.status(now)
+            }
         }
     }
 
