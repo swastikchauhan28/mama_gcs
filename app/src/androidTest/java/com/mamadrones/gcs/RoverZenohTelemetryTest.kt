@@ -128,7 +128,9 @@ class RoverZenohTelemetryTest {
         assertEquals("init", parsed!!.modeSource)
         assertEquals("FAULT", parsed.components!!.values["overall"])
         assertNull(RoverZenohTelemetryParser.parse(sample.replace("\"overall\":\"FAULT\"", "\"overall\":\"UNKNOWN\"").toByteArray()))
-        assertNull(RoverZenohTelemetryParser.parse(sample.replace("\"mode_source\":\"init\"", "\"mode_source\":\"bad\"").toByteArray()))
+        assertEquals("gcs_estop", RoverZenohTelemetryParser.parse(
+            sample.replace("\"mode_source\":\"init\"", "\"mode_source\":\"gcs_estop\"").toByteArray())!!.modeSource)
+        assertNull(RoverZenohTelemetryParser.parse(sample.replace("\"mode_source\":\"init\"", "\"mode_source\":\"not a word\"").toByteArray()))
         assertNull(RoverZenohTelemetryParser.parse(byteArrayOf(0xC3.toByte(), 0x28)))
         assertNull(RoverZenohTelemetryParser.parse(ByteArray(4097) { 'x'.code.toByte() }))
         val withoutHealth = sample.substringBefore("\"components\":") + "\"components\":{}}"

@@ -1,5 +1,12 @@
 # Current handover
 
+## 2026-12-24 — Phase 365 telemetry after an app E-STOP
+
+- Found on the owner's phone: after an app E-STOP the rover reports `mode_source` `gcs_estop`; the app refused every such message, showed no rover data and reported E-STOP as not confirmed.
+- Changed: any plain-word `mode_source` is accepted (it is display only); `gcs_estop` shows as "App E-stop". All other checks are unchanged.
+- Verification: 328 JVM tests, 0 failures; lint 0 errors. A temporary JVM check parsed a `gcs_estop` report; the updated device test was compiled, not run. The cleanup is now Phase 366.
+- Phone: not installed yet.
+
 ## 2026-12-24 — Phase 364 E-STOP sent ahead of other messages
 
 - Changed (owner approved; audit finding L2): E-STOP and its retries are published at Zenoh real-time priority with blocking congestion control and no batching. Every other message is unchanged.

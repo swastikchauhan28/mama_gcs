@@ -37,8 +37,6 @@ object RoverZenohTelemetryParser {
     /** Field name confirmed by the rover builder on 2026-12-23. Older rover software omits it. */
     const val CONTROL_OWNER_FIELD = "control_owner"
     private val owners = setOf("auto", "app_only", "r12_only")
-    private val sources = setOf("init", "sbus_switch", "sbus_override", "tcp_remote",
-        "zenoh_remote", "r12_t12_app", "r12_uart_json", "remote_service", "sbus", "sbus_takeover", "esp32_watchdog")
     private val statuses = linkedMapOf(
         "overall" to setOf("OK", "DEGRADED", "FAULT"),
         "imu" to setOf("OK", "DISCONNECTED"),
@@ -52,6 +50,10 @@ object RoverZenohTelemetryParser {
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
         CONTROL_OWNER_FIELD)
     private val fieldName = Regex("[A-Za-z0-9_]{1,40}")
+
+    // `mode_source` is only displayed, so any plain word is accepted. A fixed list hid all telemetry
+    // once the rover reported `gcs_estop`, exactly when the E-stop needed confirming.
+    private fun isSource(value: Any?) = value is String && fieldName.matches(value)
 
     /**
      * Names of fields this app does not know, to help identify the control-owner field. A value is
@@ -91,7 +93,7 @@ object RoverZenohTelemetryParser {
             for (name in knownFields) if (name != CONTROL_OWNER_FIELD && !root.has(name)) found += "$name is missing"
             val mode = root.opt("mode") as? Number
             if (mode == null || mode.toInt() !in RoverJsonTelemetryParser.modes) found += "mode = ${mode?.toInt()}"
-            if (root.opt("mode_source") !in sources) found += "mode_source = ${word(root.opt("mode_source"))}"
+            if (!isSource(root.opt("mode_source"))) found += "mode_source = ${word(root.opt("mode_source"))}"
             root.optJSONArray("faults")?.let { list ->
                 for (i in 0 until list.length()) if (list.opt(i) !in RoverJsonTelemetryParser.faults)
                     found += "fault = ${word(list.opt(i))}"
@@ -115,7 +117,7 @@ object RoverZenohTelemetryParser {
             val base = RoverJsonTelemetryParser.parse(json) ?: return null
             val root = JSONObject(json)
             val source = root.opt("mode_source") as? String ?: return null
-            if (source !in sources) return null
+            if (!isSource(source)) return null
             val raw = root.opt("components") as? JSONObject ?: return null
             val components = if (raw.length() == 0) null else {
                 if (raw.length() != statuses.size) return null

@@ -31,6 +31,7 @@ fun roverSourceName(source: String): String = when (source) {
     "sbus", "sbus_switch" -> "Remote"
     "sbus_override", "sbus_takeover" -> "Remote (took over)"
     "zenoh_remote" -> "Network command (app)"
+    "gcs_estop" -> "App E-stop"
     "esp32_watchdog" -> "Motor controller watchdog"
     "init" -> "Rover start-up"
     else -> roverWords(source)
