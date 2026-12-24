@@ -96,7 +96,7 @@ private const val ZENOH_PORT = 7447
 private const val BENCH_TICK_MS = 50L
 /** Counts any telemetry message, also a refused one: closing would take the app's E-STOP away. */
 private const val TELEMETRY_SILENCE_CLOSE_MS = 10_000L
-private const val CONNECTED_MESSAGE = "Connected. The rover data source is not verified."
+private const val CONNECTED_MESSAGE = "Connected."
 private const val UNREADABLE_MESSAGE =
     "Connected, but the app cannot use the rover's messages. Drive is locked. E-STOP can still be sent."
 // Native Zenoh connects only to our app-private socket. The selected CA and client key
@@ -559,7 +559,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
             color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("rover-tls-not-saved"))
         Text(when (age) {
             RoverZenohAge.WAITING -> "Waiting for telemetry"
-            RoverZenohAge.FRESH -> "Recent telemetry · unverified source"
+            RoverZenohAge.FRESH -> "Recent telemetry"
             RoverZenohAge.STALE -> "Telemetry stale · over 1 second old"
             RoverZenohAge.LOST -> "No current telemetry"
         }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("rover-zenoh-freshness"))

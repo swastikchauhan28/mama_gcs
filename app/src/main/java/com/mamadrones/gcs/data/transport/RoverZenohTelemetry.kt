@@ -17,12 +17,18 @@ data class RoverZenohTelemetry(
     /** The self-driving mode the rover was in when it lost the app, kept while the fault lasts. */
     val appLostInMode: Int? = null,
 ) {
-    /** The mode to judge faults by: a lost app disarms the rover, which then reports mode 0. */
-    val faultMode: Int get() = appLostInMode ?: base.mode
+    /**
+     * The mode to judge faults by. A lost app disarms the rover, which then reports mode 0.
+     * The rover does not need the app while only the remote has control.
+     */
+    val faultMode: Int get() = if (controlOwner == "r12_only") 0 else appLostInMode ?: base.mode
 
-    fun following(previous: RoverZenohTelemetry?): RoverZenohTelemetry =
-        if ("APP_LINK_LOST" !in base.faults) this
-        else copy(appLostInMode = previous?.appLostInMode ?: previous?.base?.mode?.takeIf { it in 2..4 })
+    /** Remembers a loss only when the fault first appears during self-driving. */
+    fun following(previous: RoverZenohTelemetry?): RoverZenohTelemetry = when {
+        "APP_LINK_LOST" !in base.faults || previous == null -> this
+        "APP_LINK_LOST" in previous.base.faults -> copy(appLostInMode = previous.appLostInMode)
+        else -> copy(appLostInMode = listOf(previous.base.mode, base.mode).firstOrNull { it in 2..4 })
+    }
 }
 
 object RoverZenohTelemetryParser {

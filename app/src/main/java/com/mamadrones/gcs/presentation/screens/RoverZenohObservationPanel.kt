@@ -66,7 +66,7 @@ internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components:
     if (components) {
         report.components?.values?.forEach { (name, value) -> rows += roverComponentName(name) to roverWords(value) }
     }
-    return PanelSpec("Rover report", "Live · source not verified", rows,
+    return PanelSpec("Rover report", "Live", rows,
         "Mode set by: ${roverSourceName(report.modeSource)}. The rover does not say how old each part's value is. Do not use this page to decide that the rover is safe. Message inspector shows the original codes.")
 }
 

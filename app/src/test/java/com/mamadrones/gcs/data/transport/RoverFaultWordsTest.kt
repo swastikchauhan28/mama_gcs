@@ -33,4 +33,14 @@ class RoverFaultWordsTest {
         val idle = report(0, true).following(null)
         assertEquals(0, report(0, true).following(idle).faultMode)
     }
+
+    @Test fun `self-driving started while already idle does not latch`() {
+        val idle = report(0, true).following(null)
+        val auto = report(2, true).following(idle)
+        assertEquals(0, report(0, true).following(auto).faultMode)
+    }
+
+    @Test fun `remote-only control never needs the app`() {
+        assertEquals(0, report(2, true).copy(controlOwner = "r12_only").faultMode)
+    }
 }

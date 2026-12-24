@@ -3,9 +3,11 @@
 ## 2026-12-24 — Phase 363 saved rover key and E-STOP after bad telemetry
 
 - Done: after the first accepted connection the rover CA, client certificate and key are saved in Android Keystore, so the files are no longer picked every time. Refused telemetry no longer closes the session, so the app's E-STOP stays available, and one wrong future time no longer blocks later messages. The owner approved both. See [Phase 363](phase-363-saved-rover-key.md).
-- Verification: 325 JVM tests, 0 failures; lint 0 errors, 26 warnings; debug and device-test APKs build. The JVM tests include real loopback mTLS on TLS 1.2 and 1.3 with synthetic certificates.
-- Broken or risky: not yet run on a phone. Saving to and signing with a real Keystore key is covered only by device tests that were compiled, not run, and the new buttons have not been viewed.
-- Next: with motor power off, connect once with the files, disconnect, reconnect without them, and only then delete the files from the phone. The cleanup is now Phase 364 and needs approval.
+- Verification: 327 JVM tests, 0 failures; lint 0 errors; debug and device-test APKs build. The JVM tests include real loopback mTLS on TLS 1.2 and 1.3 with synthetic certificates.
+- On the phone, 2026-12-24: installed in place on the owner's A059. The two `RoverTlsVaultTest` device tests passed in a separate test app with synthetic certificates. With the real rover, the owner reports that a second connection worked without picking files.
+- Also in this build: the lost-app warning keeps the mode it started in (Phase 362c), and the "not verified" wording is gone from the connection screens at the owner's request. The telemetry source checks did not change.
+- Broken or risky: keeping E-STOP available after refused telemetry has been tested only by unit tests of the time rule, not with the real rover.
+- Next: the owner deletes the certificate files from the phone after confirming a safe copy exists. The cleanup is now Phase 364 and needs approval.
 - Do not touch: field Drive gate, rover credentials, motor power or `main`.
 
 ## 2026-12-24 — Phase 362b app-link warning wording

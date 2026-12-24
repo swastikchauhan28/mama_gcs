@@ -252,7 +252,7 @@ class RoverZenohTelemetryTest {
                     model.state.value.sessionOpen)
                 publishUntilAccepted(session, telemetryKey, model, sample, 1)
                 assertEquals("FAULT", model.state.value.report!!.components!!.values["overall"])
-                compose.onNodeWithText("Recent telemetry · unverified source").assertExists()
+                compose.onNodeWithText("Recent telemetry").assertExists()
             } finally {
                 model.disconnect()
                 assertNull(model.state.value.report)

@@ -24,6 +24,6 @@ Date: 2026-12-24. Baseline `8441c7e`. Model: Claude Opus 5.6 (`claude-opus-5-6`)
 
 ## Verification
 
-See the handover entry for this phase. Device tests compile but were not run, so saving to a real phone's Keystore is **not yet confirmed**.
+See the handover entry for this phase. On 2026-12-24 `RoverTlsVaultTest` (2 tests) passed on the owner's phone with synthetic certificates, and the owner reports a second real rover connection without picking files. The new device test for refused telemetry was compiled, not run.
 
 Rollback: revert this phase's change. The saved identity stays unused in Keystore until the app is uninstalled; there is no data migration.

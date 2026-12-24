@@ -11,7 +11,7 @@ import com.mamadrones.gcs.presentation.components.ScreenHeader
 /** The current Zenoh report, including component values. It is not a health or safety verdict. */
 @Composable
 fun RobotHealthScreen(zenohState: RoverZenohUiState, modifier: Modifier = Modifier) = ScreenBody(modifier) {
-    ScreenHeader("Robot health", "Rover-reported values · source unverified")
+    ScreenHeader("Robot health", "Rover-reported values")
     RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth(), components = true)
     Text("The rover does not report battery or controller temperatures. No history is saved.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
