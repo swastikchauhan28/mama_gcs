@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-24 — Phase 362b app-link warning wording
+
+- Done: the owner asked to fix the "Rover lost contact with the app" warning. It now shows only in the self-driving modes (2-4). Otherwise the fault is listed as "App is not controlling the rover" and is left off the Operate warning strip. No ping or fault handling changed. A loss that happens in modes 2-4 keeps the real warning after the rover disarms, until the fault clears.
+- Why: the app pings only during Go to point, so the rover reports APP_LINK_LOST whenever the app is idle.
+- Verification: JVM tests and lint.
+- Next: phone install. The cleanup is still Phase 363.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-24 — Phase 362 keep Wi-Fi awake during a rover session
 
 - Done: the owner asked to fix telemetry flipping between recent and stale. While a rover session is open the app holds a low-latency Wi-Fi lock and keeps the screen on. The stale limits are unchanged.

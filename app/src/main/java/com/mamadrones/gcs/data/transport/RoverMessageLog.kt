@@ -165,8 +165,8 @@ class RoverMessageLog(private val wallClock: () -> Long = System::currentTimeMil
             if (now.armed) RoverEventLevel.WARNING else RoverEventLevel.INFO,
             if (now.armed) "Rover armed" else "Rover disarmed")
         val before = was?.faults.orEmpty()
-        (now.faults - before.toSet()).forEach { event(RoverEventLevel.WARNING, "Fault: ${roverFaultHelp(it).title}") }
-        (before - now.faults.toSet()).forEach { event(RoverEventLevel.INFO, "Fault cleared: ${roverFaultHelp(it).title}") }
+        (now.faults - before.toSet()).forEach { event(RoverEventLevel.WARNING, "Fault: ${roverFaultHelp(it, new.faultMode).title}") }
+        (before - now.faults.toSet()).forEach { event(RoverEventLevel.INFO, "Fault cleared: ${roverFaultHelp(it, new.faultMode).title}") }
         if (was == null || now.rtk != was.rtk) event(RoverEventLevel.INFO, "GPS: ${roverRtkName(now.rtk)}")
         if (new.controlOwner != old?.controlOwner)
             event(RoverEventLevel.INFO, "Control: ${roverOwnerName(new.controlOwner)}")

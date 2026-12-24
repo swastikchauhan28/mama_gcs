@@ -91,7 +91,7 @@ fun VehicleSafetyScreen(state: RoverZenohUiState, onDrive: () -> Unit) = ScreenB
         else -> "The rover reports ${report.base.faults.size} ${if (report.base.faults.size == 1) "fault" else "faults"}."
     })
     report?.base?.faults?.forEach { fault ->
-        val help = roverFaultHelp(fault)
+        val help = roverFaultHelp(fault, report.faultMode)
         StatusCard(StatusItem("fault-$fault", "Fault", help.title,
             if (fault == "ESTOP_ACTIVE" || fault == "ESP32_USB_LOST_LATCHED") StatusTone.BAD else StatusTone.CAUTION, help.check),
             Modifier.fillMaxWidth())

@@ -358,7 +358,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                     }
                     val unknown = RoverZenohTelemetryParser.unknownFields(bytes)
                     mutable.update { it.copy(unknownFields = unknown) }
-                    val parsed = RoverZenohTelemetryParser.parse(bytes)
+                    val parsed = RoverZenohTelemetryParser.parse(bytes)?.following(state.value.report)
                     val fields = RoverMessageFields.of(bytes)
                     if (parsed == null || (lastSourceTs != null && parsed.base.sourceEpochSeconds <= lastSourceTs)) {
                         val why = RoverZenohTelemetryParser.rejectReason(bytes)
@@ -537,7 +537,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
             Text("Mode: ${roverModeName(base.mode)} · Motors: ${if (base.armed) "Armed" else "Disarmed"} · Set by: ${roverSourceName(report.modeSource)}")
             Text("E-stop: ${if (base.estop) "Active" else "Not reported active"}")
             Text("GPS: ${roverRtkName(base.rtk)} · Speed: %.2f m/s".format(Locale.ROOT, base.speedMps))
-            Text("Faults: ${base.faults.joinToString { roverFaultHelp(it).title }.ifEmpty { "None reported" }}")
+            Text("Faults: ${base.faults.joinToString { roverFaultHelp(it, report.faultMode).title }.ifEmpty { "None reported" }}")
             Text("Rover parts · the age of each value is not known", style = MaterialTheme.typography.titleSmall)
             val values = report.components?.values
             if (values == null) Text("No report on parts yet")

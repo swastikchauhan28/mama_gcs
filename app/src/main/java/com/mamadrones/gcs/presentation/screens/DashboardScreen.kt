@@ -30,6 +30,7 @@ import com.mamadrones.gcs.domain.model.MapPositionStatus
 import com.mamadrones.gcs.domain.model.GpsFix
 import com.mamadrones.gcs.data.transport.RoverZenohAge
 import com.mamadrones.gcs.data.transport.roverFaultHelp
+import com.mamadrones.gcs.data.transport.roverFaultMatters
 import com.mamadrones.gcs.data.transport.roverZenohAge
 import kotlinx.coroutines.delay
 import com.mamadrones.gcs.presentation.components.*
@@ -56,8 +57,9 @@ fun DashboardScreen(state: VehicleState, onNavigate: (String) -> Unit, modifier:
 @Composable
 internal fun OperateReadings(state: RoverZenohUiState, nowMs: Long, onNavigate: (String) -> Unit) {
     // The most urgent fault stays on screen in words, with what to do about it.
-    currentZenohReport(state, nowMs)?.base?.faults?.minByOrNull { faultUrgency(it) }?.let { fault ->
-        val help = roverFaultHelp(fault)
+    val report = currentZenohReport(state, nowMs)
+    report?.base?.faults?.filter { roverFaultMatters(it, report.faultMode) }?.minByOrNull { faultUrgency(it) }?.let { fault ->
+        val help = roverFaultHelp(fault, report.faultMode)
         val stop = faultUrgency(fault) <= 1
         Surface(onClick = { onNavigate("vehicle-safety") },
             color = if (stop) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,

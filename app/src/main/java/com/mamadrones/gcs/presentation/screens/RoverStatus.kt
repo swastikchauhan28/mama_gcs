@@ -68,7 +68,7 @@ internal object RoverStatus {
                 it.base.estop || "ESP32_USB_LOST_LATCHED" in it.base.faults -> StatusTone.BAD
                 count == 0 -> StatusTone.GOOD
                 else -> StatusTone.CAUTION
-            }, it.base.faults.joinToString("; ") { fault -> roverFaultHelp(fault).title })
+            }, it.base.faults.joinToString("; ") { fault -> roverFaultHelp(fault, it.faultMode).title })
     }
 
     /** One card for each part the rover reports on. Battery is listed because its absence matters. */
