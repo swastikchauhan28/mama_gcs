@@ -5,9 +5,9 @@
 - Done: new menu, header and Operate readings; message inspector, live charts, link quality and event log; read-only Vehicle configuration pages. No command, subscription, permission or dependency was added. See [Phase 361](phase-361-operator-ui.md).
 - Verification: 312 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were not run.
 - On the phone: `500a6dc` was installed in place on 2026-12-24 and viewed with the live rover, viewing only. No crash; about 5 messages per second; longest gap 0.7 s on that connection. The log does not explain an earlier connection that closed after 10 s without data.
-- Display fixes: `b8a6aab` is on the phone and was checked with the live rover. A small wording follow-up ("Set by: Remote" for source `sbus`, plain words on Connect rover) is not on the phone yet. PR 2 is open; `main` is unchanged.
-- Broken or risky: the rover went to armed in the same second the R12 signal appeared (event log, 2026-12-24). The app was locked. Whether Button F was already High is not confirmed, so keep it in the middle before turning on the remote and test with motor power off. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
-- Next: settle the arming question above, then install the wording follow-up. The cleanup is now Phase 362.
+- Display fixes: `b8a6aab` is on the phone and was checked with the live rover. A small wording follow-up ("Set by: Remote" for source `sbus`, plain words on Connect rover) is not on the phone yet. PR 2 merges this and Phases 358-360 into `main` at the owner's request.
+- Broken or risky: the depth camera is unplugged on purpose for now, so do not use the Auto modes. GPS had no RTK because the rover was indoors without NTRIP. The 2026-12-24 11:38 arming in the event log was the owner arming from the R12. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
+- Next: install the wording follow-up with the next app change. The cleanup is now Phase 362.
 - Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
 
 ## 2026-12-23 — Phase 360 E-stop button and new rover authority rules
