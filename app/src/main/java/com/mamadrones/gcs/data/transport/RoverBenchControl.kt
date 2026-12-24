@@ -16,7 +16,8 @@ const val BENCH_MIN_GOAL_SPEED_MPS = 0.10
 const val BENCH_MAX_GOAL_M = 50.0
 
 /** [toString] leaves out the payload because it carries the command token. */
-internal class RoverBenchCommand(val key: String, val payload: String) {
+/** [urgent] is for E-stop only: sent at the highest priority and never dropped for congestion. */
+internal class RoverBenchCommand(val key: String, val payload: String, val urgent: Boolean = false) {
     override fun toString() = "RoverBenchCommand($key)"
 }
 
@@ -295,7 +296,9 @@ internal class RoverBenchControl(
         return commands
     }
 
-    private fun stopCommand(held: String) = command(held, "estop", "\"estop\":true")
+    private fun stopCommand(held: String) = command(held, "estop", "\"estop\":true").let {
+        RoverBenchCommand(it.key, it.payload, urgent = true)
+    }
 
     private fun continueStop(nowMs: Long): List<RoverBenchCommand> {
         val held = stopToken ?: return emptyList()

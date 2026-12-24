@@ -66,6 +66,9 @@ import com.mamadrones.gcs.presentation.components.ScreenHeader
 import com.mamadrones.gcs.presentation.components.RoverTlsPicker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.zenoh.qos.CongestionControl
+import io.zenoh.qos.Priority
+import io.zenoh.qos.QoS
 import io.zenoh.Config
 import io.zenoh.Session
 import io.zenoh.Zenoh
@@ -94,6 +97,8 @@ private const val TELEMETRY_KEY = "rover/v1/telemetry"
 private const val REPLY_KEY = "rover/v1/ack"
 private const val ZENOH_PORT = 7447
 private const val BENCH_TICK_MS = 50L
+// Its own queue, ahead of GPS corrections. On a jammed link the send waits instead of dropping.
+private val STOP_QOS = QoS(CongestionControl.BLOCK, Priority.REALTIME, express = true)
 /** Counts any telemetry message, also a refused one: closing would take the app's E-STOP away. */
 private const val TELEMETRY_SILENCE_CLOSE_MS = 10_000L
 private const val CONNECTED_MESSAGE = "Connected."
@@ -197,7 +202,9 @@ class RoverZenohTelemetryViewModel @Inject constructor(
             val active = synchronized(connectionLock) { session }
             val sent = bench.action(now).all { command ->
                 active != null && runCatching {
-                    active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow()
+                    val key = KeyExpr.tryFrom(command.key).getOrThrow()
+                    if (command.urgent) active.put(key, command.payload, qos = STOP_QOS).getOrThrow()
+                    else active.put(key, command.payload).getOrThrow()
                 }.isSuccess
             }
             // The rover's command timeout covers what we could not send; do not keep trying to drive.
