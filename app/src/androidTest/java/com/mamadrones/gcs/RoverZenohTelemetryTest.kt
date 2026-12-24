@@ -252,7 +252,7 @@ class RoverZenohTelemetryTest {
                     model.state.value.sessionOpen)
                 publishUntilAccepted(session, telemetryKey, model, sample, 1)
                 assertEquals("FAULT", model.state.value.report!!.components!!.values["overall"])
-                compose.onNodeWithText("Recent telemetry · unverified source").assertExists()
+                compose.onNodeWithText("Recent telemetry").assertExists()
             } finally {
                 model.disconnect()
                 assertNull(model.state.value.report)
@@ -336,8 +336,36 @@ class RoverZenohTelemetryTest {
             }
             awaitFor(15_000) { !model.state.value.sessionOpen && model.state.value.report == null }
             assertTrue(model.state.value.message.startsWith("Secure Zenoh stream ended. First: ") ||
-                model.state.value.message == "No valid rover telemetry for 10 seconds; session closed.")
+                model.state.value.message == "No rover telemetry for 10 seconds; session closed.")
         } finally { model.disconnect() }
+    }
+
+    @Test(timeout = 45_000) fun refusedMessagesKeepTheSessionOpenAndTelemetryRecovers() {
+        val port = 7474
+        val telemetryKey = KeyExpr.tryFrom("rover/v1/telemetry").getOrThrow()
+        withFakeRouter(port) { peer ->
+            val model = newModel()
+            try {
+                model.setHost("127.0.0.1")
+                assertTrue(model.connectWithMaterial(fixtureAccount, fixturePassword,
+                    { SyntheticTlsFixture.client() }, port = port))
+                await { model.state.value.sessionOpen }
+                // One absurd future time, then normal messages that look old next to it.
+                publishUntilAccepted(peer, telemetryKey, model, sample.replace("1797591655.585", "9797591655.585"), 1)
+                repeat(65) {
+                    peer.put(telemetryKey, "{broken").getOrThrow()
+                    Thread.sleep(200)
+                }
+                assertTrue("Refused messages must not close the session", model.state.value.sessionOpen)
+                assertNull(model.state.value.report)
+                assertTrue(model.state.value.message.contains("E-STOP can still be sent"))
+                repeat(20) {
+                    peer.put(telemetryKey, sample.replace("1797591655.585", "${1797591660 + it}.5")).getOrThrow()
+                    Thread.sleep(200)
+                }
+                await { model.state.value.report?.base?.sourceEpochSeconds?.let { it < 1_797_591_700.0 } == true }
+            } finally { model.disconnect() }
+        }
     }
 
     @Test(timeout = 45_000) fun backgroundKeepsOperatorStartedReceiveSessionUntilDisconnect() {

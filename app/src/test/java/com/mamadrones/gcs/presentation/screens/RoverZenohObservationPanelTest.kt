@@ -17,7 +17,7 @@ class RoverZenohObservationPanelTest {
     @Test fun freshReportShowsOnlyReportedStateAndUnavailableBattery() {
         val state = RoverZenohUiState(sessionOpen = true, report = report, receivedAtMs = 1_000)
         val panel = zenohObservation(state, 1_500, components = true)
-        assertEquals("Live · source not verified", panel.status)
+        assertEquals("Live", panel.status)
         assertTrue(panel.rows.contains("Mode" to "Manual"))
         assertTrue(panel.rows.contains("GPS quality" to "RTK float"))
         assertTrue(panel.rows.contains("Battery" to "Not reported"))

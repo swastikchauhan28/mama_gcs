@@ -27,7 +27,7 @@ internal class RoverZenohPrivateTunnel(
     context: Context,
     private val host: String,
     private val port: Int,
-    private val tls: RoverTlsMaterial,
+    private val tls: RoverTls,
 ) : AutoCloseable {
     private val ownerUid = context.applicationInfo.uid
     private val socketFile = File.createTempFile("zen-", ".sock", context.cacheDir).apply {
@@ -87,7 +87,7 @@ internal class RoverZenohPrivateTunnel(
             }
             diagnosticStage = "local_peer_verified"
 
-            // This factory is backed by RoverTlsMaterial's single-CA trust store, not system PKI.
+            // This factory is backed by RoverTlsIdentity's single-CA trust store, not system PKI.
             val context = tls.sslContext()
             diagnosticStage = "tls_material_ready"
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CONNECT_TIMEOUT_MS.toLong())

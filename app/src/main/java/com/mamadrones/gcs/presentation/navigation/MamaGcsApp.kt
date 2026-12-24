@@ -54,6 +54,7 @@ fun MamaGcsApp(
     val sharedZenohModel = roverZenohModel ?: remember(appContext) { RoverZenohTelemetryViewModel(appContext) }
     val zenohState by sharedZenohModel.state.collectAsStateWithLifecycle()
     val benchState by sharedZenohModel.benchState.collectAsStateWithLifecycle()
+    RoverLinkKeepAwake(zenohState.sessionOpen)
     val logState by sharedZenohModel.logState.collectAsStateWithLifecycle()
     val t12Model = remember(appContext) { T12BluetoothReceiveViewModel(appContext) }
     DisposableEffect(t12Model) { onDispose { t12Model.disconnect() } }

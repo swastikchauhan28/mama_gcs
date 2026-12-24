@@ -60,13 +60,13 @@ internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components:
         "E-stop" to if (base.estop) "Active" else "Not reported active",
         "GPS quality" to roverRtkName(base.rtk),
         "Speed" to "%.2f m/s".format(Locale.ROOT, base.speedMps),
-        "Faults" to base.faults.joinToString { roverFaultHelp(it).title }.ifEmpty { "None reported" },
+        "Faults" to base.faults.joinToString { roverFaultHelp(it, report.faultMode).title }.ifEmpty { "None reported" },
         "Battery" to "Not reported",
     )
     if (components) {
         report.components?.values?.forEach { (name, value) -> rows += roverComponentName(name) to roverWords(value) }
     }
-    return PanelSpec("Rover report", "Live · source not verified", rows,
+    return PanelSpec("Rover report", "Live", rows,
         "Mode set by: ${roverSourceName(report.modeSource)}. The rover does not say how old each part's value is. Do not use this page to decide that the rover is safe. Message inspector shows the original codes.")
 }
 

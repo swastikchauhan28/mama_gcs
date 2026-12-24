@@ -59,7 +59,13 @@ fun roverWords(value: String): String = when (value) {
 /** What a reported fault means and what the operator can check. It never clears a fault. */
 data class RoverFaultHelp(val title: String, val check: String)
 
-fun roverFaultHelp(fault: String): RoverFaultHelp = when (fault) {
+/**
+ * The app sends its keep-alive only during Go to point, and the rover needs it only in the
+ * self-driving modes (2 to 4). Outside them a reported APP_LINK_LOST is expected.
+ */
+fun roverFaultMatters(fault: String, mode: Int?): Boolean = fault != "APP_LINK_LOST" || mode in 2..4
+
+fun roverFaultHelp(fault: String, mode: Int? = null): RoverFaultHelp = when (fault) {
     "ESTOP_ACTIVE" -> RoverFaultHelp("Emergency stop active",
         "Make sure the area is clear, then clear the stop from the remote.")
     "SBUS_UNAVAILABLE" -> RoverFaultHelp("No signal from the remote",
@@ -72,7 +78,9 @@ fun roverFaultHelp(fault: String): RoverFaultHelp = when (fault) {
         "The rover cannot see obstacles. Do not use automatic modes that need the camera.")
     "ESP32_USB_LOST_LATCHED" -> RoverFaultHelp("Motor controller was disconnected",
         "Cut motor power and check the USB cable before you clear the stop.")
-    "APP_LINK_LOST" -> RoverFaultHelp("Rover lost contact with the app",
+    "APP_LINK_LOST" -> if (roverFaultMatters(fault, mode)) RoverFaultHelp("Rover lost contact with the app",
         "Check Wi-Fi and stay close to the router. See Link quality.")
+    else RoverFaultHelp("App is not controlling the rover",
+        "Normal unless Go to point or self-driving is running.")
     else -> RoverFaultHelp(roverWords(fault), "Ask the rover builder what this means.")
 }

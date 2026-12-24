@@ -8,9 +8,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
-import java.security.KeyStore
-import java.security.SecureRandom
-import java.security.Signature
 import java.security.cert.CertificateFactory
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
@@ -19,13 +16,15 @@ import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.InvalidKeySpecException
 import java.util.Base64
-import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
 
 /** URI grants and PEM bytes exist only for the current foreground connection attempt. */
 data class RoverTlsSelection(val ca: Uri? = null, val clientCert: Uri? = null, val clientKey: Uri? = null) {
     val complete: Boolean get() = ca != null && clientCert != null && clientKey != null
+    val empty: Boolean get() = ca == null && clientCert == null && clientKey == null
+
+    /** Newly picked files win. With nothing picked, a saved identity is used; a partial pick is neither. */
+    fun usable(saved: Boolean): Boolean = complete || (empty && saved)
 
     fun load(resolver: ContentResolver): RoverTlsMaterial {
         require(complete) { "Select all three TLS files" }
@@ -62,6 +61,8 @@ data class RoverTlsSelection(val ca: Uri? = null, val clientCert: Uri? = null, v
 
 /** Fixed messages only: provider exceptions may contain private URI paths or document names. */
 internal fun roverTlsLoadFailureMessage(failure: Exception): String = when {
+    failure.message == RoverTlsVault.SAVED_UNREADABLE ->
+        "The saved rover certificates could not be read. Tap Forget, then select the three files again."
     failure is CertificateExpiredException -> "A selected certificate has expired. Request renewed rover certificates."
     failure is CertificateNotYetValidException -> "A selected certificate is not valid yet. Check the phone date and certificates."
     failure.message == "CA certificate missing" -> "The selected rover CA is not an X.509 certificate. Select ca.crt."
@@ -77,49 +78,20 @@ internal fun roverTlsLoadFailureMessage(failure: Exception): String = when {
     else -> "Certificate files could not be validated. Re-select ca.crt, mama_gcs.crt and mama_gcs.key."
 }
 
-/** Never log, persist, or include this object in a UI state. */
-class RoverTlsMaterial(val caPem: ByteArray, val clientCertPem: ByteArray, val clientKeyPem: ByteArray) {
+/** Raw file contents. Never log, persist, or include this object in a UI state; [RoverTlsVault] keeps the identity. */
+class RoverTlsMaterial(val caPem: ByteArray, val clientCertPem: ByteArray, val clientKeyPem: ByteArray) : RoverTls {
     companion object { const val MAX_PEM_BYTES = 32 * 1024 }
 
-    fun validate() {
+    fun validate() = identity().validate()
+
+    override fun sslContext(): SSLContext = identity().sslContext()
+
+    internal fun identity(): RoverTlsIdentity {
         require(caPem.size in 1..MAX_PEM_BYTES && clientCertPem.size in 1..MAX_PEM_BYTES &&
             clientKeyPem.size in 1..MAX_PEM_BYTES) { "Invalid TLS material size" }
         val ca = certificates(caPem).firstOrNull() ?: throw IOException("CA certificate missing")
-        val client = certificates(clientCertPem).firstOrNull() ?: throw IOException("Client certificate missing")
-        ca.checkValidity()
-        client.checkValidity()
-        require(ca.basicConstraints >= 0) { "CA certificate is not a CA" }
-        val privateKey = parsePrivateKey(clientKeyPem)
-        val challenge = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        val signer = Signature.getInstance("SHA256withECDSA")
-        signer.initSign(privateKey)
-        signer.update(challenge)
-        val signature = signer.sign()
-        signer.initVerify(client.publicKey)
-        signer.update(challenge)
-        require(signer.verify(signature)) { "Client key does not match certificate" }
-    }
-
-    fun sslContext(): SSLContext {
-        validate()
-        val ca = certificates(caPem).first()
-        val clients = certificates(clientCertPem)
-        val key = parsePrivateKey(clientKeyPem)
-        val trustStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            setCertificateEntry("rover-ca", ca)
-        }
-        val keyStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            setKeyEntry("mama-gcs", key, CharArray(0), clients.toTypedArray())
-        }
-        val trustManagers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            .apply { init(trustStore) }
-        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-            .apply { init(keyStore, CharArray(0)) }
-        return SSLContext.getInstance("TLS").apply {
-            init(keyManagers.keyManagers, trustManagers.trustManagers, SecureRandom())
-        }
+        val chain = certificates(clientCertPem).ifEmpty { throw IOException("Client certificate missing") }
+        return RoverTlsIdentity(ca, chain, parsePrivateKey(clientKeyPem))
     }
 
     private fun certificates(pem: ByteArray): List<X509Certificate> =

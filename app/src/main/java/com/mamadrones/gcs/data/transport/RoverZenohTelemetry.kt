@@ -14,7 +14,22 @@ data class RoverZenohTelemetry(
     val components: RoverComponentReport?,
     /** `auto`, `app_only` or `r12_only`; null when missing or unrecognized, which keeps control locked. */
     val controlOwner: String? = null,
-)
+    /** The self-driving mode the rover was in when it lost the app, kept while the fault lasts. */
+    val appLostInMode: Int? = null,
+) {
+    /**
+     * The mode to judge faults by. A lost app disarms the rover, which then reports mode 0.
+     * The rover does not need the app while only the remote has control.
+     */
+    val faultMode: Int get() = if (controlOwner == "r12_only") 0 else appLostInMode ?: base.mode
+
+    /** Remembers a loss only when the fault first appears during self-driving. */
+    fun following(previous: RoverZenohTelemetry?): RoverZenohTelemetry = when {
+        "APP_LINK_LOST" !in base.faults || previous == null -> this
+        "APP_LINK_LOST" in previous.base.faults -> copy(appLostInMode = previous.appLostInMode)
+        else -> copy(appLostInMode = listOf(previous.base.mode, base.mode).firstOrNull { it in 2..4 })
+    }
+}
 
 object RoverZenohTelemetryParser {
     const val MAX_BYTES = 4096
@@ -139,6 +154,35 @@ object RoverCommandReplyParser {
                 text.replace(plainText, " ").trim().take(160).ifEmpty { "no reason given" })
         } catch (_: Exception) { null }
     }
+}
+
+/**
+ * Orders messages by the rover's own timestamp. One wrong future time, or a rover clock set backwards,
+ * must not block every later message: a steadily advancing run is adopted after [RESYNC_MS]. That is
+ * longer than the freshness limit, so bench control has always locked before the new times are used.
+ */
+internal class RoverSourceClock {
+    private var last: Double? = null
+    private var candidate: Double? = null
+    private var candidateSinceMs = 0L
+
+    fun accept(sourceSeconds: Double, nowMs: Long): Boolean {
+        val newest = last
+        if (newest != null && sourceSeconds <= newest) {
+            val previous = candidate
+            candidate = sourceSeconds
+            if (previous == null || sourceSeconds <= previous) {
+                candidateSinceMs = nowMs
+                return false
+            }
+            if (nowMs - candidateSinceMs < RESYNC_MS) return false
+        }
+        last = sourceSeconds
+        candidate = null
+        return true
+    }
+
+    companion object { const val RESYNC_MS = 2_000L }
 }
 
 enum class RoverZenohAge { WAITING, FRESH, STALE, LOST }
