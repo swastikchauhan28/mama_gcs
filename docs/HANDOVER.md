@@ -5,7 +5,7 @@
 - Changed (owner approved; audit finding L2): E-STOP and its retries are published at Zenoh real-time priority with blocking congestion control and no batching. Every other message is unchanged.
 - Limits: it cannot overtake bytes already handed to the socket. The send runs off the screen thread, so a jammed link does not freeze the screen; Zenoh's own timeout may still close the session. The R12 E-stop remains the main stop.
 - Verification: 328 JVM tests, 0 failures; lint 0 errors; debug APK built; device tests compiled, not run. The priority received by the rover has not been observed.
-- Phone: not installed; the phone still runs the Phase 363 build. The cleanup is now Phase 365.
+- Phone: 0449ead installed in place on 2026-12-24; the app opened and the saved certificates were still there. E-STOP has not been tried on the rover with this build. The cleanup is now Phase 365.
 
 ## 2026-12-24 — Phase 363 saved rover key and E-STOP after bad telemetry
 
