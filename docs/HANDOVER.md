@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-24 — Phase 361 keep Wi-Fi awake during a rover session
+
+- Done: the owner asked to fix telemetry flipping between recent and stale. While a rover session is open the app holds a low-latency Wi-Fi lock and keeps the screen on. The stale limits are unchanged.
+- Why: the builder reports the Jetson publishes a steady 5 Hz and that delays build up on the TCP link to the phone. Phone Wi-Fi power saving is a likely cause, not proven.
+- Verification: 303 JVM tests and lint pass. On the owner's phone, about one minute near the router: 0 of 28 checks stale (7 of 28 before), 5 samples/s, 0 rejected, motor power off.
+- Next: watch for stale at range and with motors on; get GPS to RTK float or fixed. The lock may not apply with the app in the background. The cleanup is now Phase 362 and needs approval.
+- Do not touch: field Drive gate, rover credentials, TLS policy, stale limits or `main`.
+
 ## 2026-12-23 — Phase 360 E-stop button and new rover authority rules
 
 - Done: Bench control has an E-STOP button that sends `cmd/estop` `estop:true`, under any owner, locked or not (token needed). It retries for 3 s until telemetry reports E-stop. The app never clears one. Hints now say to turn R12 Button A off instead of checking CH5.

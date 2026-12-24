@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Android 14 connectedDevice prerequisite for an operator-started network telemetry link. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Low-latency Wi-Fi lock while a rover session is open. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- User-initiated BLE discovery and foreground read-only GATT / paired Classic SPP sessions. -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
