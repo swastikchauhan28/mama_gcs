@@ -181,7 +181,7 @@ class RoverZenohTelemetryTest {
             model.setHost("127.0.0.1")
             assertFalse(model.connectWithMaterial(fixtureAccount, fixturePassword,
                 { error("TLS material must not be loaded while T12 owns the link") }, port = 7489))
-            assertEquals("Disconnect T12 Bluetooth before opening secure TCP.", model.state.value.message)
+            assertEquals("Disconnect T12 Bluetooth before you connect to the rover.", model.state.value.message)
             assertFalse(model.state.value.opening)
             assertFalse(model.state.value.sessionOpen)
         } finally { RoverReceiveLinkGate.release(reservation) }

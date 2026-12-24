@@ -222,7 +222,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         }
         val reservation = "zenoh-${UUID.randomUUID()}"
         if (!RoverReceiveLinkGate.tryAcquire(reservation, RoverReceiveLinkGate.Kind.SECURE_ZENOH)) {
-            mutable.update { it.copy(message = "Disconnect T12 Bluetooth before opening secure TCP.") }
+            mutable.update { it.copy(message = "Disconnect T12 Bluetooth before you connect to the rover.") }
             return false
         }
         try {
@@ -305,7 +305,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                 }.getOrNull()
                 if (!isActive || token != generation) return@launch
                 mutable.update { it.copy(opening = false, sessionOpen = true,
-                    message = "Zenoh session open. Waiting for valid telemetry; source is unverified.") }
+                    message = "Connected. The rover data source is not verified.") }
                 record { opened() }
                 val openedAtMs = SystemClock.elapsedRealtime()
                 val openedAtNs = System.nanoTime()
@@ -466,7 +466,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
         ScreenHeader("Rover Zenoh telemetry", "Telemetry · rover/v1/telemetry · port 7447")
         Text("Select the rover CA and client certificate, then enter its local address and Zenoh account. This screen sends no commands. Bench control on Drive uses the same connection once unlocked.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        if (t12Busy) Text("Disconnect T12 Bluetooth before opening secure TCP.",
+        if (t12Busy) Text("Disconnect T12 Bluetooth before you connect to the rover.",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("rover-zenoh-other-link"))
         val credentialsEnabled = PRIVATE_CA_ZENOH_AVAILABLE && !state.opening && !state.sessionOpen

@@ -3,10 +3,11 @@
 ## 2026-12-24 — Phase 361 operator screens
 
 - Done: new menu, header and Operate readings; message inspector, live charts, link quality and event log; read-only Vehicle configuration pages. No command, subscription, permission or dependency was added. See [Phase 361](phase-361-operator-ui.md).
-- Verification: 310 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Screens were rendered with sample data in a temporary JVM harness; no phone, emulator or rover was used.
-- In progress: phone install. The owner approved a push to a review branch and a phone install; `main` is unchanged.
-- Broken or risky: the map overlay on Operate has not been seen. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
-- Next: a look at each new page with the rover connected and motor power off. The cleanup is now Phase 362.
+- Verification: 312 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were not run.
+- On the phone: `500a6dc` was installed in place on 2026-12-24 and viewed with the live rover, viewing only. No crash; about 5 messages per second; longest gap 0.7 s on that connection. The log does not explain an earlier connection that closed after 10 s without data.
+- In progress: eight display fixes from that check (repeated "Disarmed", "-0 m/s", unreadable timestamp, raw fault codes and wording). They are not on the phone yet. PR 2 is open; `main` is unchanged.
+- Broken or risky: the rover went to armed in the same second the R12 signal appeared (event log, 2026-12-24). The app was locked. Whether Button F was already High is not confirmed, so keep it in the middle before turning on the remote and test with motor power off. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
+- Next: settle the arming question above, then install the display fixes and check the lower Operate position box. The cleanup is now Phase 362.
 - Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
 
 ## 2026-12-23 — Phase 360 E-stop button and new rover authority rules

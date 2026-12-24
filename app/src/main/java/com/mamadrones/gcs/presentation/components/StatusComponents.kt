@@ -121,8 +121,7 @@ fun TimeChart(title: String, unit: String, points: List<ChartPoint>, endMs: Long
     var touchedAt by remember { mutableStateOf<Long?>(null) }
     val currentEnd by rememberUpdatedState(endMs)
     val touched = touchedAt?.let { at -> visible.minByOrNull { abs(it.atMs - at) } }
-    fun show(value: Double) = (if (abs(value) >= 100 || value == Math.rint(value)) "%.0f" else "%.2f")
-        .format(Locale.ROOT, value) + if (unit.isEmpty()) "" else " $unit"
+    fun show(value: Double) = chartValueText(value, unit)
     val low = minOf(visible.minOfOrNull { it.value } ?: 0.0, 0.0)
     val high = maxOf(visible.maxOfOrNull { it.value } ?: 1.0, limit ?: 0.0, top, low + 0.1)
     val latest = visible.lastOrNull()
@@ -178,4 +177,11 @@ fun TimeChart(title: String, unit: String, points: List<ChartPoint>, endMs: Long
             }
         }
     }
+}
+
+/** Standstill noise must read as 0, never as "-0". */
+internal fun chartValueText(value: Double, unit: String): String {
+    val shown = if (abs(value) < 0.005) 0.0 else value
+    return (if (abs(shown) >= 100 || shown == Math.rint(shown)) "%.0f" else "%.2f")
+        .format(Locale.ROOT, shown) + if (unit.isEmpty()) "" else " $unit"
 }

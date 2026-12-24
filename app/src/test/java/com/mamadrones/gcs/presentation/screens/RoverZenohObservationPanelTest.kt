@@ -3,6 +3,7 @@ package com.mamadrones.gcs.presentation.screens
 import com.mamadrones.gcs.data.transport.RoverComponentReport
 import com.mamadrones.gcs.data.transport.RoverJsonTelemetry
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetry
+import com.mamadrones.gcs.presentation.components.chartValueText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,11 +17,18 @@ class RoverZenohObservationPanelTest {
     @Test fun freshReportShowsOnlyReportedStateAndUnavailableBattery() {
         val state = RoverZenohUiState(sessionOpen = true, report = report, receivedAtMs = 1_000)
         val panel = zenohObservation(state, 1_500, components = true)
-        assertEquals("RECENT · SOURCE UNVERIFIED", panel.status)
-        assertTrue(panel.rows.contains("Mode (reported)" to "MANUAL"))
-        assertTrue(panel.rows.contains("RTK (reported)" to "FLOAT"))
-        assertTrue(panel.rows.contains("Battery" to "UNAVAILABLE"))
-        assertTrue(panel.rows.contains("gps (reported)" to "RTK_FLOAT"))
+        assertEquals("Live · source not verified", panel.status)
+        assertTrue(panel.rows.contains("Mode" to "Manual"))
+        assertTrue(panel.rows.contains("GPS quality" to "RTK float"))
+        assertTrue(panel.rows.contains("Battery" to "Not reported"))
+        assertTrue(panel.rows.contains("GPS receiver" to "RTK float"))
+        assertTrue(panel.rows.contains("Faults" to "Motion sensor not updating"))
+    }
+
+    @Test fun modeSourceNamesTheRemoteAndStandstillIsNeverNegativeZero() {
+        assertTrue("Set by: Remote." in RoverStatus.mode(report.copy(modeSource = "sbus_switch")).detail)
+        assertEquals(listOf("0 m/s", "0 m/s", "-0.40 m/s", "3"),
+            listOf(-0.0, -0.003, -0.4).map { chartValueText(it, "m/s") } + chartValueText(3.0, ""))
     }
 
     @Test fun staleAndDisconnectedReportsHideAllValues() {

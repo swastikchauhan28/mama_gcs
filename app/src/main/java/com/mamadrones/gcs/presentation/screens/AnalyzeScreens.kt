@@ -207,7 +207,7 @@ fun EventLogScreen(log: RoverLogSnapshot, onClear: () -> Unit) {
         text = { Text("This removes all ${log.events.size} events from this phone. Save them first if you need them.") },
         confirmButton = { TextButton({ onClear(); confirmClear = false }) { Text("Clear log") } },
         dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } })
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("event-log")) {
+    Column(Modifier.fillMaxSize().padding(start = 12.dp, top = 8.dp, end = 12.dp).testTag("event-log")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(warningsOnly, { warningsOnly = !warningsOnly }, { Text("Warnings only") },
                 Modifier.heightIn(min = 48.dp).testTag("events-warnings"))

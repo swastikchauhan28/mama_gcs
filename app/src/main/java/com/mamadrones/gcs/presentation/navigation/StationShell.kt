@@ -104,10 +104,12 @@ private fun StationMenu(onDismiss: () -> Unit, onNavigate: (String) -> Unit) {
 private fun RoverStateButton(state: RoverZenohUiState, compact: Boolean, onClick: () -> Unit) {
     val now = rememberZenohDisplayNow(state.sessionOpen)
     val report = currentZenohReport(state, now)
-    val items = if (report == null) listOf(StatusItem("none", "", "No rover data", StatusTone.NEUTRAL))
+    val items = if (report == null) listOf(StatusItem("none", "", "Vehicle", StatusTone.NEUTRAL)) // The link chip beside it says why.
         // With little room, keep the one reading that says whether the wheels can move.
         else if (compact) listOf(RoverStatus.mode(report).takeIf { it.tone == StatusTone.BAD } ?: RoverStatus.arming(report))
-        else listOf(RoverStatus.mode(report), RoverStatus.arming(report), RoverStatus.gps(report))
+        // Mode 0 is "Disarmed" too. Leave it out only when the motor reading already says the same.
+        else listOfNotNull(RoverStatus.mode(report).takeIf { it.value != RoverStatus.arming(report).value },
+            RoverStatus.arming(report), RoverStatus.gps(report))
     TextButton(onClick, Modifier.heightIn(min = 48.dp).testTag("vehicle-selector"),
         contentPadding = PaddingValues(horizontal = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

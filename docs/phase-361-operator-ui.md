@@ -40,7 +40,7 @@ Linux cloud container, Android SDK 36, no map keys, a Maven Central mirror set i
 
 ## Not checked
 
-- Nothing ran on a phone, an emulator or a rover. The map was not rendered, so the Operate map overlay needs a look on the phone.
+- `500a6dc` was viewed on the phone with the live rover on 2026-12-24, viewing only: no crash or overlap. Eight display fixes made after that were rendered with sample data, not on the phone. The lower Operate position box was not rendered at all.
 - The R12 switch map is builder-reported, and the remote was adjusted later the same day.
 
 Rollback: revert this change. There is no data migration.

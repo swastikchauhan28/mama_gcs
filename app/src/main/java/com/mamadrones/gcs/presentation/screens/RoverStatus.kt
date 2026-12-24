@@ -36,7 +36,7 @@ internal object RoverStatus {
         val stopped = it.base.estop || it.base.mode == 255
         StatusItem("mode", "Mode", if (stopped) "E-stop" else roverModeName(it.base.mode),
             if (stopped) StatusTone.BAD else StatusTone.NEUTRAL,
-            "Control: ${roverOwnerName(it.controlOwner)}. Set by: ${roverWords(it.modeSource)}.")
+            "Control: ${roverOwnerName(it.controlOwner)}. Set by: ${roverSourceName(it.modeSource)}.")
     }
 
     fun arming(report: RoverZenohTelemetry?): StatusItem = item("arming", "Motors", report) {

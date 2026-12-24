@@ -142,7 +142,15 @@ fun MapWorkspace(
             contentColor = MaterialTheme.colorScheme.onSurface,
             shape = MaterialTheme.shapes.small,
         ) {
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            val browse: @Composable () -> Unit = {
+                if (showOperatorTools && !largeTextWide) TextButton(onClick = { onNavigate("map/browse") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("operation-browse-areas")) {
+                    Text("Browse planned areas")
+                }
+            }
+            // One low row, so the box stays clear of the rover marker in the middle of the map.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f, fill = false).padding(horizontal = 10.dp, vertical = 6.dp)) {
                 val arming = live.armed?.let { if (it) "ARMED" else "DISARMED" } ?: "ARMING UNKNOWN"
                 if (zenohState != null) {
                     val report = currentZenohReport(zenohState, zenohNow)
@@ -165,10 +173,9 @@ fun MapWorkspace(
                         "GPS no fix · rover position unavailable" else "Position unavailable"
                 }, modifier = Modifier.testTag("operation-position-status"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (showOperatorTools && !largeTextWide) TextButton(onClick = { onNavigate("map/browse") },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("operation-browse-areas")) {
-                    Text("Browse planned areas")
-                }
+                if (largeTextOnPhone) browse()
+            }
+            if (!largeTextOnPhone) browse()
             }
         }
         if (zenohState != null && !showOperatorTools) RoverZenohStatusChip(zenohState,

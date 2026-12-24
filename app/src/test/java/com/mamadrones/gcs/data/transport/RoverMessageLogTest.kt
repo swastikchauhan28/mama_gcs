@@ -20,6 +20,14 @@ class RoverMessageLogTest {
 
     private fun texts() = log.snapshot().events.map { it.text }
 
+    @Test fun numbersAreReadableWithoutChangingTheirValue() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        assertEquals("06:07:14 (1798092434.683)", RoverMessageFields.numberText("ts", 1.798092434683E9, utc))
+        assertEquals("1798092434.683", RoverMessageFields.numberText("other", 1.798092434683E9, utc))
+        assertEquals("42", RoverMessageFields.numberText("seq", 42, utc))
+        assertEquals("1.0E300", RoverMessageFields.numberText("other", 1e300, utc))
+    }
+
     @Test fun rateGapsAndSkippedNumbersComeFromReceivedMessages() {
         receive(1_000, seq = 10); receive(1_200, seq = 11); receive(1_400, seq = 14); receive(2_900, seq = 15)
         val shown = log.snapshot()

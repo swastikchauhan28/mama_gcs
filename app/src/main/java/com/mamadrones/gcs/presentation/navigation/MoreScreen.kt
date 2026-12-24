@@ -33,31 +33,31 @@ fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modi
         RoverStatus.faults(report)) + RoverStatus.components(report), minCell = 210, maxColumns = 3) { item, modifier ->
         StatusCard(item, modifier)
     }
-    Text("Choose one connection: T12 Bluetooth for serial reception, or secure TCP for Zenoh telemetry. Disconnect the active link before switching.",
+    Text("Use one connection at a time. Rover Wi-Fi shows live rover data. Disconnect it before you open T12 Bluetooth.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val connections = listOf(
-        SystemsDestination("t12-bluetooth", "T12 Bluetooth", "Paired remote · serial bytes only", when {
-            t12State.connected -> "SERIAL OPEN · ROVER UNVERIFIED"
-            t12State.connecting -> "OPENING SERIAL LINK"
-            zenohState.opening || zenohState.sessionOpen -> "DISCONNECT SECURE TCP FIRST"
-            else -> "MANUAL BLUETOOTH CONNECTION"
+        SystemsDestination("t12-bluetooth", "T12 Bluetooth", "Checks that the paired remote sends data. Shows no rover readings.", when {
+            t12State.connected -> "Open · rover not verified"
+            t12State.connecting -> "Opening"
+            zenohState.opening || zenohState.sessionOpen -> "Disconnect rover Wi-Fi first"
+            else -> "Tap to connect"
         }),
-        SystemsDestination("rover-zenoh", "Secure TCP · Zenoh", "Authenticated rover telemetry · port 7447", when {
-            zenohState.sessionOpen -> "ZENOH OPEN · CHECK SAMPLE AGE"
-            zenohState.opening -> "OPENING SECURE TCP"
-            t12State.connecting || t12State.connected -> "DISCONNECT T12 FIRST"
-            else -> "MANUAL SECURE CONNECTION"
+        SystemsDestination("rover-zenoh", "Rover Wi-Fi (Zenoh)", "Live rover data over a secure connection", when {
+            zenohState.sessionOpen -> "Open · see Rover link for data age"
+            zenohState.opening -> "Opening"
+            t12State.connecting || t12State.connected -> "Disconnect T12 first"
+            else -> "Tap to connect"
         }),
     )
     val monitor = listOf(
-        SystemsDestination("ntrip-caster", "NTRIP corrections", "RTK corrections from a caster, with optional delivery to the rover", "MANUAL CASTER CONNECTION"),
-        SystemsDestination("rover-watchdog", "Rover software status", "Manual mTLS port 5766 watchdog check", "CHECK STATUS ONLY"),
+        SystemsDestination("ntrip-caster", "NTRIP corrections", "Improves GPS accuracy. Can pass corrections to the rover.", "Tap to connect"),
+        SystemsDestination("rover-watchdog", "Rover software status", "Checks whether the software on the rover is running", "Check only"),
     )
     val setup = listOf(
-        SystemsDestination("capabilities", "Capabilities & limits", "Available software and remaining validation", "READ-ONLY GUIDE"),
-        SystemsDestination("demo", "Guided demo", "Show planning, coverage and offline maps with sample data", "SAMPLE DATA ONLY"),
-        SystemsDestination("admin", "Accounts & audit", "Local sign-in, roles, passwords and activity records", "LOCAL ACCESS"),
-        SystemsDestination("general", "Application settings", "Display appearance and maps", "LOCAL SETTINGS"),
+        SystemsDestination("capabilities", "Capabilities & limits", "What the app can do and what is not tested yet", "Guide"),
+        SystemsDestination("demo", "Guided demo", "Show planning, coverage and offline maps with sample data", "Sample data only"),
+        SystemsDestination("admin", "Accounts & audit", "Local sign-in, roles, passwords and activity records", "On this phone"),
+        SystemsDestination("general", "Application settings", "Display appearance and maps", "On this phone"),
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 620.dp) 2 else 1
@@ -68,7 +68,7 @@ fun MoreScreen(zenohState: RoverZenohUiState, onNavigate: (String) -> Unit, modi
         }
     }
     Text(
-        "This workspace reports available software screens, not proof that equipment is connected, safe, or ready for operation.",
+        "A page listed here does not mean that the equipment is connected, safe or ready to use.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

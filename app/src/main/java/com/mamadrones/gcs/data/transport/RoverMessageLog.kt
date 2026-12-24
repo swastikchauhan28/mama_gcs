@@ -1,6 +1,11 @@
 package com.mamadrones.gcs.data.transport
 
+import java.math.BigDecimal
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -213,12 +218,23 @@ object RoverMessageFields {
                     else into += RoverMessageField(path, "${value.length()} fields")
                 is JSONArray -> into += RoverMessageField(path, list(path, value))
                 is Boolean -> into += RoverMessageField(path, value.toString())
-                is Number -> into += RoverMessageField(path, value.toString(),
+                is Number -> into += RoverMessageField(path, numberText(path, value),
                     value.toDouble().takeIf(Double::isFinite))
                 is String -> into += RoverMessageField(path, text(path, value))
                 else -> into += RoverMessageField(path, "empty")
             }
         }
+    }
+
+    /** Plain digits instead of 1.7E9, and a clock time next to the rover's own timestamp. */
+    internal fun numberText(path: String, value: Number, zone: TimeZone = TimeZone.getDefault()): String {
+        val number = value.toDouble()
+        // Extreme values keep the short form; written out they would fill the screen.
+        if (!number.isFinite() || (number != 0.0 && abs(number) !in 1e-9..1e15)) return value.toString()
+        val plain = BigDecimal(value.toString()).toPlainString()
+        if (path != "ts" || number !in 1e9..1e10) return plain
+        val clock = SimpleDateFormat("HH:mm:ss", Locale.ROOT).apply { timeZone = zone }.format(Date((number * 1000).toLong()))
+        return "$clock ($plain)"
     }
 
     private fun list(path: String, value: JSONArray): String {
