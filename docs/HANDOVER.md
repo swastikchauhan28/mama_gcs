@@ -1,5 +1,11 @@
 # Current handover
 
+## 2026-12-24 — Bench test on build 313e451 (owner-reported)
+
+- Wheels off the ground: Forward from the app worked and stopped on release. An earlier app E-STOP latched on the rover.
+- In `app_only`, R12 CH5 low still E-stops, but CH5 middle did not clear it, and driving continued to work with CH5 in the middle. To clear: Button A on, CH5 low, then middle.
+- Open for the rover builder: should CH5 middle disarm and clear E-stop in `app_only`? `docs/hardware-integration.md` says middle disarms and clears.
+
 ## 2026-12-24 — Phase 365 telemetry after an app E-STOP
 
 - Found on the owner's phone: after an app E-STOP the rover reports `mode_source` `gcs_estop`; the app refused every such message, showed no rover data and reported E-STOP as not confirmed.
