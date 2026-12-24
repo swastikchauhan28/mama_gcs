@@ -1,5 +1,25 @@
 # Current handover
 
+## 2026-12-24 — Bench test on build 313e451 (owner-reported)
+
+- Wheels off the ground: Forward from the app worked and stopped on release. An earlier app E-STOP latched on the rover.
+- In `app_only`, R12 CH5 low still E-stops, but CH5 middle did not clear it, and driving continued to work with CH5 in the middle. To clear: Button A on, CH5 low, then middle.
+- Open for the rover builder: should CH5 middle disarm and clear E-stop in `app_only`? `docs/hardware-integration.md` says middle disarms and clears.
+
+## 2026-12-24 — Phase 365 telemetry after an app E-STOP
+
+- Found on the owner's phone: after an app E-STOP the rover reports `mode_source` `gcs_estop`; the app refused every such message, showed no rover data and reported E-STOP as not confirmed.
+- Changed: any plain-word `mode_source` is accepted (it is display only); `gcs_estop` shows as "App E-stop". All other checks are unchanged.
+- Verification: 328 JVM tests, 0 failures; lint 0 errors. A temporary JVM check parsed a `gcs_estop` report; the updated device test was compiled, not run. The cleanup is now Phase 366.
+- Phone: not installed yet.
+
+## 2026-12-24 — Phase 364 E-STOP sent ahead of other messages
+
+- Changed (owner approved; audit finding L2): E-STOP and its retries are published at Zenoh real-time priority with blocking congestion control and no batching. Every other message is unchanged.
+- Limits: it cannot overtake bytes already handed to the socket. The send runs off the screen thread, so a jammed link does not freeze the screen; Zenoh's own timeout may still close the session. The R12 E-stop remains the main stop.
+- Verification: 328 JVM tests, 0 failures; lint 0 errors; debug APK built; device tests compiled, not run. The priority received by the rover has not been observed.
+- Phone: 0449ead installed in place on 2026-12-24; the app opened and the saved certificates were still there. E-STOP has not been tried on the rover with this build. The cleanup is now Phase 365.
+
 ## 2026-12-24 — Phase 363 saved rover key and E-STOP after bad telemetry
 
 - Done: after the first accepted connection the rover CA, client certificate and key are saved in Android Keystore, so the files are no longer picked every time. Refused telemetry no longer closes the session, so the app's E-STOP stays available, and one wrong future time no longer blocks later messages. The owner approved both. See [Phase 363](phase-363-saved-rover-key.md).

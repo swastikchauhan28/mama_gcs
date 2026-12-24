@@ -66,6 +66,9 @@ import com.mamadrones.gcs.presentation.components.ScreenHeader
 import com.mamadrones.gcs.presentation.components.RoverTlsPicker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.zenoh.qos.CongestionControl
+import io.zenoh.qos.Priority
+import io.zenoh.qos.QoS
 import io.zenoh.Config
 import io.zenoh.Session
 import io.zenoh.Zenoh
@@ -94,6 +97,8 @@ private const val TELEMETRY_KEY = "rover/v1/telemetry"
 private const val REPLY_KEY = "rover/v1/ack"
 private const val ZENOH_PORT = 7447
 private const val BENCH_TICK_MS = 50L
+// Its own queue, ahead of GPS corrections. On a jammed link the send waits instead of dropping.
+private val STOP_QOS = QoS(CongestionControl.BLOCK, Priority.REALTIME, express = true)
 /** Counts any telemetry message, also a refused one: closing would take the app's E-STOP away. */
 private const val TELEMETRY_SILENCE_CLOSE_MS = 10_000L
 private const val CONNECTED_MESSAGE = "Connected."
@@ -158,6 +163,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     @Volatile internal var lastTunnelDiagnostic: String = "none"
         private set
 
+    private val stopSender = Dispatchers.IO.limitedParallelism(1)
     private var correctionSequence = 0L
     private val correctionPrefix = "rtcm-" + UUID.randomUUID().toString().take(8)
     @Volatile private var correctionRefused: String? = null
@@ -195,14 +201,31 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         synchronized(benchLock) {
             val now = SystemClock.elapsedRealtime()
             val active = synchronized(connectionLock) { session }
-            val sent = bench.action(now).all { command ->
+            val (urgent, ordinary) = bench.action(now).partition { it.urgent }
+            val sent = ordinary.all { command ->
                 active != null && runCatching {
                     active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow()
                 }.isSuccess
-            }
+            } && (urgent.isEmpty() || active != null)
+            if (active != null) urgent.forEach { sendStop(active, it) }
             // The rover's command timeout covers what we could not send; do not keep trying to drive.
             if (!sent) bench.sessionClosed(now)
             mutableBench.value = bench.status(now)
+        }
+    }
+
+    /** E-stop may wait on a jammed link, so it is sent off the screen thread and outside [benchLock]. */
+    private fun sendStop(active: Session, command: RoverBenchCommand) {
+        viewModelScope.launch(stopSender) {
+            val sent = runCatching {
+                active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload, qos = STOP_QOS).getOrThrow()
+            }.isSuccess
+            if (!sent) synchronized(benchLock) {
+                if (synchronized(connectionLock) { session } !== active) return@launch
+                val now = SystemClock.elapsedRealtime()
+                bench.sessionClosed(now)
+                mutableBench.value = bench.status(now)
+            }
         }
     }
 

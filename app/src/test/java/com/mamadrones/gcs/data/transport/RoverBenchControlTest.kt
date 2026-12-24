@@ -191,6 +191,16 @@ class RoverBenchControlTest {
         assertTrue(bench.status().message.startsWith("E-stop was not confirmed"))
     }
 
+    @Test fun onlyEmergencyStopAndItsRetriesAreUrgent() {
+        val bench = Bench().driving()
+        bench.rover.acceptsStop = false
+        bench.rover.receive(bench.control.emergencyStop("", bench.rover.now))
+        bench.run(4_000)
+        assertTrue("retries were sent", bench.rover.stops() > 1)
+        bench.rover.log.forEach { assertEquals(it.key, it.key == "rover/v1/cmd/estop", it.urgent) }
+        assertFalse(roverCorrectionCommand(token, byteArrayOf(1), "rtcm-1").urgent)
+    }
+
     private fun Bench.assertStoppedAndLocked() {
         assertFalse(status().unlocked)
         assertEquals(0.0, rover.wheel, 0.0)
