@@ -10,7 +10,9 @@ import com.mamadrones.gcs.data.rtk.NtripSettings
 import com.mamadrones.gcs.data.rtk.NtripStreamSnapshot
 import com.mamadrones.gcs.data.rtk.NtripStreamStatus
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
+import com.mamadrones.gcs.data.rtk.RoverCorrectionLink
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
+import com.mamadrones.gcs.data.transport.validRoverToken
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -34,28 +36,48 @@ data class NtripCasterUiState(
     val message: String = "NTRIP stopped.",
     val stream: NtripStreamSnapshot = NtripStreamSnapshot(),
     val rejectedFrames: Long = 0,
+    val toRover: Boolean = false,
+    val sentToRover: Long = 0,
+    val heldBack: Long = 0,
+    val positionSent: Long = 0,
+    val roverRefusal: String? = null,
     val events: List<CasterEvent> = emptyList(),
 )
 
-/** Receives and validates a bounded caster stream. This class has no rover output. */
+/**
+ * Receives and validates a bounded caster stream. Rover output happens only through [forward], and the
+ * position leaves the phone only through [position]; both are absent unless the operator chose them.
+ */
 internal class NtripCasterMonitorLoop(
     private val client: NtripCasterClient,
     private val elapsedNow: () -> Long,
     private val onAccepted: (NtripStreamSnapshot) -> Unit,
     private val onSample: (NtripStreamSnapshot, Long) -> Unit,
+    private val position: (() -> String?)? = null,
+    private val onPositionSent: () -> Unit = {},
+    private val forward: ((ByteArray) -> Boolean)? = null,
+    private val onForwarded: (Boolean) -> Unit = {},
 ) {
     suspend fun run() {
         val status = NtripStreamStatus(elapsedNow())
         val framer = Rtcm3Framer()
         try {
-            client.open().use { input ->
+            val first = position?.invoke()
+            client.open(first).use { input ->
                 val acceptedAt = elapsedNow()
+                var positionAt: Long? = null
+                if (first != null) { positionAt = acceptedAt; onPositionSent() }
                 status.recordConnected(acceptedAt)
                 onAccepted(status.snapshot(acceptedAt))
                 val buffer = ByteArray(2048)
                 var windowStarted = acceptedAt
                 var windowBytes = 0
                 while (currentCoroutineContext().isActive) {
+                    if (positionAt?.let { elapsedNow() - it >= GGA_PERIOD_MS } != false) position?.invoke()?.let {
+                        client.sendGga(it)
+                        positionAt = elapsedNow()
+                        onPositionSent()
+                    }
                     val count = try { input.read(buffer) } catch (_: SocketTimeoutException) {
                         onSample(status.snapshot(elapsedNow()), framer.rejectedFrames)
                         continue
@@ -67,14 +89,20 @@ internal class NtripCasterMonitorLoop(
                     if (windowBytes > MAX_BYTES_PER_MINUTE)
                         throw IOException("Caster data rate limit exceeded.")
                     status.recordInput(count, now)
-                    framer.feed(buffer.copyOf(count)).forEach(status::recordValidated)
+                    framer.feed(buffer.copyOf(count)).forEach { frame ->
+                        status.recordValidated(frame)
+                        forward?.let { onForwarded(it(frame.bytes)) }
+                    }
                     onSample(status.snapshot(now), framer.rejectedFrames)
                 }
             }
         } finally { client.close() }
     }
 
-    private companion object { const val MAX_BYTES_PER_MINUTE = 256 * 1024 }
+    private companion object {
+        const val MAX_BYTES_PER_MINUTE = 256 * 1024
+        const val GGA_PERIOD_MS = 5_000L
+    }
 }
 
 @HiltViewModel
@@ -95,12 +123,14 @@ class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
         else "URL format valid. No caster request was sent."
     }
 
-    fun start(rawUrl: String, allowHttp: Boolean, compatibleRequest: Boolean): String? {
+    fun start(rawUrl: String, allowHttp: Boolean, compatibleRequest: Boolean,
+        rover: RoverCorrectionLink? = null, roverToken: String = ""): String? {
         if (state.value.connecting || state.value.connected) return "Stop the current session first."
         val settings = try { NtripSettings.parse(rawUrl) }
             catch (error: NtripUrlFormatException) { return error.message ?: "Check the NTRIP URL format." }
         if (settings.scheme == NtripScheme.HTTP && !allowHttp)
             return "Allow unencrypted HTTP for this session before connecting."
+        if (rover != null && !validRoverToken(roverToken)) return "Enter a valid rover command token."
         val candidate = NtripCasterClient(settings, allowHttp,
             if (compatibleRequest) NtripRequestProfile.MISSION_PLANNER_1_3_83 else NtripRequestProfile.MAMA_GCS)
         val token = synchronized(clientLock) {
@@ -108,7 +138,7 @@ class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
             client = candidate
             generation
         }
-        mutable.value = NtripCasterUiState(connecting = true, message = "Connecting to caster…",
+        mutable.value = NtripCasterUiState(connecting = true, toRover = rover != null, message = "Connecting to caster…",
             events = listOf(event("Caster connection requested")))
         job = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -127,6 +157,17 @@ class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
                                 else -> "Receiving caster data."
                             },
                             events = if (first) addEvent(it.events, "First caster bytes received") else it.events)
+                    } },
+                    position = rover?.let { it::positionSentence },
+                    onPositionSent = { updateCurrent(token) { it.copy(positionSent = it.positionSent + 1) } },
+                    forward = rover?.let { link -> { frame ->
+                        // Stop or a newer session ends forwarding at once.
+                        token == generation && link.sendCorrection(roverToken, frame)
+                    } },
+                    onForwarded = { sent -> updateCurrent(token) {
+                        it.copy(sentToRover = it.sentToRover + if (sent) 1 else 0,
+                            heldBack = it.heldBack + if (sent) 0 else 1,
+                            roverRefusal = rover?.correctionRefusal())
                     } },
                 ).run()
             } catch (_: CancellationException) {

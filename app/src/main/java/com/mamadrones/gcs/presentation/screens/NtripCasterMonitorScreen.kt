@@ -11,24 +11,27 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mamadrones.gcs.data.rtk.RoverCorrectionLink
 import com.mamadrones.gcs.data.rtk.RtcmSignalGroup
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
 import java.util.Date
 
-/** Caster reception only. No rover correction sender exists on this screen. */
+/** Caster reception. Position and corrections move only when the operator ticks the box. */
 @Composable
-fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel) {
+fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel, rover: RoverCorrectionLink? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     var rawUrl by remember { mutableStateOf("") }
     var allowHttp by remember { mutableStateOf(false) }
     var compatibleRequest by remember { mutableStateOf(false) }
+    var toRover by remember { mutableStateOf(false) }
+    var roverToken by remember { mutableStateOf("") }
     var formMessage by remember { mutableStateOf<String?>(null) }
     val active = state.connecting || state.connected
 
     ScreenBody {
-        ScreenHeader("NTRIP caster", "Connect and inspect corrections · rover delivery unavailable")
-        Text("Receive RTCM from your caster. This phase does not forward corrections to the rover or change its RTK fix.",
+        ScreenHeader("NTRIP caster", "Receive RTK corrections and pass them to the rover")
+        Text("Receive RTCM from your caster. To send it to the rover, connect the rover first and tick the box below.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -53,12 +56,16 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel) {
                     Text("Use compatibility request profile")
                 }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(false, onCheckedChange = {}, enabled = false,
-                        modifier = Modifier.testTag("caster-gga-unavailable"))
-                    Text("Send rover position as VRS GGA · unavailable until fresh rover GPS is integrated",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Checkbox(toRover, { toRover = it }, enabled = !active && rover != null,
+                        modifier = Modifier.testTag("caster-to-rover"))
+                    Text("Send the rover's position to the caster, and its corrections to the rover")
                 }
-                Text("NEAR and other VRS mountpoints may send no corrections without GGA.",
+                if (toRover) OutlinedTextField(roverToken, { if (!active && it.length <= 128) roverToken = it },
+                    label = { Text("Rover command token · session only") }, enabled = !active, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth().testTag("caster-rover-token"))
+                Text("NEAR and other VRS mountpoints send no corrections without the position.",
                     style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { formMessage = model.checkFormat(rawUrl, allowHttp) },
@@ -66,9 +73,10 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel) {
                         Text("Check format only")
                     }
                     Button(onClick = {
-                        val result = model.start(rawUrl, allowHttp, compatibleRequest)
+                        val result = model.start(rawUrl, allowHttp, compatibleRequest,
+                            rover.takeIf { toRover }, roverToken)
                         formMessage = result
-                        if (result == null) rawUrl = ""
+                        if (result == null) { rawUrl = ""; roverToken = "" }
                     }, enabled = !active, modifier = Modifier.testTag("caster-connect")) {
                         Text("Connect")
                     }
@@ -87,8 +95,15 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel) {
                     modifier = Modifier.testTag("caster-bytes"))
                 Text("Validated RTCM: ${state.stream.validatedFrames} · Rejected frames: ${state.rejectedFrames}",
                     modifier = Modifier.testTag("caster-frames"))
-                Text("Rover delivery: unavailable · Receiver acceptance: unavailable",
-                    color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("caster-delivery"))
+                Text(if (!state.toRover) "Rover delivery: off"
+                    else "Position sent to caster: ${state.positionSent} · Frames sent to rover: ${state.sentToRover}" +
+                        " · held back: ${state.heldBack}",
+                    modifier = Modifier.testTag("caster-delivery"))
+                state.roverRefusal?.let {
+                    Text("The rover refused corrections: $it", color = MaterialTheme.colorScheme.error)
+                }
+                Text("Sent is not received. Check the rover's RTK value on the telemetry screen.",
+                    style = MaterialTheme.typography.bodySmall)
                 val first = state.stream.firstCasterByteDelayMillis
                 Text("First caster byte: ${first?.let { "${it} ms after acceptance" } ?: "not observed"}",
                     modifier = Modifier.testTag("caster-first-byte"))

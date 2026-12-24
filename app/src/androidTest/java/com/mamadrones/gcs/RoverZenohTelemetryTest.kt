@@ -88,11 +88,11 @@ class RoverZenohTelemetryTest {
             ControlScreen(VehicleState(), zenohState = status.value,
                 onZenohDetails = { opened.value = true })
         } }
-        compose.onNodeWithText("Zenoh off · unverified").assertExists()
+        compose.onNodeWithText("Rover not connected").assertExists()
         compose.runOnIdle { status.value = RoverZenohUiState(
             sessionOpen = true, receivedAtMs = android.os.SystemClock.elapsedRealtime(),
             report = RoverZenohTelemetryParser.parse(sample.toByteArray(StandardCharsets.UTF_8))) }
-        compose.onNodeWithText("Zenoh recent · unverified").assertExists()
+        compose.onNodeWithText("Rover data live").assertExists()
         compose.onNodeWithTag("zenoh-observation").assertExists()
         compose.onNodeWithTag("drive-zenoh-status").performClick()
         compose.runOnIdle { assertTrue(opened.value) }
@@ -181,7 +181,7 @@ class RoverZenohTelemetryTest {
             model.setHost("127.0.0.1")
             assertFalse(model.connectWithMaterial(fixtureAccount, fixturePassword,
                 { error("TLS material must not be loaded while T12 owns the link") }, port = 7489))
-            assertEquals("Disconnect T12 Bluetooth before opening secure TCP.", model.state.value.message)
+            assertEquals("Disconnect T12 Bluetooth before you connect to the rover.", model.state.value.message)
             assertFalse(model.state.value.opening)
             assertFalse(model.state.value.sessionOpen)
         } finally { RoverReceiveLinkGate.release(reservation) }
@@ -402,14 +402,14 @@ class RoverZenohTelemetryTest {
                 compose.onNodeWithText("Test screen closed").assertExists()
                 assertTrue("Foreground navigation must retain monitoring", model.state.value.sessionOpen)
                 publishUntilAccepted(peer, telemetryKey, model, sample, 1)
-                compose.onNodeWithText("Zenoh recent · unverified").assertExists()
+                compose.onNodeWithText("Rover data live").assertExists()
                 compose.onNodeWithTag("operate-zenoh-status").performClick()
                 compose.runOnIdle { assertTrue(opened.value) }
                 await { model.state.value.report == null }
-                compose.onNodeWithText("Zenoh silent · unverified").assertExists()
+                compose.onNodeWithText("No rover data").assertExists()
                 model.disconnect()
                 assertNull(model.state.value.report)
-                compose.onNodeWithText("Zenoh off · unverified").assertExists()
+                compose.onNodeWithText("Rover not connected").assertExists()
             } finally {
                 model.disconnect()
             }

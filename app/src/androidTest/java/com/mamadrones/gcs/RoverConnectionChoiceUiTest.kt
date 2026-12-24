@@ -33,7 +33,7 @@ class RoverConnectionChoiceUiTest {
         compose.setContent { MamaGcsTheme { Surface {
             MoreScreen(zenoh.value, onNavigate = { selected = it }, t12State = bluetooth.value)
         } } }
-        compose.onNodeWithText("Choose one connection:", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Use one connection at a time", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("systems-t12-bluetooth").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("t12-bluetooth", selected) }
         compose.onNodeWithTag("systems-rover-zenoh").performScrollTo().performClick()
@@ -46,7 +46,7 @@ class RoverConnectionChoiceUiTest {
         }
 
         compose.runOnIdle { zenoh.value = RoverZenohUiState(sessionOpen = true) }
-        compose.onNodeWithText("DISCONNECT SECURE TCP FIRST").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Disconnect rover Wi-Fi first").performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             zenoh.value = RoverZenohUiState()
             bluetooth.value = T12BluetoothUiState(connected = true)

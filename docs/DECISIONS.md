@@ -1,5 +1,9 @@
 # Decisions and alternatives
 
+## D-361-01: Read-only operator tools on the existing telemetry
+
+- 2026-12-24. The owner asked for a message inspector, analyze tools and vehicle configuration. They use only topics the app already receives, and vehicle configuration stays read-only because the rover has no settings message. Details are in [Phase 361](phase-361-operator-ui.md). Revisit when the rover builder defines a settings message.
+
 ## D-357-01: Bench-only arm and drive, separate from the field-driving gate
 
 - 2026-12-23. The owner approved arm and drive together for wheels-off tests. The full decision, alternatives and limits are in [Phase 357](phase-357-bench-control.md). Revisit when written bench results exist or driving on the ground is proposed.
@@ -2162,3 +2166,15 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 - Context: the NTRIP flow and RTK receiver/event summaries live inside panels on a page-wide vertical scroll. Operators can lose the key rates, fix state and guidance while inspecting message types or event history.
 - Choice: keep each panel's primary summary outside a bounded, independently scrollable details column. Cap detail height at 240 dp at normal text and 180 dp at font scale >=1.5 to reserve space for the enlarged summary. Alternative: move the summary to the top of the entire Bluetooth/TCP page, which would consume space outside the RTK section; or leave page-wide scrolling, which loses the summary during diagnosis.
 - Risk and revisit: nested vertical scrolling can be less discoverable or gesture-confusing on touch. Synthetic Pixel 3a tests should verify the details scroll while summary stays visible at 1x/2x. Emulator ANR currently blocks runtime acceptance; do not infer layout success from compilation.
+
+## D-358-01: One guided target from Bench control
+
+- 2026-12-23. The owner chose "Build it, wheels up". Guided mode is requested only after an `ok` reply to that exact target, because the rover keeps the previous one. An unanswered or refused step ends without motion; any lost condition disarms and stops the ping. Alternative: wait for working RTK. Route following is not built.
+
+## D-359-01: Corrections go through the phone
+
+- 2026-12-23. The builder added `rover/v1/cmd/rtcm` and the owner relayed the request to connect it. Opt-in per session with its own token entry, because Bench control drops its token on leaving Drive. Only whole CRC-checked frames are forwarded. Alternative: NTRIP on the Jetson, which keeps the drive token off the correction path and needs no phone.
+
+## D-359-02: No app-side hold on corrections
+
+- 2026-12-23. The owner chose "Yes, change the app" after all 719 frames were held because the rover reported armed in AUTO. The hold existed because `cmd/rtcm` refreshed `app_ok`; the builder reports that fixed and checked live. Risk: if that report is wrong, corrections could keep a self-driving mode alive. Motor power stays off until the arm state is explained.

@@ -1,5 +1,40 @@
 # Current handover
 
+## 2026-12-24 — Phase 361 operator screens
+
+- Done: new menu, header and Operate readings; message inspector, live charts, link quality and event log; read-only Vehicle configuration pages. No command, subscription, permission or dependency was added. See [Phase 361](phase-361-operator-ui.md).
+- Verification: 312 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were not run.
+- On the phone: `500a6dc` was installed in place on 2026-12-24 and viewed with the live rover, viewing only. No crash; about 5 messages per second; longest gap 0.7 s on that connection. The log does not explain an earlier connection that closed after 10 s without data.
+- Display fixes: `b8a6aab` is on the phone and was checked with the live rover. A small wording follow-up ("Set by: Remote" for source `sbus`, plain words on Connect rover) is not on the phone yet. PR 2 merges this and Phases 358-360 into `main` at the owner's request.
+- Broken or risky: the depth camera is unplugged on purpose for now, so do not use the Auto modes. GPS had no RTK because the rover was indoors without NTRIP. The 2026-12-24 11:38 arming in the event log was the owner arming from the R12. The R12 switch map is builder-reported and the remote was adjusted afterwards. Changing rover settings from the app needs a settings message from the rover builder.
+- Next: install the wording follow-up with the next app change. The cleanup is now Phase 362.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-23 — Phase 360 E-stop button and new rover authority rules
+
+- Done: Bench control has an E-STOP button that sends `cmd/estop` `estop:true`, under any owner, locked or not (token needed). It retries for 3 s until telemetry reports E-stop. The app never clears one. Hints now say to turn R12 Button A off instead of checking CH5.
+- Verification: JVM tests (303) and lint pass; fake rover only.
+- Rover (builder-reported): CH9 Button A sets the owner (`r12_only` on, `app_only` off); `set_source` is rejected, so "Take app control" no longer applies. Physical E-stop and A-off disarm checks are pending; motor power stays off.
+- Next: owner's push and phone install. The cleanup is now Phase 361.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-23 — Phase 359 RTK corrections from the app to the rover
+
+- Done: the NTRIP screen can, when the operator ticks the box and enters the rover token, send the rover's position to the caster every 5 s and pass CRC-checked RTCM3 frames to `rover/v1/cmd/rtcm`. The owner chose to send them in any armed state once the builder reported that `cmd/rtcm` no longer refreshes `app_ok`.
+- Verification: 301 JVM tests, 0 failures; lint passes; device tests compile. Fake caster and rules only; not run against the real caster or rover.
+- Broken or risky: the rtcm heartbeat fix is builder-reported only. On 2026-12-23 the rover stayed armed in a self-driving mode with CH5 in the middle; motor power was cut and this is unexplained. The GGA carries placeholder altitude, satellites and HDOP. With an `http://` caster the password and position are unencrypted.
+- Next: owner's push, phone install, then confirm `gps.rtk` reaches 2 or 3. The cleanup is now Phase 360 and needs approval.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-23 — Phase 358 go to one point (wheels up only)
+
+- Done: the owner chose this on a decision card. In Bench control, one target (latitude, longitude) can be sent with `cmd/goal`; guided mode is requested only after the rover accepts that target; `cmd/ping` is sent at 1 Hz while it runs; Disarm stops it. Targets over 50 m from the rover's reported position are refused; speed is held to 0.10–0.35 m/s.
+- Verification: 298 JVM tests, 0 failures; lint passes; debug and device-test APKs build. Fake rover only. Not yet run on a phone or rover.
+- In progress: phone install. Changes are uncommitted until the owner asks.
+- Broken or risky: no route following; how a reached goal is reported is unknown; no obstacle avoidance without the depth camera; the rover needs RTK float or better, which it does not yet get. The builder reports the old goal stays cached on the rover.
+- Next: wheels-up trial, then the builder's answers on arrival, cancel and RTK. The cleanup earlier numbered 358 is now 359 and needs approval.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-23 — Phase 357 bench-only arm and drive
 
 - Done: added a bench control to Drive that can arm, disarm, set Manual mode and drive while held, up to 0.35 m/s. It is locked at every launch and needs a wheels-off confirmation, the rover command token and a 2-second hold. The owner approved the build. See [Phase 357](phase-357-bench-control.md).

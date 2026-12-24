@@ -34,6 +34,22 @@ object NmeaGga {
         return "\$$body*${String.format(Locale.US, "%02X", checksum)}\r\n"
     }
 
+    /**
+     * A position sentence for the caster from the rover's telemetry. The rover reports no altitude,
+     * satellite count or HDOP, so those three are fixed placeholders; a caster uses the position.
+     */
+    fun fromRover(latitude: Double, longitude: Double, rtk: Int, utc: LocalTime): String? {
+        val quality = when (rtk) { 1 -> 1; 2 -> 5; 3 -> 4; else -> return null }
+        if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 ||
+            longitude !in -180.0..180.0 || (latitude == 0.0 && longitude == 0.0)) return null
+        val body = String.format(Locale.US, "GPGGA,%02d%02d%02d.00,%s,%s,%s,%s,%d,08,1.0,0.00,M,,M,,",
+            utc.hour, utc.minute, utc.second,
+            coordinate(latitude, 2), if (latitude < 0) "S" else "N",
+            coordinate(longitude, 3), if (longitude < 0) "W" else "E", quality)
+        val checksum = body.fold(0) { crc, char -> crc xor char.code }
+        return "\$$body*${String.format(Locale.US, "%02X", checksum)}\r\n"
+    }
+
     private fun coordinate(degrees: Double, degreeDigits: Int): String {
         val minuteUnits = (abs(degrees) * 60.0 * 10_000.0).roundToInt()
         val wholeDegrees = minuteUnits / 600_000

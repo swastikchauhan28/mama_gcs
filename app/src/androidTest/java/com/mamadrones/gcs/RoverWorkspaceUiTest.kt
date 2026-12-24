@@ -3,6 +3,7 @@ package com.mamadrones.gcs
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,7 +25,7 @@ class RoverWorkspaceUiTest {
         compose.onNodeWithTag("systems-ntrip-caster").performScrollTo().performClick()
         compose.onNodeWithText("NTRIP caster").assertIsDisplayed()
         compose.onNodeWithTag("caster-status").performScrollTo().assertTextEquals("NTRIP stopped.")
-        compose.onNodeWithTag("caster-gga-unavailable").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("caster-to-rover").performScrollTo().assertIsOff()
         compose.onNodeWithTag("caster-delivery").performScrollTo()
             .assertTextEquals("Rover delivery: unavailable · Receiver acceptance: unavailable")
         compose.onNodeWithTag("caster-stop").performScrollTo().assertIsNotEnabled()

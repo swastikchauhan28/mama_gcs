@@ -19,6 +19,10 @@ class RoverBenchControlTest {
         var acceptsArm = true
         var acceptsSource = true
         var dropDisarms = 0
+        var goals = 0
+        var acceptsStop = true
+        var lat = 19.0
+        var lon = 75.0
         val log = mutableListOf<RoverBenchCommand>()
         private val seen = mutableSetOf<String>()
         private var vx = 0.0
@@ -35,7 +39,16 @@ class RoverBenchControlTest {
             when (command.key) {
                 "rover/v1/cmd/arm" -> if ("\"arm\":true" in payload) { if (acceptsArm) armed = true }
                     else if (dropDisarms > 0) dropDisarms-- else armed = false
-                "rover/v1/cmd/set_mode" -> { assertTrue("\"mode\":1," in payload); mode = 1 }
+                "rover/v1/cmd/set_mode" -> {
+                    assertTrue(payload, "\"mode\":1," in payload || "\"mode\":4," in payload)
+                    mode = if ("\"mode\":4," in payload) 4 else 1
+                }
+                "rover/v1/cmd/goal" -> goals++
+                "rover/v1/cmd/estop" -> {
+                    assertTrue("the app must never clear an E-stop", "\"estop\":true" in payload)
+                    if (acceptsStop) { estop = true; armed = false }
+                }
+                "rover/v1/cmd/ping" -> Unit
                 "rover/v1/cmd/set_source" -> {
                     assertTrue("only app_only may be requested", "\"source\":\"app_only\"" in payload)
                     if (acceptsSource) owner = "app_only"
@@ -47,7 +60,7 @@ class RoverBenchControlTest {
             }
         }
 
-        fun report() = RoverBenchReport(now, mode, armed, estop, esp32Ok, owner)
+        fun report() = RoverBenchReport(now, mode, armed, estop, esp32Ok, owner, lat, lon)
         fun count(text: String) = log.count { text in it.payload }
     }
 
@@ -82,6 +95,100 @@ class RoverBenchControlTest {
             assertEquals(0.2, rover.wheel, 0.0)
             return this
         }
+    }
+
+    private fun Bench.goTo(latitude: Double = 19.00009) =
+        rover.receive(control.goTo(latitude, 75.0, 0.2, rover.now))
+
+    private fun Bench.accept(ok: Boolean = true) {
+        val id = Regex("\"req_id\":\"([^\"]+)\"")
+            .find(rover.log.last { it.key == "rover/v1/cmd/goal" }.payload)!!.groupValues[1]
+        control.observeReply(RoverCommandReply(id, "goal", ok, "test"))
+    }
+
+    private fun FakeRover.pings() = log.count { it.key == "rover/v1/cmd/ping" }
+
+    @Test fun guidedModeFollowsOnlyAnAcceptedTargetAndPingsOnlyWhileItRuns() {
+        val bench = Bench().armed()
+        bench.run(2_000)
+        assertEquals("no ping without a target", 0, bench.rover.pings())
+        bench.goTo()
+        bench.run(500)
+        assertEquals(1, bench.rover.goals)
+        assertEquals("guided mode must wait for the rover to accept", 1, bench.rover.mode)
+        bench.accept()
+        bench.run(500)
+        assertEquals(4, bench.rover.mode)
+        assertTrue(bench.status().goalRunning)
+        assertFalse(bench.status().canDrive)
+        bench.run(3_000)
+        assertTrue(bench.rover.pings() in 3..5)
+        bench.rover.receive(bench.control.disarm(bench.rover.now))
+        bench.run(600)
+        assertFalse(bench.rover.armed)
+        val pings = bench.rover.pings()
+        bench.run(3_000)
+        assertEquals(pings, bench.rover.pings())
+    }
+
+    @Test fun refusedOrUnansweredTargetNeverEntersGuidedMode() {
+        val refused = Bench().armed()
+        refused.goTo(); refused.accept(ok = false); refused.run(4_000)
+        assertEquals(1, refused.rover.mode)
+        assertFalse(refused.status().goalRunning)
+
+        val silent = Bench().armed()
+        silent.goTo(); silent.run(4_000)
+        assertEquals(1, silent.rover.mode)
+        assertFalse("an unanswered target disarms", silent.rover.armed)
+    }
+
+    @Test fun targetIsRefusedWhenFarUnarmedOrWithoutAPosition() {
+        val unarmed = Bench().apply { run(200); unlock() }
+        unarmed.goTo()
+        val far = Bench().armed()
+        far.goTo(latitude = 19.001)
+        val noFix = Bench().apply { rover.lat = 0.0; rover.lon = 0.0 }.armed()
+        noFix.goTo()
+        listOf(unarmed, far, noFix).forEach { assertEquals(0, it.rover.goals) }
+    }
+
+    @Test fun leavingTheScreenDuringAGoalDisarmsAndStopsPinging() {
+        val bench = Bench().armed()
+        bench.goTo(); bench.accept(); bench.run(500)
+        bench.rover.receive(bench.control.lock(RoverBenchBlock.LEFT_SCREEN, bench.rover.now))
+        assertFalse(bench.rover.armed)
+        val pings = bench.rover.pings()
+        bench.run(3_000)
+        assertEquals(pings, bench.rover.pings())
+    }
+
+    @Test fun correctionCommandCarriesBase64AndHidesTheToken() {
+        val command = roverCorrectionCommand(token, byteArrayOf(1, 2, 3), "rtcm-1")
+        assertTrue("\"data\":\"AQID\"" in command.payload)
+        assertFalse(token in command.toString())
+    }
+
+    private fun FakeRover.stops() = log.count { it.key == "rover/v1/cmd/estop" }
+
+    @Test fun emergencyStopWorksLockedUnderTheRemoteAndNeedsAValidToken() {
+        val bench = Bench().apply { rover.owner = "r12_only"; rover.armed = true; run(200) }
+        assertFalse(bench.unlock())
+        bench.rover.receive(bench.control.emergencyStop("bad\"token", bench.rover.now))
+        assertEquals(0, bench.rover.stops())
+        bench.rover.receive(bench.control.emergencyStop(token, bench.rover.now))
+        bench.run(2_000)
+        assertTrue(bench.rover.estop)
+        assertEquals("confirmed, so no retry", 1, bench.rover.stops())
+    }
+
+    @Test fun emergencyStopRetriesThenSaysItWasNotConfirmed() {
+        val bench = Bench().driving()
+        bench.rover.acceptsStop = false
+        bench.rover.receive(bench.control.emergencyStop("", bench.rover.now))
+        bench.run(4_000)
+        assertTrue(bench.rover.stops() in 5..7)
+        assertTrue(bench.status().message.startsWith("E-stop was not confirmed"))
     }
 
     private fun Bench.assertStoppedAndLocked() {
@@ -224,7 +331,7 @@ class RoverBenchControlTest {
         assertEquals(0, bench.rover.count("\"arm\":false"))
         bench.run(200)
         assertEquals(1, bench.rover.count("\"arm\":false"))
-        assertTrue(bench.status().message, "CH5" in bench.status().message)
+        assertTrue(bench.status().message, "did not report armed" in bench.status().message)
     }
 
     @Test fun holdStreamsAtTenHertzAndReleaseSendsOneZero() {

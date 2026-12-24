@@ -23,7 +23,7 @@ fun ComposeTestRule.openWorkspace(route: String) {
 
 /** Both layouts must require physical-stop verification without implying it has passed. */
 fun ComposeTestRule.assertMonitoringOnlySafety() {
-    onNodeWithText("Monitor only · App stop unavailable · Verify physical stop before operation")
+    onNodeWithText("App driving is locked · In an emergency use the R12 E-stop or cut motor power")
         .assertIsDisplayed()
     onNodeWithTag("safety-shortcut").assertIsDisplayed().assertIsEnabled()
 }
