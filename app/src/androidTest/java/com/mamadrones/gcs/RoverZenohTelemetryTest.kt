@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mamadrones.gcs.data.transport.RoverCalibrationPhase
 import com.mamadrones.gcs.data.transport.RoverCalibrationReport
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
+import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryScreen
@@ -137,6 +138,23 @@ class RoverZenohTelemetryTest {
         assertNull(RoverZenohTelemetryParser.parse(ByteArray(4097) { 'x'.code.toByte() }))
         val withoutHealth = sample.substringBefore("\"components\":") + "\"components\":{}}"
         assertNull(RoverZenohTelemetryParser.parse(withoutHealth.toByteArray())!!.components)
+    }
+
+    @Test fun progressFieldsAreOptionalAndNeverHideTelemetry() {
+        fun parse(extra: String) = RoverZenohTelemetryParser.parse(sample.replaceFirst("{", "{$extra,").toByteArray())
+        assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.progress)
+        val full = parse(""""goal_state":"active","dist_m":3.25,"blocked_by":["NO_HEADING","rtk below float"],"mission":{"state":"running","index":2,"total":5,"lat":1.0,"points":[1,2]}""")!!.progress!!
+        assertEquals("active", full.goalState)
+        assertEquals(3.25, full.distanceM!!, 0.0)
+        assertEquals(listOf("NO_HEADING", "rtk below float"), full.blockedBy)
+        assertEquals(listOf("index" to "2", "state" to "running", "total" to "5"), full.mission)
+        assertEquals(listOf("not armed"), parse(""""blocked_by":"not armed"""")!!.progress!!.blockedBy)
+        for (clear in listOf("null", "\"\"", "\"none\"", "[]"))
+            assertEquals(clear, emptyList<String>(), parse(""""blocked_by":$clear""")!!.progress!!.blockedBy)
+        assertEquals("an unreadable reason must not look like no reason", 1,
+            parse(""""blocked_by":[{"a":1}]""")!!.progress!!.blockedBy.size)
+        for (bad in listOf(""""goal_state":7""", """"dist_m":-1""", """"dist_m":"far"""", """"mission":null""", """"mission":[1]"""))
+            assertEquals(bad, RoverProgress(), parse(bad)!!.progress)
     }
 
     @Test fun calibrationReportIsOptionalAndNeverHidesTelemetry() {

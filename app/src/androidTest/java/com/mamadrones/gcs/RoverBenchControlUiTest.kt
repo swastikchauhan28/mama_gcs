@@ -36,6 +36,19 @@ class RoverBenchControlUiTest {
         compose.runOnIdle { assertEquals(1, calls.count { it == "unlock" }) }
     }
 
+    @Test fun clearingAnEmergencyStopNeedsConfirmationTokenAndAFullHold() {
+        compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(
+            RoverBenchStatus(reportedStop = true, clearBlock = null), actions.copy(clearStop = { calls += "clear" })) } } }
+        compose.onNodeWithTag("bench-unlock").assertDoesNotExist()
+        compose.onNodeWithTag("bench-clear-estop").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("bench-wheels-off").performScrollTo().performClick()
+        compose.onNodeWithTag("bench-token").performScrollTo().performTextInput("fixture-token")
+        compose.onNodeWithTag("bench-clear-estop").performScrollTo().performTouchInput {
+            down(center); advanceEventTime(BENCH_UNLOCK_HOLD_MS + 200); up()
+        }
+        compose.runOnIdle { assertEquals(1, calls.count { it == "clear" }) }
+    }
+
     @Test fun driveHoldsAndReleasesAndIsRemovedWhenLocked() {
         val status = mutableStateOf(RoverBenchStatus(unlocked = true, linkBlock = null, driveBlock = null))
         compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(status.value, actions) } } }

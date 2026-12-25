@@ -61,14 +61,14 @@ fun roverWords(value: String): String = when (value) {
 data class RoverFaultHelp(val title: String, val check: String)
 
 /**
- * The app sends its keep-alive only during Go to point, and the rover needs it only in the
+ * The app sends its keep-alive only while Drive is unlocked with app control, and the rover needs it only in the
  * self-driving modes (2 to 4). Outside them a reported APP_LINK_LOST is expected.
  */
 fun roverFaultMatters(fault: String, mode: Int?): Boolean = fault != "APP_LINK_LOST" || mode in 2..4
 
 fun roverFaultHelp(fault: String, mode: Int? = null): RoverFaultHelp = when (fault) {
     "ESTOP_ACTIVE" -> RoverFaultHelp("Emergency stop active",
-        "Make sure the area is clear, then clear the stop from the remote.")
+        "Make sure the area is clear, then clear the stop on the Drive page or from the remote.")
     "SBUS_UNAVAILABLE" -> RoverFaultHelp("No signal from the remote",
         "Check that the remote is on and paired. Do not operate without a working remote E-stop.")
     "IMU_STALE" -> RoverFaultHelp("Motion sensor not updating",

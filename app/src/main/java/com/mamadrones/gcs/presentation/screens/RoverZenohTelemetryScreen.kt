@@ -101,7 +101,7 @@ private const val TELEMETRY_KEY = "rover/v1/telemetry"
 private const val REPLY_KEY = "rover/v1/ack"
 private const val ZENOH_PORT = 7447
 private const val BENCH_TICK_MS = 50L
-// Its own queue, ahead of GPS corrections. On a jammed link the send waits instead of dropping.
+// Used for E-stop and its clear only. Ahead of GPS corrections. On a jammed link the send waits instead of dropping.
 private val STOP_QOS = QoS(CongestionControl.BLOCK, Priority.REALTIME, express = true)
 /** Counts any telemetry message, also a refused one: closing would take the app's E-STOP away. */
 private const val TELEMETRY_SILENCE_CLOSE_MS = 10_000L
@@ -149,6 +149,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         unlock = { token -> bench { now -> unlock(token, now); emptyList() } },
         lock = { bench { now -> lock(RoverBenchBlock.OPERATOR_LOCKED, now) } },
         emergencyStop = { typed -> bench { now -> emergencyStop(typed, now) } },
+        clearStop = { typed -> bench { now -> clearStop(typed, now) } },
         leave = { bench { now -> lock(RoverBenchBlock.LEFT_SCREEN, now) } },
         takeControl = { bench { now -> takeControl(now) } },
         arm = { bench { now -> arm(now) } },
@@ -257,7 +258,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         }
     }
 
-    /** E-stop may wait on a jammed link, so it is sent off the screen thread and outside [benchLock]. */
+    /** E-stop and its clear share this one queue, so they arrive in the order they were tapped. It may wait on a jammed link, so it runs off the screen thread and outside [benchLock]. */
     private fun sendStop(active: Session, command: RoverBenchCommand) {
         viewModelScope.launch(stopSender) {
             val sent = runCatching {
