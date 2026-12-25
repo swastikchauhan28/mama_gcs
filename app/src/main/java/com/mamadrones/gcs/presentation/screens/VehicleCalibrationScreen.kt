@@ -33,7 +33,7 @@ data class RoverCalibrationActions(
 
 @Composable
 fun VehicleCalibrationScreen(state: RoverZenohUiState, status: RoverCalibrationStatus, check: HeadingCheck,
-    actions: RoverCalibrationActions) = ScreenBody {
+    actions: RoverCalibrationActions, phone: PhoneCompass = rememberPhoneCompass().value) = ScreenBody {
     val currentActions by rememberUpdatedState(actions)
     val owner = LocalLifecycleOwner.current
     // Plain remember on purpose: the token must not survive leaving this screen.
@@ -51,7 +51,7 @@ fun VehicleCalibrationScreen(state: RoverZenohUiState, status: RoverCalibrationS
         else "Compass calibration and direction check. Keep motor power off for both.")
     CompassCalibrationCard(report != null, status, token, { token = it }, actions)
     DirectionCheckCard(report?.imuHeadingDeg, report != null,
-        status.phase == RoverCalibrationPhase.RUNNING || status.phase == RoverCalibrationPhase.SAVING, check, actions)
+        status.phase == RoverCalibrationPhase.RUNNING || status.phase == RoverCalibrationPhase.SAVING, check, phone, actions)
 }
 
 @Composable
@@ -137,14 +137,27 @@ private fun AccuracyMeter(accuracy: Int?) {
 
 @Composable
 private fun DirectionCheckCard(heading: Double?, live: Boolean, calibrating: Boolean, check: HeadingCheck,
-    actions: RoverCalibrationActions) = CalibrationCard("Direction check", "calibration-check") {
-    Text("Find north with a compass held away from the rover. Turn the front of the rover to each direction, " +
-        "wait 5 seconds, then tap it. This sends nothing to the rover.", style = MaterialTheme.typography.bodyMedium)
-    Text("Rover heading now: " + when {
-        heading != null -> degrees(heading)
-        live -> "not reported"
-        else -> "no live report"
-    }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("calibration-heading"))
+    phone: PhoneCompass, actions: RoverCalibrationActions) = CalibrationCard("Direction check", "calibration-check") {
+    Text("Stand a few steps away from the rover and hold the phone flat. Point the top of the screen the same way as " +
+        "the front of the rover. Turn the rover until the phone shows North, wait 5 seconds, then tap North. " +
+        "Do the same for East, South and West. This sends nothing to the rover.",
+        style = MaterialTheme.typography.bodyMedium)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CompassDial("Phone compass", phone.headingDeg, if (phone.available) "Waiting for the sensor" else "No compass in this phone",
+            "phone-compass", Modifier.weight(1f))
+        CompassDial("Rover heading", heading, if (live) "Not reported" else "No live report",
+            "calibration-heading", Modifier.weight(1f))
+    }
+    val warning = when {
+        !phone.available -> "Use a separate compass, held away from the rover."
+        phone.headingDeg == null -> null
+        phone.poor -> "The phone compass is not accurate now. Move the phone in a figure 8 until this message goes away."
+        !phone.flat -> "Hold the phone flat."
+        else -> null
+    }
+    // Keeps its line when empty so that the buttons below do not jump under a finger.
+    Text(warning.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary,
+        modifier = Modifier.testTag("phone-compass-warning"))
     AdaptiveGrid(CompassPoint.entries, minCell = 130) { point, modifier ->
         val error = check.error(point)
         Surface({ actions.record(point) }, modifier.heightIn(min = 72.dp).testTag("calibration-${point.name.lowercase(Locale.ROOT)}"),

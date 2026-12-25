@@ -5,7 +5,9 @@
 - Done: Vehicle configuration has a Calibration page. The direction check records north, east, south and west from `imu_heading_deg`, shows the errors and sends nothing. Compass calibration (start, save, cancel) stays unavailable until the rover sends the `calibration` report in [the rover message](rover-calibration-message.md). See [Phase 366](phase-366-compass-calibration.md).
 - Changed guard: `SyntheticManualDriveTest` limited command keys to `RoverBenchControl.kt`. It now also allows `RoverCalibration.kt`, with `rover/v1/cmd/calibrate` as its only key.
 - Verification: 339 JVM tests; the first full run had one failure, that guard, which passes after the change. Lint 0 errors; debug and device-test APKs build. Device tests were compiled, not run. The parser checks and page drawings passed in a temporary Robolectric harness that is not in the repository.
-- Broken or risky: nothing was tried on a phone or the rover, and the builder has not agreed to the message. The heading failed the hand test on 2026-12-25 by about 30 degrees, so Go to point must not be used on the ground.
+- After the compass was added: 342 JVM tests, 0 failures; lint 0 errors; both APKs build. The dials were drawn with sample values only.
+- Phone: `aac5f51` was installed in place on 2026-12-25 and the page opened without a crash, with no rover connected. The owner then asked for a compass; the phone compass and rover heading dials were added after that and are not on the phone yet.
+- Broken or risky: the page was not used with the rover connected, the phone compass was not checked against a real one, and the builder has not agreed to the message. The heading failed the hand test on 2026-12-25 by about 30 degrees, so Go to point must not be used on the ground.
 - Next: owner's review, push and phone install; the builder adds the rover side. The cleanup is now Phase 367.
 - Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
 

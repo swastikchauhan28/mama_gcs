@@ -16,6 +16,8 @@ Date: 2026-12-25. Baseline `f1f9235`. Model: Claude Opus 5.6 (`claude-opus-5-6`)
 - Closing the page, leaving the app, arming or an E-stop cancels. A cancel never asks the rover to save. An unanswered start is withdrawn.
 - The direction check marks each direction good within 10 degrees, and separates one constant error (mounting or a wrong north) from an uneven one (likely magnetism). The 10 degrees is this project's own limit. Readings stay in memory and are cleared when a calibration starts.
 
+- The direction check shows two dials: the phone's own compass and the rover's reported heading. The phone compass gives the direction of the top of the screen, needs no permission, runs only while the page is open, and is never sent or recorded. It warns when the phone is tilted or its sensor accuracy is low. A phone case magnet or nearby metal can still make it wrong.
+
 ## Limits
 
 - App checks cannot replace the rover's own. The rover must refuse arming while calibrating and must time out by itself.
