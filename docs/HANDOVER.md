@@ -1,5 +1,15 @@
 # Current handover
 
+## 2026-12-25 — Phase 367 new rover commands
+
+- Done: Bench control can clear an E-stop (one 2 second hold), accepts a target before arming, pings every second while unlocked with app control, and shows `goal_state`, `dist_m`, `blocked_by` and `mission`. Built on `e379b92` (PR 5). See [Phase 367](phase-367-new-rover-commands.md).
+- Changed rule: the app may now send `estop:false`, at the owner's request. The tests that said "never clears" and "no ping without a target" were changed to match.
+- Verification: 352 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were compiled, not run. The new parser test, the clear-button test and page drawings with sample values passed in a temporary Robolectric harness that is not in the repository.
+- Not built: mission upload, start, pause, resume, abort and get. The builder must answer [the questions](rover-mission-questions.md) first.
+- Broken or risky: never tried with the old or new rover software. The rover change goes live when the owner restarts the rover. Until this build is on the phone, the older app cannot clear an E-stop and does not ping in Manual, so the new software may disarm it after 3 seconds. An unknown fault name, mode or component makes the app refuse telemetry and lock.
+- Next: owner's push and phone install, then the rover restart, then a wheels-off check of E-stop, clear, arm and Go to point. The cleanup is now Phase 368.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-25 — Phase 366 compass calibration and direction check
 
 - Done: Vehicle configuration has a Calibration page. The direction check records north, east, south and west from `heading_deg` (`imu_heading_deg` on older rover software), shows the errors and sends nothing. Compass calibration (start, save, cancel) stays unavailable until the rover sends the `calibration` report in [the rover message](rover-calibration-message.md). See [Phase 366](phase-366-compass-calibration.md).

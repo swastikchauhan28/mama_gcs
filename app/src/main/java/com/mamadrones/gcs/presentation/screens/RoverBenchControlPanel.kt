@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mamadrones.gcs.data.transport.BENCH_MAX_SPEED_MPS
 import com.mamadrones.gcs.data.transport.BENCH_MAX_TURN_RADPS
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
+import com.mamadrones.gcs.data.transport.RoverProgress
+import com.mamadrones.gcs.data.transport.roverWords
 import java.util.Locale
 
 const val BENCH_UNLOCK_HOLD_MS = 2_000L
@@ -32,6 +34,8 @@ data class RoverBenchActions(
     val lock: () -> Unit = {},
     /** The token is used only while locked. */
     val emergencyStop: (String) -> Unit = {},
+    /** Uses the typed token, because an E-stop always locks the panel. */
+    val clearStop: (String) -> Unit = {},
     /** The panel was closed or paused. */
     val leave: () -> Unit = {},
     val takeControl: () -> Unit = {},
@@ -77,6 +81,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 Text("The rover refused $it", color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("bench-refusal"))
             }
+            status.progress?.let { RoverProgressLines(it) }
             if (!status.unlocked) {
                 status.linkBlock?.takeUnless { status.reportedAuto }?.let {
                     Text("Cannot unlock: ${it.text}.", color = MaterialTheme.colorScheme.error,
@@ -91,7 +96,15 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth().testTag("bench-token"))
-                HoldToUnlock(enabled = status.canUnlock && wheelsOff && token.isNotEmpty()) {
+                if (status.reportedStop) {
+                    status.clearBlock?.let {
+                        Text("Cannot clear E-stop: $it", color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("bench-clear-blocker"))
+                    }
+                    // The token stays typed, because the panel is still locked after the stop is cleared.
+                    HoldToConfirm("Hold 2 seconds to clear E-stop", "bench-clear-estop",
+                        enabled = status.clearBlock == null && wheelsOff && token.isNotEmpty()) { actions.clearStop(token) }
+                } else HoldToConfirm("Hold 2 seconds to unlock", "bench-unlock", enabled = status.canUnlock && wheelsOff && token.isNotEmpty()) {
                     val entered = token
                     token = ""; wheelsOff = false
                     actions.unlock(entered)
@@ -106,7 +119,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                         Modifier.heightIn(min = 48.dp).testTag("bench-take-control"),
                         enabled = status.canTakeControl) { Text("Take app control") }
                     OutlinedButton(actions.arm, Modifier.heightIn(min = 48.dp).testTag("bench-arm"),
-                        enabled = status.canArm) { Text("Arm") }
+                        enabled = status.canArm) { Text(if (status.targetReady) "Arm and start" else "Arm") }
                     OutlinedButton(actions.manualMode, Modifier.heightIn(min = 48.dp).testTag("bench-manual"),
                         enabled = !status.reportedManual) { Text("Manual mode") }
                     OutlinedButton(actions.lock, Modifier.heightIn(min = 48.dp).testTag("bench-lock")) { Text("Lock") }
@@ -132,7 +145,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 HorizontalDivider()
                 Text("Go to one point (wheels up)", style = MaterialTheme.typography.titleSmall)
                 Text("The rover may keep turning its wheels until you tap Disarm. It does not avoid obstacles " +
-                    "without its depth camera, and it holds still without an RTK position.",
+                    "without its depth camera. Send the target before arming, then tap Arm and start; or arm in Manual mode first.",
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(targetLat, { targetLat = it.take(16) }, label = { Text("Target latitude") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -169,19 +182,35 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
     }
 }
 
+/** The rover's own report of its target and mission. Nothing is shown for older rover software. */
 @Composable
-private fun HoldToUnlock(enabled: Boolean, onUnlock: () -> Unit) {
-    val currentUnlock by rememberUpdatedState(onUnlock)
+private fun RoverProgressLines(progress: RoverProgress) {
+    val style = MaterialTheme.typography.bodyMedium
+    if (progress.blockedBy.isNotEmpty())
+        Text("The rover will not move: ${progress.blockedBy.joinToString(transform = ::roverWords)}",
+            color = MaterialTheme.colorScheme.error, style = style, modifier = Modifier.testTag("bench-blocked-by"))
+    val target = listOfNotNull(progress.goalState?.let(::roverWords),
+        progress.distanceM?.let { "%.1f m left".format(Locale.ROOT, it) })
+    if (target.isNotEmpty()) Text("Target: ${target.joinToString()}", style = style,
+        modifier = Modifier.testTag("bench-goal-state"))
+    if (progress.mission.isNotEmpty())
+        Text("Mission: ${progress.mission.joinToString { (name, value) -> "${name.replace('_', ' ')} $value" }}",
+            style = style, modifier = Modifier.testTag("bench-mission"))
+}
+
+@Composable
+private fun HoldToConfirm(label: String, tag: String, enabled: Boolean, onConfirm: () -> Unit) {
+    val currentConfirm by rememberUpdatedState(onConfirm)
     var holding by remember { mutableStateOf(false) }
-    HoldSurface(if (holding) "Keep holding…" else "Hold 2 seconds to unlock", enabled,
-        Modifier.fillMaxWidth().testTag("bench-unlock")) {
+    HoldSurface(if (holding) "Keep holding…" else label, enabled,
+        Modifier.fillMaxWidth().testTag(tag)) {
         awaitEachGesture {
             awaitFirstDown()
             holding = true
             try {
                 // A timeout here means the finger stayed down for the whole period.
                 val ended = withTimeoutOrNull(BENCH_UNLOCK_HOLD_MS) { waitForUpOrCancellation(); true }
-                if (ended == null) currentUnlock()
+                if (ended == null) currentConfirm()
             } finally { holding = false }
         }
     }

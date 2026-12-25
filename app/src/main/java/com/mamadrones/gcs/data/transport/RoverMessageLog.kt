@@ -170,6 +170,13 @@ class RoverMessageLog(private val wallClock: () -> Long = System::currentTimeMil
         if (was == null || now.rtk != was.rtk) event(RoverEventLevel.INFO, "GPS: ${roverRtkName(now.rtk)}")
         if (new.controlOwner != old?.controlOwner)
             event(RoverEventLevel.INFO, "Control: ${roverOwnerName(new.controlOwner)}")
+        val progress = new.progress
+        if (progress?.goalState != null && progress.goalState != old?.progress?.goalState)
+            event(RoverEventLevel.INFO, "Target: ${roverWords(progress.goalState)}")
+        if (progress != null && progress.blockedBy != old?.progress?.blockedBy.orEmpty()) event(
+            if (progress.blockedBy.isEmpty()) RoverEventLevel.INFO else RoverEventLevel.WARNING,
+            if (progress.blockedBy.isEmpty()) "The rover is no longer blocked"
+            else "The rover will not move: ${progress.blockedBy.joinToString(transform = ::roverWords)}")
         new.components?.values?.forEach { (name, value) ->
             val last = old?.components?.values?.get(name)
             if (name != "overall" && name != "gps" && last != null && last != value) event(
@@ -201,7 +208,8 @@ object RoverMessageFields {
     private val plainText = Regex("[A-Za-z0-9 _.,:;()/=<>+-]{0,80}")
     /** Text is shown only for these fields, so that an unexpected secret cannot appear. */
     private val readable = setOf("mode_source", "control_owner", "mode_reason", "last_req_id", "faults",
-        "calibration.sensor", "calibration.state")
+        "calibration.sensor", "calibration.state",
+        "goal_state", "blocked_by", "mission.state", "mission")
 
     fun of(payload: ByteArray): List<RoverMessageField> {
         if (payload.isEmpty() || payload.size > RoverZenohTelemetryParser.MAX_BYTES) return emptyList()
