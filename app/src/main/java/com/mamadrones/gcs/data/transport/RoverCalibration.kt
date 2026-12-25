@@ -2,6 +2,7 @@ package com.mamadrones.gcs.data.transport
 
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 enum class RoverCalibrationPhase { IDLE, RUNNING, SAVING, SAVED, FAILED }
 
@@ -9,7 +10,41 @@ enum class RoverCalibrationPhase { IDLE, RUNNING, SAVING, SAVED, FAILED }
  * The rover's own `calibration` report. [accuracy] is the BNO-085 magnetic accuracy:
  * 0 unreliable, 1 low, 2 medium, 3 high; null when the rover does not know it.
  */
-data class RoverCalibrationReport(val phase: RoverCalibrationPhase, val accuracy: Int?)
+data class RoverCalibrationReport(val phase: RoverCalibrationPhase, val accuracy: Int?,
+    /** Accelerometer accuracy on the same scale. Optional. */
+    val accelAccuracy: Int? = null,
+    /** Measured acceleration in m/s2 as x forward, y left, z up. Level and still is about 0, 0, 9.8. Optional. */
+    val accel: List<Double>? = null)
+
+/**
+ * The guided steps, in Mission Planner's order: six ways up for the accelerometer, then one turn for
+ * the compass. [up] is the direction that points to the sky in the rover's own x forward, y left,
+ * z up axes; it is null for the compass steps, where the rover stays level.
+ */
+enum class CalibrationStep(val label: String, internal val up: List<Double>?) {
+    LEVEL("Level", listOf(0.0, 0.0, 1.0)),
+    LEFT_SIDE("On its left side", listOf(0.0, -1.0, 0.0)),
+    RIGHT_SIDE("On its right side", listOf(0.0, 1.0, 0.0)),
+    NOSE_DOWN("Nose down", listOf(-1.0, 0.0, 0.0)),
+    NOSE_UP("Nose up", listOf(1.0, 0.0, 0.0)),
+    ON_BACK("On its back", listOf(0.0, 0.0, -1.0)),
+    NORTH("Nose to north", null),
+    EAST("Nose to east", null),
+    SOUTH("Nose to south", null),
+    WEST("Nose to west", null);
+
+    val tilts: Boolean get() = up != null && this != LEVEL
+
+    /** True when the reading is close to 1 g, so the rover is not being moved, and this side is up. */
+    internal fun matches(accel: List<Double>): Boolean {
+        val target = up ?: return false
+        val size = sqrt(accel.sumOf { it * it })
+        if (accel.size != 3 || size !in 8.3..11.3) return false
+        return accel.indices.sumOf { accel[it] * target[it] } / size >= POSITION_COSINE
+    }
+
+    private companion object { const val POSITION_COSINE = 0.9 } // About 25 degrees.
+}
 
 /** The accuracy the rover must report before the app offers to save. */
 const val CALIBRATION_GOOD_ACCURACY = 3
@@ -25,6 +60,14 @@ data class RoverCalibrationStatus(
     val own: Boolean = false,
     val waiting: Boolean = false,
     val canSave: Boolean = false,
+    val accelAccuracy: Int? = null,
+    /** The guided step to do now; null when every step was done or skipped. */
+    val step: CalibrationStep? = CalibrationStep.LEVEL,
+    val done: Set<CalibrationStep> = emptySet(),
+    val skipped: Set<CalibrationStep> = emptySet(),
+    /** The rover reports how it is standing, so the app checks the position instead of the operator. */
+    val checksPosition: Boolean = false,
+    val inPosition: Boolean = false,
     val message: String = "",
 )
 
@@ -36,6 +79,8 @@ data class RoverCalibrationStatus(
  * - Start needs a tap, a fresh report, a disarmed rover without an E-stop, and a rover that reports
  *   calibration support. The rover must check the same things itself.
  * - Success is shown only when telemetry confirms it. A reply alone never does.
+ * - Save is offered only after every guided step was done or skipped. The steps are guidance: they
+ *   send nothing, and the rover alone decides how accurate its sensor is.
  * - A started calibration is cancelled when the page closes, the rover arms or stops, or the start
  *   was not confirmed. A cancel never saves, so the old calibration stays on the sensor.
  *
@@ -55,6 +100,11 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
     private var receivedAtMs: Long? = null
     private var armed = false
     private var estop = false
+    private val done = mutableSetOf<CalibrationStep>()
+    private val skipped = mutableSetOf<CalibrationStep>()
+    private var inPositionSinceMs: Long? = null
+
+    private val guided: CalibrationStep? get() = CalibrationStep.entries.firstOrNull { it !in done && it !in skipped }
 
     fun status(nowMs: Long): RoverCalibrationStatus {
         val current = report.takeIf { fresh(nowMs) }
@@ -66,6 +116,12 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
             own = token != null,
             waiting = step != Step.NONE && step != Step.RUNNING,
             canSave = saveAllowed(nowMs),
+            accelAccuracy = current?.accelAccuracy,
+            step = guided,
+            done = done.toSet(),
+            skipped = skipped.toSet(),
+            checksPosition = current?.accel != null && guided?.up != null,
+            inPosition = current != null && inPositionSinceMs != null,
             message = message,
         )
     }
@@ -75,6 +131,7 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
         receivedAtMs = atMs
         armed = value.base.armed
         estop = value.base.estop || value.base.mode == 255
+        followPosition(atMs)
         // A report from before the last request says nothing about its result.
         if (step == Step.NONE || atMs <= stepAtMs) return emptyList()
         val phase = value.calibration?.phase
@@ -90,7 +147,7 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
         when (step) {
             Step.STARTING -> if (phase == RoverCalibrationPhase.RUNNING) {
                 step = Step.RUNNING
-                message = "Calibrating. Turn the rover slowly."
+                message = "Calibrating. Follow the steps."
             }
             Step.RUNNING -> if (!active) end(if (phase == RoverCalibrationPhase.FAILED)
                 "The rover reports that the calibration failed." else "The rover ended the calibration without saving.")
@@ -100,6 +157,42 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
         }
         return emptyList()
     }
+
+    /** Finishes a position by itself after it was held still, when the rover reports how it stands. */
+    private fun followPosition(atMs: Long) {
+        val target = guided
+        val accel = report?.accel
+        if (step != Step.RUNNING || target == null || accel == null || !target.matches(accel)) {
+            inPositionSinceMs = null
+            return
+        }
+        val since = inPositionSinceMs ?: atMs.also { inPositionSinceMs = it }
+        if (atMs - since >= HOLD_MS) { done += target; inPositionSinceMs = null }
+    }
+
+    /** The operator says the current step is done. Refused while the rover itself checks the position. */
+    fun stepDone(nowMs: Long): List<RoverBenchCommand> {
+        val target = guided
+        if (step == Step.RUNNING && target != null && !status(nowMs).checksPosition) done += target
+        return emptyList()
+    }
+
+    /** Skips the current step, or every step that needs the rover to be tilted. */
+    fun skip(allTilting: Boolean): List<RoverBenchCommand> {
+        if (step != Step.RUNNING) return emptyList()
+        inPositionSinceMs = null
+        if (allTilting) skipped += CalibrationStep.entries.filter { it.tilts && it !in done }
+        else guided?.let { skipped += it }
+        return emptyList()
+    }
+
+    /** Does the steps again from the first one without restarting the calibration. */
+    fun repeatSteps(): List<RoverBenchCommand> {
+        if (step == Step.RUNNING) clearSteps()
+        return emptyList()
+    }
+
+    private fun clearSteps() { done.clear(); skipped.clear(); inPositionSinceMs = null }
 
     /** A refusal ends the request. An acceptance is receipt only; telemetry decides the rest. */
     fun observeReply(reply: RoverCommandReply) {
@@ -121,6 +214,7 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
         startBlock(nowMs)?.let { message = "$it."; return emptyList() }
         if (!validRoverToken(candidate)) { message = "Enter a valid rover command token."; return emptyList() }
         token = candidate
+        clearSteps()
         return request(candidate, "start", Step.STARTING, nowMs, "Waiting for the rover to start.")
     }
 
@@ -189,7 +283,7 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
     }
 
     private fun saveAllowed(nowMs: Long) = step == Step.RUNNING && fresh(nowMs) &&
-        report?.phase == RoverCalibrationPhase.RUNNING && (report?.accuracy ?: 0) >= CALIBRATION_GOOD_ACCURACY
+        report?.phase == RoverCalibrationPhase.RUNNING && (report?.accuracy ?: 0) >= CALIBRATION_GOOD_ACCURACY && guided == null
 
     private fun cancelWith(held: String, nowMs: Long, why: String): List<RoverBenchCommand> {
         token = held
@@ -222,6 +316,7 @@ internal class RoverCalibration(private val requestPrefix: String = "cal-" + UUI
         const val CONFIRM_MS = 3_000L
         const val SAVE_CONFIRM_MS = 5_000L
         const val RETRY_MS = 1_000L
+        const val HOLD_MS = 2_000L
     }
 }
 

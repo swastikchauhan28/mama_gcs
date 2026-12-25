@@ -23,6 +23,9 @@ import java.util.Locale
 data class RoverCalibrationActions(
     val start: (token: String) -> Unit = {},
     val save: () -> Unit = {},
+    val stepDone: () -> Unit = {},
+    val skip: (allTilting: Boolean) -> Unit = {},
+    val repeatSteps: () -> Unit = {},
     /** The token is used only for a calibration that this page did not start. */
     val cancel: (token: String) -> Unit = {},
     /** The page was closed or the app left the screen. */
@@ -48,8 +51,8 @@ fun VehicleCalibrationScreen(state: RoverZenohUiState, status: RoverCalibrationS
     val now = rememberZenohDisplayNow(state.sessionOpen)
     val report = currentZenohReport(state, now)
     ScreenHeader("Calibration", if (report == null) "No live report. Connect the rover to calibrate or check it."
-        else "Compass calibration and direction check. Keep motor power off for both.")
-    CompassCalibrationCard(report != null, status, token, { token = it }, actions)
+        else "Sensor calibration and direction check. Keep motor power off for both.")
+    SensorCalibrationCard(report != null, status, token, { token = it }, phone, actions)
     DirectionCheckCard(report?.imuHeadingDeg, report != null,
         status.phase == RoverCalibrationPhase.RUNNING || status.phase == RoverCalibrationPhase.SAVING, check, phone, actions)
 }
@@ -67,22 +70,24 @@ private fun CalibrationCard(title: String, tag: String, content: @Composable Col
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompassCalibrationCard(live: Boolean, status: RoverCalibrationStatus, token: String,
-    onToken: (String) -> Unit, actions: RoverCalibrationActions) = CalibrationCard("Compass calibration", "calibration-compass") {
+private fun SensorCalibrationCard(live: Boolean, status: RoverCalibrationStatus, token: String, onToken: (String) -> Unit,
+    phone: PhoneCompass, actions: RoverCalibrationActions) = CalibrationCard("Accelerometer and compass calibration", "calibration-compass") {
     if (live && !status.supported) {
         Text("Not available yet. The rover's software must be updated by the rover builder before the app can " +
-            "calibrate the compass. You can use the direction check below now.",
+            "calibrate the sensor. You can use the direction check below now.",
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("calibration-unsupported"))
         return@CalibrationCard
     }
     val running = status.phase == RoverCalibrationPhase.RUNNING || status.phase == RoverCalibrationPhase.SAVING
     if (running) {
-        Text("Turn the rover by hand, slowly, through several full circles. If you can do it safely, also tilt it " +
-            "forward, back and to each side. Keep going until the accuracy is High.",
-            style = MaterialTheme.typography.bodyMedium)
-        AccuracyMeter(status.accuracy)
+        if (status.own && status.phase == RoverCalibrationPhase.RUNNING) GuidedSteps(status, phone, actions)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            AccuracyMeter("Compass", status.accuracy, Modifier.weight(1f).testTag("calibration-accuracy"))
+            if (status.accelAccuracy != null) AccuracyMeter("Accelerometer", status.accelAccuracy, Modifier.weight(1f))
+        }
     } else Text("Go outdoors, away from cars, buildings and steel. Switch motor power off and disarm. " +
-        "The sensor must already be fixed where it will stay.", style = MaterialTheme.typography.bodyMedium)
+        "The sensor must already be fixed where it will stay. The app then guides you through 10 steps: level, on each " +
+        "side, nose down, nose up, on its back, then north, east, south and west.", style = MaterialTheme.typography.bodyMedium)
     if (status.message.isNotEmpty()) Text(status.message, style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("calibration-message"))
     // Needed to start, or to cancel a calibration that this page did not start.
@@ -108,6 +113,60 @@ private fun CompassCalibrationCard(live: Boolean, status: RoverCalibrationStatus
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+private fun stepInstruction(step: CalibrationStep): String = when (step) {
+    CalibrationStep.LEVEL -> "Stand the rover on its wheels on level ground."
+    CalibrationStep.LEFT_SIDE -> "Lay the rover on its left side."
+    CalibrationStep.RIGHT_SIDE -> "Lay the rover on its right side."
+    CalibrationStep.NOSE_DOWN -> "Tip the rover so its front points straight down."
+    CalibrationStep.NOSE_UP -> "Tip the rover so its front points straight up."
+    CalibrationStep.ON_BACK -> "Turn the rover upside down."
+    CalibrationStep.NORTH -> "Put the rover back on its wheels. Turn it slowly until its front points north."
+    CalibrationStep.EAST -> "Turn the rover slowly to the right until its front points east."
+    CalibrationStep.SOUTH -> "Keep turning slowly to the right until its front points south."
+    CalibrationStep.WEST -> "Keep turning slowly to the right until its front points west."
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GuidedSteps(status: RoverCalibrationStatus, phone: PhoneCompass, actions: RoverCalibrationActions) {
+    val step = status.step
+    if (step == null) {
+        Text(if (status.canSave) "All steps are finished and the compass accuracy is High. Tap Save."
+            else "All steps are finished. Keep turning the rover slowly in full circles until the compass accuracy is High.",
+            style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("calibration-step"))
+        if (status.skipped.any { it.tilts }) Text("You skipped some positions, so the accelerometer may be less accurate.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+        OutlinedButton(actions.repeatSteps, Modifier.heightIn(min = 48.dp).testTag("calibration-repeat")) { Text("Repeat the steps") }
+        return
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (step.ordinal < CalibrationStep.NORTH.ordinal) RoverPositionPicture(step)
+        else CompassDial("Phone compass", phone.headingDeg, if (phone.available) "Waiting" else "Not in this phone", "calibration-step-compass")
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Step ${step.ordinal + 1} of ${CalibrationStep.entries.size}", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(step.label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("calibration-step"))
+            Text(stepInstruction(step), style = MaterialTheme.typography.bodyMedium)
+            if (step.tilts) Text("Only do this if you can hold the rover safely. Get help to lift it, and keep the battery secured.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+            Text(when {
+                status.inPosition -> "Position found. Hold still."
+                status.checksPosition -> "The app moves to the next step when the rover is in position and still."
+                else -> "Hold still for 2 seconds, then tap Done."
+            }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("calibration-position"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!status.checksPosition) Button(actions.stepDone, Modifier.heightIn(min = 48.dp).testTag("calibration-done")) { Text("Done") }
+                OutlinedButton({ actions.skip(false) }, Modifier.heightIn(min = 48.dp).testTag("calibration-skip")) { Text("Skip") }
+                if (step.tilts) TextButton({ actions.skip(true) }, Modifier.heightIn(min = 48.dp).testTag("calibration-skip-tilting")) {
+                    Text("Skip all tilting")
+                }
+            }
+        }
+    }
+    LinearProgressIndicator({ (status.done.size + status.skipped.size) / CalibrationStep.entries.size.toFloat() }, Modifier.fillMaxWidth())
+}
+
 internal fun compassAccuracyName(accuracy: Int?): String = when (accuracy) {
     0 -> "Unreliable"
     1 -> "Low"
@@ -117,16 +176,16 @@ internal fun compassAccuracyName(accuracy: Int?): String = when (accuracy) {
 }
 
 @Composable
-private fun AccuracyMeter(accuracy: Int?) {
+private fun AccuracyMeter(name: String, accuracy: Int?, modifier: Modifier) {
     val color = toneColor(when (accuracy) {
         null -> StatusTone.NEUTRAL
         0 -> StatusTone.BAD
         CALIBRATION_GOOD_ACCURACY -> StatusTone.GOOD
         else -> StatusTone.CAUTION
     })
-    Column(Modifier.semantics(mergeDescendants = true) {}.testTag("calibration-accuracy"),
+    Column(modifier.semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Compass accuracy: ${compassAccuracyName(accuracy)}" + (accuracy?.let { " ($it of 3)" } ?: ""),
+        Text("$name accuracy: ${compassAccuracyName(accuracy)}" + (accuracy?.let { " ($it of 3)" } ?: ""),
             style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (step in 1..3) Surface(Modifier.weight(1f).height(10.dp), shape = MaterialTheme.shapes.small,

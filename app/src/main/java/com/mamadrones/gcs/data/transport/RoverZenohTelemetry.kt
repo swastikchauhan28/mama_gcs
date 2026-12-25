@@ -79,7 +79,7 @@ object RoverZenohTelemetryParser {
                 val value = root.opt(name)
                 val known = when (name) {
                     "components" -> statuses.keys
-                    "calibration" -> setOf("sensor", "state", "accuracy")
+                    "calibration" -> setOf("sensor", "state", "accuracy", "accel_accuracy", "accel")
                     else -> setOf("lat", "lon", "rtk")
                 }
                 if (name !in knownFields) describe(name, value)
@@ -128,8 +128,14 @@ object RoverZenohTelemetryParser {
             "failed" -> RoverCalibrationPhase.FAILED
             else -> return null
         }
-        val accuracy = (raw.opt("accuracy") as? Number)?.toDouble()
-        return RoverCalibrationReport(phase, (0..3).firstOrNull { it.toDouble() == accuracy })
+        fun level(name: String): Int? {
+            val value = (raw.opt(name) as? Number)?.toDouble()
+            return (0..3).firstOrNull { it.toDouble() == value }
+        }
+        val accel = raw.optJSONArray("accel")?.takeIf { it.length() == 3 }
+            ?.let { list -> (0..2).mapNotNull { (list.opt(it) as? Number)?.toDouble()?.takeIf(Double::isFinite) } }
+            ?.takeIf { it.size == 3 }
+        return RoverCalibrationReport(phase, level("accuracy"), level("accel_accuracy"), accel)
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {

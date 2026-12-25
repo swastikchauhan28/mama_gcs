@@ -146,6 +146,10 @@ class RoverZenohTelemetryTest {
         assertEquals(329.57, running.imuHeadingDeg!!, 0.0)
         assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.calibration)
         assertNull(parse(""""calibration":{"sensor":"compass","state":"running","accuracy":7}""")!!.calibration!!.accuracy)
+        val full = parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2,"accel_accuracy":3,"accel":[0,0.1,9.8]}""")!!.calibration!!
+        assertEquals(3, full.accelAccuracy)
+        assertEquals(listOf(0.0, 0.1, 9.8), full.accel)
+        assertNull(parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2,"accel":[0,"x",9.8]}""")!!.calibration!!.accel)
         for (bad in listOf(""""calibration":true""", """"calibration":{"sensor":"gyro","state":"idle"}""",
             """"calibration":{"sensor":"compass","state":"done"}""", """"imu_heading_deg":null""", """"imu_heading_deg":400""")) {
             val report = parse(bad)

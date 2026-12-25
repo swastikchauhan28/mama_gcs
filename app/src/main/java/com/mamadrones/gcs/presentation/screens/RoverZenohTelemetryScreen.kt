@@ -170,6 +170,9 @@ class RoverZenohTelemetryViewModel @Inject constructor(
             start(token, now).also { if (it.isNotEmpty()) mutableHeadingCheck.value = HeadingCheck() }
         } },
         save = { calibrate { now -> save(now) } },
+        stepDone = { calibrate { now -> stepDone(now) } },
+        skip = { allTilting -> calibrate { skip(allTilting) } },
+        repeatSteps = { calibrate { repeatSteps() } },
         cancel = { token -> calibrate { now -> cancel(token, now) } },
         leave = { calibrate { now -> leave(now) } },
         record = { point ->

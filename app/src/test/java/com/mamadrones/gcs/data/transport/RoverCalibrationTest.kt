@@ -16,6 +16,7 @@ class RoverCalibrationTest {
         var armed = false
         var estop = false
         var answers = true
+        var accel: List<Double>? = null
         val log = mutableListOf<String>()
 
         fun receive(commands: List<RoverBenchCommand>) = commands.forEach {
@@ -33,7 +34,7 @@ class RoverCalibrationTest {
 
         fun report() = receive(control.observe(RoverZenohTelemetry(
             RoverJsonTelemetry(1.0, 0, armed, estop, emptyList(), 0, 0.0, 0.0, 0.0), "init", null,
-            calibration = RoverCalibrationReport(phase, accuracy).takeIf { supported }), now, now))
+            calibration = RoverCalibrationReport(phase, accuracy, accel = accel).takeIf { supported }), now, now))
 
         fun run(ms: Long) {
             val end = now + ms
@@ -47,6 +48,7 @@ class RoverCalibrationTest {
         fun status() = control.status(now)
         fun start() = receive(control.start(token, now))
         fun running(): Bench { run(200); start(); run(400); assertTrue(status().own); return this }
+        fun finishSteps() { while (status().step != null) receive(control.stepDone(now)) }
         fun lastId() = "cal-test-${log.size}"
     }
 
@@ -75,6 +77,8 @@ class RoverCalibrationTest {
         bench.receive(bench.control.save(bench.now))
         assertEquals(listOf("start"), bench.log)
         bench.accuracy = 3; bench.run(400)
+        assertFalse("the guided steps come first", bench.status().canSave)
+        bench.finishSteps()
         assertTrue(bench.status().canSave)
         bench.receive(bench.control.save(bench.now))
         assertTrue("an unconfirmed save is not success", bench.status().waiting)
@@ -85,7 +89,7 @@ class RoverCalibrationTest {
     }
 
     @Test fun anUnansweredSaveIsReportedAsNotConfirmed() {
-        val bench = Bench().running().apply { accuracy = 3; run(400); answers = false; receive(control.save(now)); run(6_000) }
+        val bench = Bench().running().apply { accuracy = 3; run(400); finishSteps(); answers = false; receive(control.save(now)); run(6_000) }
         assertTrue(bench.status().message, "not confirmed" in bench.status().message)
         assertEquals(1, bench.log.count { it == "save" })
     }
@@ -137,6 +141,50 @@ class RoverCalibrationTest {
         assertEquals(listOf("start", "cancel"), bench.log)
         assertTrue("not known" in bench.status().message)
         assertFalse(bench.status().supported)
+    }
+
+    @Test fun stepsFollowMissionPlannersOrderAndSendNothing() {
+        val bench = Bench().running()
+        val seen = mutableListOf<CalibrationStep>()
+        while (true) { seen += bench.status().step ?: break; bench.receive(bench.control.stepDone(bench.now)) }
+        assertEquals(CalibrationStep.entries.toList(), seen)
+        assertEquals(listOf("start"), bench.log)
+        bench.receive(bench.control.repeatSteps())
+        assertEquals(CalibrationStep.LEVEL, bench.status().step)
+    }
+
+    @Test fun aReportedPositionMustMatchAndBeHeldStill() {
+        val bench = Bench().running()
+        bench.accel = listOf(0.0, 0.0, 9.8); bench.run(400)
+        assertTrue(bench.status().inPosition)
+        bench.receive(bench.control.stepDone(bench.now))
+        assertEquals("the operator cannot claim it early", CalibrationStep.LEVEL, bench.status().step)
+        bench.accel = listOf(0.0, 0.0, 14.0); bench.run(400)
+        assertFalse("moving is not still", bench.status().inPosition)
+        bench.accel = listOf(0.0, 0.0, 9.8); bench.run(2_600)
+        assertEquals(CalibrationStep.LEFT_SIDE, bench.status().step)
+        for ((step, accel) in listOf(CalibrationStep.LEFT_SIDE to listOf(0.5, -9.7, 0.3), CalibrationStep.RIGHT_SIDE to listOf(0.0, 9.8, 0.0),
+            CalibrationStep.NOSE_DOWN to listOf(-9.8, 0.0, 0.0), CalibrationStep.NOSE_UP to listOf(9.8, 0.0, 0.0),
+            CalibrationStep.ON_BACK to listOf(0.0, 0.0, -9.8))) {
+            assertEquals(step, bench.status().step)
+            bench.run(3_000)
+            assertEquals("the last position does not count", step, bench.status().step)
+            bench.accel = accel; bench.run(2_600)
+        }
+        assertEquals(CalibrationStep.NORTH, bench.status().step)
+        assertFalse("directions are confirmed by the operator", bench.status().checksPosition)
+    }
+
+    @Test fun tiltingCanBeSkippedAtOnceAndANewStartClearsTheSteps() {
+        val bench = Bench().running()
+        bench.receive(bench.control.stepDone(bench.now))
+        bench.receive(bench.control.skip(true))
+        assertEquals(CalibrationStep.NORTH, bench.status().step)
+        assertEquals(5, bench.status().skipped.size)
+        bench.receive(bench.control.cancel("", bench.now)); bench.run(400)
+        bench.running()
+        assertEquals(CalibrationStep.LEVEL, bench.status().step)
+        assertTrue(bench.status().skipped.isEmpty())
     }
 
     private fun check(n: Double, e: Double, s: Double, w: Double) = HeadingCheck(mapOf(
