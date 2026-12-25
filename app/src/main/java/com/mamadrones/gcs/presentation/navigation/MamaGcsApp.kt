@@ -115,6 +115,11 @@ fun MamaGcsApp(
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
                         composable("more") { MoreScreen(zenohState, onNavigate = navigate, t12State = t12State) }
                         composable("vehicle-sensors") { VehicleSensorsScreen(zenohState) }
+                        composable("vehicle-calibration") {
+                            val calibration by sharedZenohModel.calibrationState.collectAsStateWithLifecycle()
+                            val check by sharedZenohModel.headingCheck.collectAsStateWithLifecycle()
+                            VehicleCalibrationScreen(zenohState, calibration, check, sharedZenohModel.calibrationActions)
+                        }
                         composable("vehicle-remote") { VehicleRemoteScreen(zenohState) }
                         composable("vehicle-safety") { VehicleSafetyScreen(zenohState, onDrive = { navigate("control") }) }
                         composable("message-inspector") { MessageInspectorScreen(logState, zenohState.sessionOpen,

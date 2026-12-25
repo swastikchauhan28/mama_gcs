@@ -221,14 +221,18 @@ class SyntheticManualDriveTest {
         }
     }
 
-    @Test fun onlyBenchControlHoldsACommandKeyAndFieldDrivingStaysLocked() {
+    @Test fun onlyBenchControlAndCalibrationHoldACommandKeyAndFieldDrivingStaysLocked() {
         val main = File("src/main/java")
         assertTrue("run from the app module", main.isDirectory)
         val hits = main.walkTopDown().filter { it.extension == "kt" }.filter { file ->
             val text = file.readText()
             "rover/v1/cmd" in text || "declarePublisher" in text || "ManualDriveSender" in text
-        }.map { it.name }.toList()
-        assertEquals(listOf("RoverBenchControl.kt"), hits)
+        }.map { it.name }.sorted().toList()
+        assertEquals(listOf("RoverBenchControl.kt", "RoverCalibration.kt"), hits)
+        // Calibration may hold one key only, which cannot move, arm or change the mode of the rover.
+        val calibration = main.walkTopDown().first { it.name == "RoverCalibration.kt" }.readText()
+        assertEquals(listOf("rover/v1/cmd/calibrate"),
+            Regex("rover/v1/[A-Za-z_/$]+").findAll(calibration).map { it.value }.toList())
         val senders = main.walkTopDown().filter { it.extension == "kt" && ".put(KeyExpr" in it.readText() }
             .map { it.name }.toList()
         assertEquals(listOf("RoverZenohTelemetryScreen.kt"), senders)

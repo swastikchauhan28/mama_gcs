@@ -16,6 +16,10 @@ data class RoverZenohTelemetry(
     val controlOwner: String? = null,
     /** The self-driving mode the rover was in when it lost the app, kept while the fault lasts. */
     val appLostInMode: Int? = null,
+    /** Null when the rover software has no calibration support, or its report cannot be read. */
+    val calibration: RoverCalibrationReport? = null,
+    /** Compass heading straight from the motion sensor, clockwise from north; null when missing or old. */
+    val imuHeadingDeg: Double? = null,
 ) {
     /**
      * The mode to judge faults by. A lost app disarms the rover, which then reports mode 0.
@@ -48,7 +52,9 @@ object RoverZenohTelemetryParser {
     )
 
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
-        CONTROL_OWNER_FIELD)
+        CONTROL_OWNER_FIELD, "calibration", "imu_heading_deg")
+    /** Older rover software omits these. */
+    private val optionalFields = setOf(CONTROL_OWNER_FIELD, "calibration", "imu_heading_deg")
     private val fieldName = Regex("[A-Za-z0-9_]{1,40}")
 
     // `mode_source` is only displayed, so any plain word is accepted. A fixed list hid all telemetry
@@ -71,7 +77,11 @@ object RoverZenohTelemetryParser {
             }
             for (name in root.keys().asSequence().filter(fieldName::matches).sorted()) {
                 val value = root.opt(name)
-                val known = if (name == "components") statuses.keys else setOf("lat", "lon", "rtk")
+                val known = when (name) {
+                    "components" -> statuses.keys
+                    "calibration" -> setOf("sensor", "state", "accuracy")
+                    else -> setOf("lat", "lon", "rtk")
+                }
                 if (name !in knownFields) describe(name, value)
                 if (value is JSONObject) value.keys().asSequence().filter(fieldName::matches).sorted()
                     .filter { name !in knownFields || it !in known }.forEach { describe("$name.$it", value.opt(it)) }
@@ -90,7 +100,7 @@ object RoverZenohTelemetryParser {
             val root = JSONObject(String(payload, StandardCharsets.UTF_8))
             fun word(value: Any?) = (value as? String)?.takeIf(fieldName::matches) ?: "missing or not a plain word"
             val found = mutableListOf<String>()
-            for (name in knownFields) if (name != CONTROL_OWNER_FIELD && !root.has(name)) found += "$name is missing"
+            for (name in knownFields) if (name !in optionalFields && !root.has(name)) found += "$name is missing"
             val mode = root.opt("mode") as? Number
             if (mode == null || mode.toInt() !in RoverJsonTelemetryParser.modes) found += "mode = ${mode?.toInt()}"
             if (!isSource(root.opt("mode_source"))) found += "mode_source = ${word(root.opt("mode_source"))}"
@@ -105,6 +115,21 @@ object RoverZenohTelemetryParser {
             }
             found.take(12).joinToString().ifEmpty { "a number is missing, out of range, or the time did not advance" }
         } catch (_: Exception) { "not valid JSON" }
+    }
+
+    /** Like the owner, an unreadable report disables calibration but must not hide telemetry. */
+    private fun calibration(raw: JSONObject?): RoverCalibrationReport? {
+        if (raw == null || raw.opt("sensor") != "compass") return null
+        val phase = when (raw.opt("state")) {
+            "idle" -> RoverCalibrationPhase.IDLE
+            "running" -> RoverCalibrationPhase.RUNNING
+            "saving" -> RoverCalibrationPhase.SAVING
+            "saved" -> RoverCalibrationPhase.SAVED
+            "failed" -> RoverCalibrationPhase.FAILED
+            else -> return null
+        }
+        val accuracy = (raw.opt("accuracy") as? Number)?.toDouble()
+        return RoverCalibrationReport(phase, (0..3).firstOrNull { it.toDouble() == accuracy })
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
@@ -131,7 +156,9 @@ object RoverZenohTelemetryParser {
             }
             // An unknown owner blocks control but must not hide otherwise valid telemetry.
             val owner = (root.opt(ownerField) as? String)?.takeIf { it in owners }
-            RoverZenohTelemetry(base, source, components, owner)
+            RoverZenohTelemetry(base, source, components, owner,
+                calibration = calibration(root.optJSONObject("calibration")),
+                imuHeadingDeg = (root.opt("imu_heading_deg") as? Number)?.toDouble()?.takeIf { it in 0.0..360.0 })
         } catch (_: Exception) {
             null
         }

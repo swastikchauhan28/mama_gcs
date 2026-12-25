@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-25 — Phase 366 compass calibration and direction check
+
+- Done: Vehicle configuration has a Calibration page. The direction check records north, east, south and west from `imu_heading_deg`, shows the errors and sends nothing. Compass calibration (start, save, cancel) stays unavailable until the rover sends the `calibration` report in [the rover message](rover-calibration-message.md). See [Phase 366](phase-366-compass-calibration.md).
+- Changed guard: `SyntheticManualDriveTest` limited command keys to `RoverBenchControl.kt`. It now also allows `RoverCalibration.kt`, with `rover/v1/cmd/calibrate` as its only key.
+- Verification: 339 JVM tests; the first full run had one failure, that guard, which passes after the change. Lint 0 errors; debug and device-test APKs build. Device tests were compiled, not run. The parser checks and page drawings passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: nothing was tried on a phone or the rover, and the builder has not agreed to the message. The heading failed the hand test on 2026-12-25 by about 30 degrees, so Go to point must not be used on the ground.
+- Next: owner's review, push and phone install; the builder adds the rover side. The cleanup is now Phase 367.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-24 — Bench test on build 313e451 (owner-reported)
 
 - Wheels off the ground: Forward from the app worked and stopped on release. An earlier app E-STOP latched on the rover.

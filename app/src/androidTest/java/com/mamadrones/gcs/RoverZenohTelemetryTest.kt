@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mamadrones.gcs.data.transport.RoverCalibrationPhase
+import com.mamadrones.gcs.data.transport.RoverCalibrationReport
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
@@ -135,6 +137,22 @@ class RoverZenohTelemetryTest {
         assertNull(RoverZenohTelemetryParser.parse(ByteArray(4097) { 'x'.code.toByte() }))
         val withoutHealth = sample.substringBefore("\"components\":") + "\"components\":{}}"
         assertNull(RoverZenohTelemetryParser.parse(withoutHealth.toByteArray())!!.components)
+    }
+
+    @Test fun calibrationReportIsOptionalAndNeverHidesTelemetry() {
+        fun parse(extra: String) = RoverZenohTelemetryParser.parse(sample.replaceFirst("{", "{$extra,").toByteArray())
+        val running = parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2},"imu_heading_deg":329.57""")!!
+        assertEquals(RoverCalibrationReport(RoverCalibrationPhase.RUNNING, 2), running.calibration)
+        assertEquals(329.57, running.imuHeadingDeg!!, 0.0)
+        assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.calibration)
+        assertNull(parse(""""calibration":{"sensor":"compass","state":"running","accuracy":7}""")!!.calibration!!.accuracy)
+        for (bad in listOf(""""calibration":true""", """"calibration":{"sensor":"gyro","state":"idle"}""",
+            """"calibration":{"sensor":"compass","state":"done"}""", """"imu_heading_deg":null""", """"imu_heading_deg":400""")) {
+            val report = parse(bad)
+            assertNotNull(bad, report)
+            assertNull(bad, report!!.calibration)
+            assertNull(bad, report.imuHeadingDeg)
+        }
     }
 
     @Test fun missingCredentialsNeverOpenReceiveSession() {

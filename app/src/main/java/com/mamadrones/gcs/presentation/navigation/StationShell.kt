@@ -38,6 +38,7 @@ private val workspaces = listOf(
     Workspace("Vehicle configuration", listOf(
         WorkspacePage("more", "Summary"),
         WorkspacePage("vehicle-sensors", "Sensors & parts"),
+        WorkspacePage("vehicle-calibration", "Calibration"),
         WorkspacePage("vehicle-remote", "Remote & modes"),
         WorkspacePage("vehicle-safety", "Faults & limits"),
         WorkspacePage("control", "Drive & safety"),
@@ -66,7 +67,7 @@ private val menuEntries = listOf(
     MenuEntry("dashboard", "Operate rover", "Live map and status"),
     MenuEntry("mission", "Plan route", "Routes and field outlines"),
     MenuEntry("control", "Drive & safety", "Bench control and checks"),
-    MenuEntry("more", "Vehicle configuration", "Sensors, remote, limits"),
+    MenuEntry("more", "Vehicle configuration", "Sensors, calibration, limits"),
     MenuEntry("message-inspector", "Analyze tools", "Messages, charts, events"),
     MenuEntry("rover-zenoh", "Connect rover", "Zenoh over Wi-Fi"),
     MenuEntry("t12-bluetooth", "T12 Bluetooth", "Remote serial link"),

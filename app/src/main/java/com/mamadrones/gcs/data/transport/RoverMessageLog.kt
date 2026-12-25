@@ -200,7 +200,8 @@ object RoverMessageFields {
     private val fieldName = Regex("[A-Za-z0-9_]{1,40}")
     private val plainText = Regex("[A-Za-z0-9 _.,:;()/=<>+-]{0,80}")
     /** Text is shown only for these fields, so that an unexpected secret cannot appear. */
-    private val readable = setOf("mode_source", "control_owner", "mode_reason", "last_req_id", "faults")
+    private val readable = setOf("mode_source", "control_owner", "mode_reason", "last_req_id", "faults",
+        "calibration.sensor", "calibration.state")
 
     fun of(payload: ByteArray): List<RoverMessageField> {
         if (payload.isEmpty() || payload.size > RoverZenohTelemetryParser.MAX_BYTES) return emptyList()

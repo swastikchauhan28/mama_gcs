@@ -1,5 +1,9 @@
 # Decisions and alternatives
 
+## D-366-01: Compass calibration as one narrow command, offered only when the rover supports it
+
+- 2026-12-25. The owner asked for calibration in the app. `cmd/calibrate` cannot move or arm the rover, and is sent only while telemetry reports calibration support. Details are in [Phase 366](phase-366-compass-calibration.md). Revisit when the rover builder confirms or changes the message.
+
 ## D-361-01: Read-only operator tools on the existing telemetry
 
 - 2026-12-24. The owner asked for a message inspector, analyze tools and vehicle configuration. They use only topics the app already receives, and vehicle configuration stays read-only because the rover has no settings message. Details are in [Phase 361](phase-361-operator-ui.md). Revisit when the rover builder defines a settings message.
