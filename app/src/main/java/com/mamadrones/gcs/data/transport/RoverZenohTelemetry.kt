@@ -3,10 +3,24 @@ package com.mamadrones.gcs.data.transport
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Component values are cached reports from the bridge, without a source-health timestamp. */
 data class RoverComponentReport(val values: Map<String, String>)
+
+/**
+ * What the rover says about the target or mission it drives itself. Every part is optional and shown
+ * as reported: older rover software sends none of it, and unreadable parts must not hide telemetry.
+ */
+data class RoverProgress(
+    val goalState: String? = null,
+    val distanceM: Double? = null,
+    /** Why the rover does not move, in its own words. */
+    val blockedBy: List<String> = emptyList(),
+    /** Name and value of each plain part of the rover's `mission` report. */
+    val mission: List<Pair<String, String>> = emptyList(),
+)
 
 data class RoverZenohTelemetry(
     val base: RoverJsonTelemetry,
@@ -16,6 +30,12 @@ data class RoverZenohTelemetry(
     val controlOwner: String? = null,
     /** The self-driving mode the rover was in when it lost the app, kept while the fault lasts. */
     val appLostInMode: Int? = null,
+    /** Null when the rover software has no calibration support, or its report cannot be read. */
+    val calibration: RoverCalibrationReport? = null,
+    /** The heading the rover steers by, clockwise from north; null when the rover has none now. */
+    val headingDeg: Double? = null,
+    /** Null when the rover software reports none of these fields. */
+    val progress: RoverProgress? = null,
 ) {
     /**
      * The mode to judge faults by. A lost app disarms the rover, which then reports mode 0.
@@ -47,8 +67,12 @@ object RoverZenohTelemetryParser {
         "ekf" to setOf("OK", "DISCONNECTED"),
     )
 
+    /** Reported since the rover's mission software of 2026-12-25. */
+    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m")
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
-        CONTROL_OWNER_FIELD)
+        CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg") + progressFields
+    /** Older rover software omits these. */
+    private val optionalFields = setOf(CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg") + progressFields
     private val fieldName = Regex("[A-Za-z0-9_]{1,40}")
 
     // `mode_source` is only displayed, so any plain word is accepted. A fixed list hid all telemetry
@@ -71,9 +95,13 @@ object RoverZenohTelemetryParser {
             }
             for (name in root.keys().asSequence().filter(fieldName::matches).sorted()) {
                 val value = root.opt(name)
-                val known = if (name == "components") statuses.keys else setOf("lat", "lon", "rtk")
+                val known = when (name) {
+                    "components" -> statuses.keys
+                    "calibration" -> setOf("sensor", "state", "accuracy", "accel_accuracy", "accel")
+                    else -> setOf("lat", "lon", "rtk")
+                }
                 if (name !in knownFields) describe(name, value)
-                if (value is JSONObject) value.keys().asSequence().filter(fieldName::matches).sorted()
+                if (value is JSONObject && name != "mission") value.keys().asSequence().filter(fieldName::matches).sorted()
                     .filter { name !in knownFields || it !in known }.forEach { describe("$name.$it", value.opt(it)) }
             }
             found.take(24).joinToString().ifEmpty { null }
@@ -90,7 +118,7 @@ object RoverZenohTelemetryParser {
             val root = JSONObject(String(payload, StandardCharsets.UTF_8))
             fun word(value: Any?) = (value as? String)?.takeIf(fieldName::matches) ?: "missing or not a plain word"
             val found = mutableListOf<String>()
-            for (name in knownFields) if (name != CONTROL_OWNER_FIELD && !root.has(name)) found += "$name is missing"
+            for (name in knownFields) if (name !in optionalFields && !root.has(name)) found += "$name is missing"
             val mode = root.opt("mode") as? Number
             if (mode == null || mode.toInt() !in RoverJsonTelemetryParser.modes) found += "mode = ${mode?.toInt()}"
             if (!isSource(root.opt("mode_source"))) found += "mode_source = ${word(root.opt("mode_source"))}"
@@ -105,6 +133,57 @@ object RoverZenohTelemetryParser {
             }
             found.take(12).joinToString().ifEmpty { "a number is missing, out of range, or the time did not advance" }
         } catch (_: Exception) { "not valid JSON" }
+    }
+
+    /** Like the owner, an unreadable report disables calibration but must not hide telemetry. */
+    private fun calibration(raw: JSONObject?): RoverCalibrationReport? {
+        if (raw == null || raw.opt("sensor") != "compass") return null
+        val phase = when (raw.opt("state")) {
+            "idle" -> RoverCalibrationPhase.IDLE
+            "running" -> RoverCalibrationPhase.RUNNING
+            "saving" -> RoverCalibrationPhase.SAVING
+            "saved" -> RoverCalibrationPhase.SAVED
+            "failed" -> RoverCalibrationPhase.FAILED
+            else -> return null
+        }
+        fun level(name: String): Int? {
+            val value = (raw.opt(name) as? Number)?.toDouble()
+            return (0..3).firstOrNull { it.toDouble() == value }
+        }
+        val accel = raw.optJSONArray("accel")?.takeIf { it.length() == 3 }
+            ?.let { list -> (0..2).mapNotNull { (list.opt(it) as? Number)?.toDouble()?.takeIf(Double::isFinite) } }
+            ?.takeIf { it.size == 3 }
+        return RoverCalibrationReport(phase, level("accuracy"), level("accel_accuracy"), accel)
+    }
+
+    private val reportedText = Regex("[A-Za-z0-9 _.,:;()'/=<>+-]{1,80}")
+
+    /** Coordinates are left out, as everywhere else in displayed messages. */
+    private fun progress(root: JSONObject): RoverProgress? {
+        if (progressFields.none(root::has)) return null
+        fun text(value: Any?) = (value as? String)?.trim()?.takeIf(reportedText::matches)
+        val blocked = when (val value = root.opt("blocked_by")) {
+            is String -> listOf(value)
+            is JSONArray -> (0 until minOf(value.length(), 8)).map(value::opt)
+            else -> emptyList()
+        }.filterNot { it is String && (it.isBlank() || it.equals("none", ignoreCase = true)) }
+            // An unreadable reason is still a reason.
+            .map { text(it) ?: "a reason the app cannot show" }
+        val mission = when (val value = root.opt("mission")) {
+            is String -> listOfNotNull(text(value)?.let { "state" to it })
+            is JSONObject -> value.keys().asSequence().filter { fieldName.matches(it) && it !in setOf("lat", "lon") }.sorted()
+                .mapNotNull { name ->
+                    when (val part = value.opt(name)) {
+                        is Number, is Boolean -> name to part.toString().take(20)
+                        else -> text(part)?.let { name to it }
+                    }
+                }.take(8).toList()
+            else -> emptyList()
+        }
+        return RoverProgress(
+            goalState = (root.opt("goal_state") as? String)?.takeIf(fieldName::matches),
+            distanceM = (root.opt("dist_m") as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 },
+            blockedBy = blocked, mission = mission)
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
@@ -131,7 +210,14 @@ object RoverZenohTelemetryParser {
             }
             // An unknown owner blocks control but must not hide otherwise valid telemetry.
             val owner = (root.opt(ownerField) as? String)?.takeIf { it in owners }
-            RoverZenohTelemetry(base, source, components, owner)
+            RoverZenohTelemetry(base, source, components, owner,
+                calibration = calibration(root.optJSONObject("calibration")),
+                // The rover may set its heading from a gyro, so the sensor's own value need not start at
+                // north. That value is used only for rover software without `heading_deg`; an empty
+                // `heading_deg` means that the rover has no heading yet.
+                headingDeg = (root.opt(if (root.has("heading_deg")) "heading_deg" else "imu_heading_deg") as? Number)
+                    ?.toDouble()?.takeIf { it in 0.0..360.0 },
+                progress = progress(root))
         } catch (_: Exception) {
             null
         }

@@ -1,5 +1,9 @@
 # Decisions and alternatives
 
+## D-366-01: Compass calibration as one narrow command, offered only when the rover supports it
+
+- 2026-12-25. The owner asked for calibration in the app. `cmd/calibrate` cannot move or arm the rover, and is sent only while telemetry reports calibration support. Details are in [Phase 366](phase-366-compass-calibration.md). Revisit when the rover builder confirms or changes the message.
+
 ## D-361-01: Read-only operator tools on the existing telemetry
 
 - 2026-12-24. The owner asked for a message inspector, analyze tools and vehicle configuration. They use only topics the app already receives, and vehicle configuration stays read-only because the rover has no settings message. Details are in [Phase 361](phase-361-operator-ui.md). Revisit when the rover builder defines a settings message.
@@ -2178,3 +2182,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-359-02: No app-side hold on corrections
 
 - 2026-12-23. The owner chose "Yes, change the app" after all 719 frames were held because the rover reported armed in AUTO. The hold existed because `cmd/rtcm` refreshed `app_ok`; the builder reports that fixed and checked live. Risk: if that report is wrong, corrections could keep a self-driving mode alive. Motor power stays off until the arm state is explained.
+
+## D-367-01: The app may clear an E-stop, and a target may be set before arming
+
+- 2026-12-25. The owner asked for both after the rover software changed: disarm no longer clears an E-stop, and the builder's order after a stop is clear, goal, mode, arm. This replaces the rule that the app never clears a stop. Clearing is one deliberate hold, never automatic and never retried. Mission commands were not guessed. Details and limits: [Phase 367](phase-367-new-rover-commands.md).

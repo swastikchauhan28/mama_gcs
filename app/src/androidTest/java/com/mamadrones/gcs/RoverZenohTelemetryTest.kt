@@ -16,7 +16,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mamadrones.gcs.data.transport.RoverCalibrationPhase
+import com.mamadrones.gcs.data.transport.RoverCalibrationReport
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
+import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryScreen
@@ -135,6 +138,45 @@ class RoverZenohTelemetryTest {
         assertNull(RoverZenohTelemetryParser.parse(ByteArray(4097) { 'x'.code.toByte() }))
         val withoutHealth = sample.substringBefore("\"components\":") + "\"components\":{}}"
         assertNull(RoverZenohTelemetryParser.parse(withoutHealth.toByteArray())!!.components)
+    }
+
+    @Test fun progressFieldsAreOptionalAndNeverHideTelemetry() {
+        fun parse(extra: String) = RoverZenohTelemetryParser.parse(sample.replaceFirst("{", "{$extra,").toByteArray())
+        assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.progress)
+        val full = parse(""""goal_state":"active","dist_m":3.25,"blocked_by":["NO_HEADING","rtk below float"],"mission":{"state":"running","index":2,"total":5,"lat":1.0,"points":[1,2]}""")!!.progress!!
+        assertEquals("active", full.goalState)
+        assertEquals(3.25, full.distanceM!!, 0.0)
+        assertEquals(listOf("NO_HEADING", "rtk below float"), full.blockedBy)
+        assertEquals(listOf("index" to "2", "state" to "running", "total" to "5"), full.mission)
+        assertEquals(listOf("not armed"), parse(""""blocked_by":"not armed"""")!!.progress!!.blockedBy)
+        for (clear in listOf("null", "\"\"", "\"none\"", "[]"))
+            assertEquals(clear, emptyList<String>(), parse(""""blocked_by":$clear""")!!.progress!!.blockedBy)
+        assertEquals("an unreadable reason must not look like no reason", 1,
+            parse(""""blocked_by":[{"a":1}]""")!!.progress!!.blockedBy.size)
+        for (bad in listOf(""""goal_state":7""", """"dist_m":-1""", """"dist_m":"far"""", """"mission":null""", """"mission":[1]"""))
+            assertEquals(bad, RoverProgress(), parse(bad)!!.progress)
+    }
+
+    @Test fun calibrationReportIsOptionalAndNeverHidesTelemetry() {
+        fun parse(extra: String) = RoverZenohTelemetryParser.parse(sample.replaceFirst("{", "{$extra,").toByteArray())
+        val running = parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2},"imu_heading_deg":329.57""")!!
+        assertEquals(RoverCalibrationReport(RoverCalibrationPhase.RUNNING, 2), running.calibration)
+        assertEquals(329.57, running.headingDeg!!, 0.0)
+        assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.calibration)
+        assertNull(parse(""""calibration":{"sensor":"compass","state":"running","accuracy":7}""")!!.calibration!!.accuracy)
+        assertEquals(91.0, parse(""""heading_deg":91.0,"imu_heading_deg":12.0""")!!.headingDeg!!, 0.0)
+        assertNull("no heading yet", parse(""""heading_deg":null,"imu_heading_deg":12.0""")!!.headingDeg)
+        val full = parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2,"accel_accuracy":3,"accel":[0,0.1,9.8]}""")!!.calibration!!
+        assertEquals(3, full.accelAccuracy)
+        assertEquals(listOf(0.0, 0.1, 9.8), full.accel)
+        assertNull(parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2,"accel":[0,"x",9.8]}""")!!.calibration!!.accel)
+        for (bad in listOf(""""calibration":true""", """"calibration":{"sensor":"gyro","state":"idle"}""",
+            """"calibration":{"sensor":"compass","state":"done"}""", """"imu_heading_deg":null""", """"imu_heading_deg":400""")) {
+            val report = parse(bad)
+            assertNotNull(bad, report)
+            assertNull(bad, report!!.calibration)
+            assertNull(bad, report.headingDeg)
+        }
     }
 
     @Test fun missingCredentialsNeverOpenReceiveSession() {

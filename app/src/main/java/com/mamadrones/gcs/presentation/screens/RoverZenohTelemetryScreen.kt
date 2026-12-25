@@ -34,6 +34,10 @@ import com.mamadrones.gcs.data.transport.RoverBenchCommand
 import com.mamadrones.gcs.data.transport.RoverBenchControl
 import com.mamadrones.gcs.data.transport.RoverBenchReport
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
+import com.mamadrones.gcs.data.transport.CompassPoint
+import com.mamadrones.gcs.data.transport.HeadingCheck
+import com.mamadrones.gcs.data.transport.RoverCalibration
+import com.mamadrones.gcs.data.transport.RoverCalibrationStatus
 import com.mamadrones.gcs.data.transport.RoverZenohAge
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetry
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
@@ -97,7 +101,7 @@ private const val TELEMETRY_KEY = "rover/v1/telemetry"
 private const val REPLY_KEY = "rover/v1/ack"
 private const val ZENOH_PORT = 7447
 private const val BENCH_TICK_MS = 50L
-// Its own queue, ahead of GPS corrections. On a jammed link the send waits instead of dropping.
+// Used for E-stop and its clear only. Ahead of GPS corrections. On a jammed link the send waits instead of dropping.
 private val STOP_QOS = QoS(CongestionControl.BLOCK, Priority.REALTIME, express = true)
 /** Counts any telemetry message, also a refused one: closing would take the app's E-STOP away. */
 private const val TELEMETRY_SILENCE_CLOSE_MS = 10_000L
@@ -145,6 +149,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         unlock = { token -> bench { now -> unlock(token, now); emptyList() } },
         lock = { bench { now -> lock(RoverBenchBlock.OPERATOR_LOCKED, now) } },
         emergencyStop = { typed -> bench { now -> emergencyStop(typed, now) } },
+        clearStop = { typed -> bench { now -> clearStop(typed, now) } },
         leave = { bench { now -> lock(RoverBenchBlock.LEFT_SCREEN, now) } },
         takeControl = { bench { now -> takeControl(now) } },
         arm = { bench { now -> arm(now) } },
@@ -153,6 +158,30 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         goTo = { latitude, longitude, speed -> bench { now -> goTo(latitude, longitude, speed, now) } },
         hold = { id, forward, turn -> bench { hold(id, forward, turn); emptyList() } },
         release = { id -> bench { release(id) } },
+    )
+    private val calibration = RoverCalibration()
+    private val mutableCalibration = MutableStateFlow(RoverCalibrationStatus())
+    val calibrationState = mutableCalibration.asStateFlow()
+    private val mutableHeadingCheck = MutableStateFlow(HeadingCheck())
+    /** Kept here so that changing page does not lose the readings. Never sent or saved. */
+    val headingCheck = mutableHeadingCheck.asStateFlow()
+    val calibrationActions = RoverCalibrationActions(
+        start = { token -> calibrate { now ->
+            // Readings from before a calibration would no longer describe the sensor.
+            start(token, now).also { if (it.isNotEmpty()) mutableHeadingCheck.value = HeadingCheck() }
+        } },
+        save = { calibrate { now -> save(now) } },
+        stepDone = { calibrate { now -> stepDone(now) } },
+        skip = { allTilting -> calibrate { skip(allTilting) } },
+        repeatSteps = { calibrate { repeatSteps() } },
+        cancel = { token -> calibrate { now -> cancel(token, now) } },
+        leave = { calibrate { now -> leave(now) } },
+        record = { point ->
+            freshReport()?.headingDeg?.let { heading ->
+                mutableHeadingCheck.update { HeadingCheck(it.readings + (point to heading)) }
+            }
+        },
+        clearCheck = { mutableHeadingCheck.value = HeadingCheck() },
     )
     @Volatile private var generation = 0L
     private var session: Session? = null
@@ -196,7 +225,22 @@ class RoverZenohTelemetryViewModel @Inject constructor(
 
     fun clearEvents() = record { clearEvents() }
 
-    /** The only place that sends anything to the rover. Payloads carry the token; never log them. */
+    /** Sends calibration requests only. It shares [benchLock] so that commands keep their order. */
+    private fun calibrate(action: RoverCalibration.(Long) -> List<RoverBenchCommand>) {
+        synchronized(benchLock) {
+            val now = SystemClock.elapsedRealtime()
+            val active = synchronized(connectionLock) { session }
+            val sent = calibration.action(now).all { command ->
+                active != null && runCatching {
+                    active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow()
+                }.isSuccess
+            }
+            if (!sent) calibration.sessionClosed(now)
+            mutableCalibration.value = calibration.status(now)
+        }
+    }
+
+    /** The only place that sends drive commands to the rover. Payloads carry the token; never log them. */
     private fun bench(action: RoverBenchControl.(Long) -> List<RoverBenchCommand>) {
         synchronized(benchLock) {
             val now = SystemClock.elapsedRealtime()
@@ -214,7 +258,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         }
     }
 
-    /** E-stop may wait on a jammed link, so it is sent off the screen thread and outside [benchLock]. */
+    /** E-stop and its clear share this one queue, so they arrive in the order they were tapped. It may wait on a jammed link, so it runs off the screen thread and outside [benchLock]. */
     private fun sendStop(active: Session, command: RoverBenchCommand) {
         viewModelScope.launch(stopSender) {
             val sent = runCatching {
@@ -361,7 +405,9 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                         mutable.update { it.copy(certificatesNotSaved = true) }
                 }
                 launch {
-                    while (isActive && token == generation) { bench { now -> tick(now) }; delay(BENCH_TICK_MS) }
+                    while (isActive && token == generation) {
+                        bench { now -> tick(now) }; calibrate { now -> tick(now) }; delay(BENCH_TICK_MS)
+                    }
                 }
                 // Handled off the Zenoh callback thread because bench() can send while holding its lock.
                 launch {
@@ -370,6 +416,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                             if (!reply.ok && reply.requestId.startsWith(correctionPrefix)) correctionRefused = reply.reason
                             var ownReason: String? = null
                             bench { ownReason = ownReplyReason(reply); observeReply(reply); emptyList() }
+                            calibrate { ownReason = ownReason ?: ownReplyReason(reply); observeReply(reply); emptyList() }
                             record { reply(REPLY_KEY, bytes.size, reply, ownReason, SystemClock.elapsedRealtime()) }
                         }
                 }
@@ -424,6 +471,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                     record { accepted(TELEMETRY_KEY, bytes.size, fields, parsed, receivedAtMs) }
                     bench { now -> if (token == generation)
                         observe(RoverBenchReport.from(parsed, receivedAtMs), now) else emptyList() }
+                    calibrate { now -> if (token == generation) observe(parsed, receivedAtMs, now) else emptyList() }
                 }
             } catch (failure: Exception) {
                 lastTunnelDiagnostic = localTunnel?.diagnosticStage ?: "not_created"
@@ -434,7 +482,10 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                 samples.close()
                 replySamples.close()
                 // Stop and disarm while the session can still carry it. A newer session is left alone.
-                if (token == generation) bench { now -> sessionClosed(now) }
+                if (token == generation) {
+                    bench { now -> sessionClosed(now) }
+                    calibrate { now -> sessionClosed(now) }
+                }
                 runCatching { declared?.close() }
                 runCatching { replies?.close() }
                 runCatching { candidate?.close() }
@@ -465,6 +516,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
 
     private fun disconnectWithReason(reason: String) {
         bench { now -> sessionClosed(now) }
+        calibrate { now -> sessionClosed(now) }
         val (active, reservation) = synchronized(connectionLock) {
             generation++
             val current = Triple(subscriber, session, tunnel)

@@ -1,5 +1,27 @@
 # Current handover
 
+## 2026-12-25 — Phase 367 new rover commands
+
+- Done: Bench control can clear an E-stop (one 2 second hold), accepts a target before arming, pings every second while unlocked with app control, and shows `goal_state`, `dist_m`, `blocked_by` and `mission`. Built on `e379b92` (PR 5). See [Phase 367](phase-367-new-rover-commands.md).
+- Changed rule: the app may now send `estop:false`, at the owner's request. The tests that said "never clears" and "no ping without a target" were changed to match.
+- Verification: 352 JVM tests, 0 failures; lint 0 errors, 30 warnings; debug and device-test APKs build. Device tests were compiled, not run. The new parser test, the clear-button test and page drawings with sample values passed in a temporary Robolectric harness that is not in the repository.
+- Not built: mission upload, start, pause, resume, abort and get. The builder must answer [the questions](rover-mission-questions.md) first.
+- Broken or risky: never tried with the old or new rover software. The rover change goes live when the owner restarts the rover. Until this build is on the phone, the older app cannot clear an E-stop and does not ping in Manual, so the new software may disarm it after 3 seconds. An unknown fault name, mode or component makes the app refuse telemetry and lock.
+- Next: owner's push and phone install, then the rover restart, then a wheels-off check of E-stop, clear, arm and Go to point. The cleanup is now Phase 368.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-25 — Phase 366 compass calibration and direction check
+
+- Done: Vehicle configuration has a Calibration page. The direction check records north, east, south and west from `heading_deg` (`imu_heading_deg` on older rover software), shows the errors and sends nothing. Compass calibration (start, save, cancel) stays unavailable until the rover sends the `calibration` report in [the rover message](rover-calibration-message.md). See [Phase 366](phase-366-compass-calibration.md).
+- Changed guard: `SyntheticManualDriveTest` limited command keys to `RoverBenchControl.kt`. It now also allows `RoverCalibration.kt`, with `rover/v1/cmd/calibrate` as its only key.
+- Verification: 339 JVM tests; the first full run had one failure, that guard, which passes after the change. Lint 0 errors; debug and device-test APKs build. Device tests were compiled, not run. The parser checks and page drawings passed in a temporary Robolectric harness that is not in the repository.
+- After the guided steps were added: 345 JVM tests, 0 failures; lint 0 errors; both APKs build. The dials and position pictures were drawn with sample values only.
+- Phone: `aac5f51` was installed in place on 2026-12-25 and the page opened without a crash, with no rover connected. The owner then asked for a compass; `a645a19` with the phone compass was installed the same day and its reading was live and steady. The guided positions the owner then asked for were installed as `5554aca`; the page opens, but the steps were not run. The later change to `heading_deg` was approved for install; its result is not recorded here yet.
+- Rover (builder-reported, 2026-12-25): the heading now comes from accelerometer and gyro only. It is set once from the magnetometer at standstill, then from the GPS track at 0.50 m/s or more. The app never asks for more than 0.35 m/s, so app driving alone cannot trigger the GPS correction. The builder was asked to change this.
+- Broken or risky: the page was not used with the rover connected, the guided steps were never run with a rover, tilting a heavy rover can injure someone, the phone compass was not checked against a real one, and the builder has not agreed to the message. The heading failed the hand test on 2026-12-25 by about 30 degrees, so Go to point must not be used on the ground.
+- Next: owner's review, push and phone install; the builder adds the rover side. The cleanup is now Phase 367.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-24 — Bench test on build 313e451 (owner-reported)
 
 - Wheels off the ground: Forward from the app worked and stopped on release. An earlier app E-STOP latched on the rover.
