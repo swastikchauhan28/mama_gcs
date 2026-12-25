@@ -6,7 +6,7 @@ Date: 2026-12-25. Baseline `f1f9235`. Model: Claude Opus 5.6 (`claude-opus-5-6`)
 
 - Add one command, `cmd/calibrate` (`start`, `save`, `cancel`), and one page, **Vehicle configuration → Calibration**. The command does not move, arm or change the mode of the rover.
 - The rover has no such command yet. The app offers it only while telemetry carries a valid `calibration` report, so older rover software is never sent it. The proposed message is in [the rover message](rover-calibration-message.md); the builder has not agreed to it yet.
-- The direction check works with telemetry the rover already sends (`imu_heading_deg`) and sends nothing.
+- The direction check works with telemetry the rover already sends (`heading_deg`, the heading it steers by, or `imu_heading_deg` from older rover software) and sends nothing.
 - The accelerometer is calibrated in the same run as the compass, with guided positions (added the same day at the owner's request). The sensor learns both from the same movements and saves them together, so no second command is needed.
 - Not included: remote and motor calibration. The rover reports no stick channel values, and motor calibration would move the wheels.
 - Alternative: calibrate only on the Jetson. This needs no new command, but the owner cannot see progress or repeat it in the field.

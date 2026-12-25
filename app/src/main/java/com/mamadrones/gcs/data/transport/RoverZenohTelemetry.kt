@@ -18,8 +18,8 @@ data class RoverZenohTelemetry(
     val appLostInMode: Int? = null,
     /** Null when the rover software has no calibration support, or its report cannot be read. */
     val calibration: RoverCalibrationReport? = null,
-    /** Compass heading straight from the motion sensor, clockwise from north; null when missing or old. */
-    val imuHeadingDeg: Double? = null,
+    /** The heading the rover steers by, clockwise from north; null when the rover has none now. */
+    val headingDeg: Double? = null,
 ) {
     /**
      * The mode to judge faults by. A lost app disarms the rover, which then reports mode 0.
@@ -52,9 +52,9 @@ object RoverZenohTelemetryParser {
     )
 
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
-        CONTROL_OWNER_FIELD, "calibration", "imu_heading_deg")
+        CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg")
     /** Older rover software omits these. */
-    private val optionalFields = setOf(CONTROL_OWNER_FIELD, "calibration", "imu_heading_deg")
+    private val optionalFields = setOf(CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg")
     private val fieldName = Regex("[A-Za-z0-9_]{1,40}")
 
     // `mode_source` is only displayed, so any plain word is accepted. A fixed list hid all telemetry
@@ -164,7 +164,11 @@ object RoverZenohTelemetryParser {
             val owner = (root.opt(ownerField) as? String)?.takeIf { it in owners }
             RoverZenohTelemetry(base, source, components, owner,
                 calibration = calibration(root.optJSONObject("calibration")),
-                imuHeadingDeg = (root.opt("imu_heading_deg") as? Number)?.toDouble()?.takeIf { it in 0.0..360.0 })
+                // The rover may set its heading from a gyro, so the sensor's own value need not start at
+                // north. That value is used only for rover software without `heading_deg`; an empty
+                // `heading_deg` means that the rover has no heading yet.
+                headingDeg = (root.opt(if (root.has("heading_deg")) "heading_deg" else "imu_heading_deg") as? Number)
+                    ?.toDouble()?.takeIf { it in 0.0..360.0 })
         } catch (_: Exception) {
             null
         }

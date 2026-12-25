@@ -143,9 +143,11 @@ class RoverZenohTelemetryTest {
         fun parse(extra: String) = RoverZenohTelemetryParser.parse(sample.replaceFirst("{", "{$extra,").toByteArray())
         val running = parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2},"imu_heading_deg":329.57""")!!
         assertEquals(RoverCalibrationReport(RoverCalibrationPhase.RUNNING, 2), running.calibration)
-        assertEquals(329.57, running.imuHeadingDeg!!, 0.0)
+        assertEquals(329.57, running.headingDeg!!, 0.0)
         assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.calibration)
         assertNull(parse(""""calibration":{"sensor":"compass","state":"running","accuracy":7}""")!!.calibration!!.accuracy)
+        assertEquals(91.0, parse(""""heading_deg":91.0,"imu_heading_deg":12.0""")!!.headingDeg!!, 0.0)
+        assertNull("no heading yet", parse(""""heading_deg":null,"imu_heading_deg":12.0""")!!.headingDeg)
         val full = parse(""""calibration":{"sensor":"compass","state":"running","accuracy":2,"accel_accuracy":3,"accel":[0,0.1,9.8]}""")!!.calibration!!
         assertEquals(3, full.accelAccuracy)
         assertEquals(listOf(0.0, 0.1, 9.8), full.accel)
@@ -155,7 +157,7 @@ class RoverZenohTelemetryTest {
             val report = parse(bad)
             assertNotNull(bad, report)
             assertNull(bad, report!!.calibration)
-            assertNull(bad, report.imuHeadingDeg)
+            assertNull(bad, report.headingDeg)
         }
     }
 

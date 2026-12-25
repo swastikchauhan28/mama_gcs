@@ -176,7 +176,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         cancel = { token -> calibrate { now -> cancel(token, now) } },
         leave = { calibrate { now -> leave(now) } },
         record = { point ->
-            freshReport()?.imuHeadingDeg?.let { heading ->
+            freshReport()?.headingDeg?.let { heading ->
                 mutableHeadingCheck.update { HeadingCheck(it.readings + (point to heading)) }
             }
         },

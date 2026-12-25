@@ -53,7 +53,7 @@ fun VehicleCalibrationScreen(state: RoverZenohUiState, status: RoverCalibrationS
     ScreenHeader("Calibration", if (report == null) "No live report. Connect the rover to calibrate or check it."
         else "Sensor calibration and direction check. Keep motor power off for both.")
     SensorCalibrationCard(report != null, status, token, { token = it }, phone, actions)
-    DirectionCheckCard(report?.imuHeadingDeg, report != null,
+    DirectionCheckCard(report?.headingDeg, report != null,
         status.phase == RoverCalibrationPhase.RUNNING || status.phase == RoverCalibrationPhase.SAVING, check, phone, actions)
 }
 
