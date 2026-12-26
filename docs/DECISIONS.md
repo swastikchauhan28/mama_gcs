@@ -2198,3 +2198,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-370-01: Heading drive from the app, and ground use of Drive
 
 - 2026-12-26. The owner supplied the `set_heading` messages so that the app can send them. The drive only works on the ground, so the unlock confirmation now accepts a clear area instead of wheels off the ground. Alternative: set the heading with the remote only. Details: [Phase 370](phase-370-set-heading.md).
+
+## D-371-01: Distance travelled is added up from GPS in the app
+
+- 2026-12-26. The owner asked to see how far the rover travels in Go to point. The rover reports only the distance left. Alternative: start distance minus distance left, which is wrong off a straight line. Details: [Phase 371](phase-371-distance-travelled.md).

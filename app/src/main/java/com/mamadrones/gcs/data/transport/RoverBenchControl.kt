@@ -136,6 +136,8 @@ data class RoverBenchStatus(
     val goBlock: String? = "",
     /** Why the heading drive may not start now; null when it may. */
     val headingBlock: String? = "",
+    /** Metres driven for the current or last target, measured by GPS. Null when not measured. Display only. */
+    val travelledM: Double? = null,
 ) {
     val canDrive: Boolean get() = unlocked && driveBlock == null
     val canUnlock: Boolean get() = linkBlock == null || reportedAuto
@@ -199,6 +201,10 @@ internal class RoverBenchControl(
     private var headingSentAtMs = 0L
     private var headingStopAtMs: Long? = null
 
+    // Display only. The last target's distance is kept after it ends, until the next target is sent.
+    private var travelled: Double? = null
+    private var travelFrom: RoverBenchReport? = null
+
     private var autoSpeed: Double? = null
     private var speedAsked = false
     private var speedRequest: SpeedRequest? = null
@@ -258,6 +264,7 @@ internal class RoverBenchControl(
             headingBlock = headingDriveBlock(nowMs),
             speedPending = speedRequest != null,
             canSetSpeed = unlocked && link == null && speedRequest == null,
+            travelledM = travelled,
         )
     }
 
@@ -310,6 +317,7 @@ internal class RoverBenchControl(
         } else if (armSent == null && !value.armed) {
             armedHere = false
         }
+        measureTravel(value)
         val commands = checkLink(nowMs).toMutableList()
         val held = token
         if (goalBeforeArm && goal != Goal.NONE) {
@@ -552,6 +560,8 @@ internal class RoverBenchControl(
         goalRequestId = "$requestPrefix-$sequence"
         goalStepAtMs = nowMs
         refusal = null
+        travelled = null
+        travelFrom = null
         message = "Target sent. Waiting for the rover to accept it."
         return listOf(sent)
     }
@@ -984,6 +994,27 @@ internal class RoverBenchControl(
             else "The rover has the target. Tap Arm to start: the wheels will turn."
     }
 
+    /**
+     * Adds up the GPS track of a target while the rover is armed in guided mode. A position counts only
+     * once it is clearly away from the last counted one, because GPS noise would otherwise add distance
+     * while the rover stands still. Positions without RTK are too coarse and are skipped.
+     */
+    private fun measureTravel(value: RoverBenchReport) {
+        if (goal == Goal.NONE || forMission || value.rtk < RTK_FLOAT) return
+        if (value.latitude == 0.0 && value.longitude == 0.0) return
+        val from = travelFrom
+        if (from == null || !value.armed || value.mode != MODE_GUIDED) {
+            travelFrom = value
+            return
+        }
+        val step = metres(from.latitude, from.longitude, value.latitude, value.longitude)
+        val clear = if (minOf(from.rtk, value.rtk) >= RTK_FIXED) FIXED_STEP_M else FLOAT_STEP_M
+        if (step >= clear) {
+            travelled = (travelled ?: 0.0) + step
+            travelFrom = value
+        } else if (travelled == null) travelled = 0.0
+    }
+
     private fun metres(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Double {
         val north = (toLat - fromLat) * METRES_PER_DEGREE
         val east = (toLon - fromLon) * METRES_PER_DEGREE * cos(Math.toRadians(fromLat))
@@ -1075,6 +1106,10 @@ internal class RoverBenchControl(
         const val GOAL_ARRIVED = "arrived"
         /** An app limit, so that a forgotten target cannot start on a much later arm. */
         const val RTK_FIXED = 3
+        const val RTK_FLOAT = 2
+        /** Chosen above the usual noise of each fix, not measured on this rover. */
+        const val FIXED_STEP_M = 0.1
+        const val FLOAT_STEP_M = 0.5
         const val GPS_HEADING = "gps_cog+gyro"
         const val UPLOAD_CONFIRM_MS = 15_000L
         const val STOP_CONFIRM_MS = 2_000L

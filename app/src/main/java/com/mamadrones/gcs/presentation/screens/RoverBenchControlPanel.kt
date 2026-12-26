@@ -102,6 +102,12 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("bench-refusal"))
             }
             status.progress?.let { RoverProgressLines(it) }
+            // Outside the unlocked part, so that it can still be read after the rover is disarmed.
+            status.travelledM?.let {
+                Text((if (status.goalRunning && !status.forMission) "Travelled: about %.1f m"
+                    else "Last Go to point: travelled about %.1f m").format(Locale.ROOT, it),
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("bench-travelled"))
+            }
             if (!status.unlocked) {
                 status.linkBlock?.takeUnless { status.reportedAuto }?.let {
                     Text("Cannot unlock: ${it.text}.", color = MaterialTheme.colorScheme.error,

@@ -211,6 +211,45 @@ class RoverBenchControlTest {
         assertEquals("the remote may be driving", 0, auto.rover.pings())
     }
 
+    /** Moves the rover north in 0.05 m steps, one per report. */
+    private fun Bench.moveNorth(metres: Double) = repeat(Math.round(metres / 0.05).toInt()) {
+        rover.lat += 0.05 / 111_320.0
+        run(200)
+    }
+
+    @Test fun travelledDistanceCountsOnlyTheDriveToTheTargetAndIsKeptAfterwards() {
+        val bench = Bench().armed()
+        bench.moveNorth(1.0)
+        assertEquals(null, bench.status().travelledM)
+        bench.goTo(bench.rover.lat + 0.0001); bench.accept(); bench.run(600)
+        assertEquals(0.0, bench.status().travelledM!!, 0.0)
+        bench.moveNorth(3.0)
+        // Driving back adds to it: this is distance driven, not distance from the start.
+        bench.rover.lat -= 1.0 / 111_320.0; bench.run(200)
+        assertEquals(4.0, bench.status().travelledM!!, 0.11)
+        bench.rover.receive(bench.control.disarm(bench.rover.now)); bench.run(600)
+        val total = bench.status().travelledM!!
+        bench.moveNorth(1.0)
+        assertEquals("nothing is added after the target ends", total, bench.status().travelledM!!, 0.0)
+        bench.rover.receive(bench.control.arm(bench.rover.now)); bench.run(400)
+        bench.rover.receive(bench.control.manualMode(bench.rover.now)); bench.run(400)
+        bench.goTo(bench.rover.lat)
+        assertEquals("a new target starts again", null, bench.status().travelledM)
+    }
+
+    @Test fun gpsNoiseAndPositionsWithoutRtkAddNoDistance() {
+        for ((rtk, noise) in listOf(3 to 0.04, 2 to 0.2)) {
+            val bench = Bench().armed().apply { rover.rtk = rtk }
+            bench.goTo(); bench.accept(); bench.run(600)
+            val lat = bench.rover.lat
+            repeat(50) { bench.rover.lat = lat + (if (it % 2 == 0) noise else -noise) / 111_320.0; bench.run(200) }
+            assertEquals(0.0, bench.status().travelledM!!, 0.0)
+        }
+        val coarse = Bench().armed().apply { rover.rtk = 1 }
+        coarse.goTo(); coarse.accept(); coarse.run(600); coarse.moveNorth(2.0)
+        assertEquals("not measured is not zero", null, coarse.status().travelledM)
+    }
+
     private fun Bench.acceptMode(ok: Boolean = true) {
         val id = Regex("\"req_id\":\"([^\"]+)\"")
             .find(rover.log.last { it.key == "rover/v1/cmd/set_mode" }.payload)!!.groupValues[1]
