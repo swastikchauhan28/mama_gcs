@@ -208,7 +208,7 @@ fun StationShell(
                                             .testTag("category-${page.route}"))
                                 }
                             }
-                        } else Text("Local plan · Not uploaded to rover",
+                        } else Text("Local plan · Upload it on Drive",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

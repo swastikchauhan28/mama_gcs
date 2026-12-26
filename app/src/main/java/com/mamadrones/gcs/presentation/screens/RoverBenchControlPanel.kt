@@ -23,6 +23,8 @@ import com.mamadrones.gcs.data.transport.BENCH_MAX_SPEED_MPS
 import com.mamadrones.gcs.data.transport.BENCH_MAX_TURN_RADPS
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.data.transport.RoverProgress
+import com.mamadrones.gcs.data.transport.RoverPoint
+import com.mamadrones.gcs.data.transport.roverReasonWords
 import com.mamadrones.gcs.data.transport.roverWords
 import java.util.Locale
 
@@ -43,13 +45,21 @@ data class RoverBenchActions(
     val disarm: () -> Unit = {},
     val manualMode: () -> Unit = {},
     val goTo: (latitude: Double, longitude: Double, speedMps: Double) -> Unit = { _, _, _ -> },
+    val uploadMission: (points: List<RoverPoint>, speedMps: Double) -> Unit = { _, _ -> },
+    val checkMission: () -> Unit = {},
+    val setUpMission: () -> Unit = {},
+    val startMission: () -> Unit = {},
+    val resumeMission: () -> Unit = {},
+    val pauseMission: () -> Unit = {},
+    val abortMission: () -> Unit = {},
     val hold: (id: String, forwardMps: Double, turnRadps: Double) -> Unit = { _, _, _ -> },
     val release: (id: String) -> Unit = {},
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions, modifier: Modifier = Modifier) {
+fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions, modifier: Modifier = Modifier,
+    planName: String = "", planPoints: List<RoverPoint> = emptyList()) {
     val currentActions by rememberUpdatedState(actions)
     val owner = LocalLifecycleOwner.current
     // Plain remember on purpose: the token and confirmation must not survive leaving this screen.
@@ -119,7 +129,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                         Modifier.heightIn(min = 48.dp).testTag("bench-take-control"),
                         enabled = status.canTakeControl) { Text("Take app control") }
                     OutlinedButton(actions.arm, Modifier.heightIn(min = 48.dp).testTag("bench-arm"),
-                        enabled = status.canArm) { Text(if (status.targetReady) "Arm and start" else "Arm") }
+                        enabled = status.canArm) { Text(if (status.targetReady && !status.forMission) "Arm and start" else "Arm") }
                     OutlinedButton(actions.manualMode, Modifier.heightIn(min = 48.dp).testTag("bench-manual"),
                         enabled = !status.reportedManual) { Text("Manual mode") }
                     OutlinedButton(actions.lock, Modifier.heightIn(min = 48.dp).testTag("bench-lock")) { Text("Lock") }
@@ -175,6 +185,8 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                         Text("Stop (disarm)")
                     }
                 }
+                HorizontalDivider()
+                MissionControls(status, actions, planName, planPoints, forward)
             }
             Text("E-STOP here depends on Wi-Fi. In an emergency use the R12 E-stop or cut motor power.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,16 +198,70 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
 @Composable
 private fun RoverProgressLines(progress: RoverProgress) {
     val style = MaterialTheme.typography.bodyMedium
+    val running = progress.mission?.state == "running"
     if (progress.blockedBy.isNotEmpty())
-        Text("The rover will not move: ${progress.blockedBy.joinToString(transform = ::roverWords)}",
-            color = MaterialTheme.colorScheme.error, style = style, modifier = Modifier.testTag("bench-blocked-by"))
-    val target = listOfNotNull(progress.goalState?.let(::roverWords),
-        progress.distanceM?.let { "%.1f m left".format(Locale.ROOT, it) })
-    if (target.isNotEmpty()) Text("Target: ${target.joinToString()}", style = style,
-        modifier = Modifier.testTag("bench-goal-state"))
-    if (progress.mission.isNotEmpty())
-        Text("Mission: ${progress.mission.joinToString { (name, value) -> "${name.replace('_', ' ')} $value" }}",
-            style = style, modifier = Modifier.testTag("bench-mission"))
+        Text("Self-driving is blocked: ${progress.blockedBy.joinToString(transform = ::roverReasonWords)}." +
+            // The rover resumes by itself if the cause goes away within 30 seconds.
+            if (running) " The mission is still running: the rover can move again without a tap." else "",
+            color = if (running) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = style, modifier = Modifier.testTag("bench-blocked-by"))
+    if (progress.goalState == "active" || progress.goalState == "arrived")
+        Text(listOfNotNull("Target: ${roverWords(progress.goalState)}",
+            progress.distanceM?.let { "%.1f m left".format(Locale.ROOT, it) }).joinToString(),
+            style = style, modifier = Modifier.testTag("bench-goal-state"))
+    progress.mission?.takeIf { it.state != "none" }?.let { mission ->
+        Text(listOfNotNull(
+            "Mission: ${roverReasonWords(mission.state ?: "not readable")}" +
+                mission.reason?.takeIf { it.isNotEmpty() }?.let { " (${roverReasonWords(it)})" }.orEmpty(),
+            if (mission.waypoint != null && mission.total != null) "point ${mission.waypoint} of ${mission.total}" else null,
+            mission.toWaypointM?.let { "%.1f m to the point".format(Locale.ROOT, it) },
+            mission.leftM?.let { "%.1f m left".format(Locale.ROOT, it) },
+        ).joinToString(), style = style, modifier = Modifier.testTag("bench-mission"))
+    }
+}
+
+/** Upload, guided mode, arm and start are separate steps, in the order the rover needs. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MissionControls(status: RoverBenchStatus, actions: RoverBenchActions, planName: String,
+    points: List<RoverPoint>, speedMps: Double) {
+    val small = MaterialTheme.typography.bodySmall
+    val button = Modifier.heightIn(min = 48.dp)
+    val upload by rememberUpdatedState { actions.uploadMission(points, speedMps) }
+    Text("Mission (wheels up)", style = MaterialTheme.typography.titleSmall)
+    Text("Plan: ${planName.ifEmpty { "none" }}, ${points.size} points. The speed slider above also sets the mission speed. " +
+        "Keep this page open: leaving it disarms the rover and pauses the mission. It does not avoid obstacles " +
+        "without its depth camera.", style = small)
+    status.storedMission?.let {
+        Text("Stored on the rover: ${it.points} points" +
+            it.speedMps?.let { speed -> ", %.2f m/s".format(Locale.ROOT, speed) }.orEmpty(),
+            style = small, modifier = Modifier.testTag("bench-mission-stored"))
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ upload() }, button.testTag("bench-mission-upload"),
+            enabled = status.missionUploadBlock == null && points.isNotEmpty()) { Text("1. Upload plan") }
+        OutlinedButton(actions.setUpMission, button.testTag("bench-mission-guided"),
+            enabled = status.missionSetUpBlock == null) { Text("2. Set guided mode") }
+        OutlinedButton(actions.arm, button.testTag("bench-mission-arm"),
+            enabled = status.targetReady && status.forMission && status.canArm) { Text("3. Arm") }
+        OutlinedButton(actions.checkMission, button.testTag("bench-mission-check")) { Text("Check stored mission") }
+    }
+    val paused = status.progress?.mission?.state == "paused"
+    // Separate call sites, so that a held finger cannot carry over from one to the other.
+    if (paused) HoldToConfirm("4. Hold 2 seconds to resume", "bench-mission-resume",
+        enabled = status.missionResumeBlock == null) { actions.resumeMission() }
+    else HoldToConfirm("4. Hold 2 seconds to start from point 1", "bench-mission-start",
+        enabled = status.missionStartBlock == null) { actions.startMission() }
+    // The next step's own reason; the other steps are waiting for it.
+    (if (status.forMission) (if (paused) status.missionResumeBlock else status.missionStartBlock) else status.missionSetUpBlock)
+        ?.takeIf { it.isNotEmpty() && status.progress?.mission?.state != "running" }?.let {
+            Text("Next step: $it", style = small, modifier = Modifier.testTag("bench-mission-blocker"))
+        }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(actions.pauseMission, button.testTag("bench-mission-pause")) { Text("Pause") }
+        Button(actions.abortMission, button.testTag("bench-mission-abort")) { Text("Abort") }
+        Button(actions.disarm, button.testTag("bench-mission-disarm")) { Text("Stop (disarm)") }
+    }
 }
 
 @Composable

@@ -9,17 +9,30 @@ import org.json.JSONObject
 /** Component values are cached reports from the bridge, without a source-health timestamp. */
 data class RoverComponentReport(val values: Map<String, String>)
 
+/** The rover's own report of its stored mission. A null part is missing or unreadable. */
+data class RoverMissionReport(
+    val id: String? = null,
+    /** none, ready, running, paused, complete or aborted; other words are shown as reported. */
+    val state: String? = null,
+    val reason: String? = null,
+    val waypoint: Int? = null,
+    val total: Int? = null,
+    val toWaypointM: Double? = null,
+    val leftM: Double? = null,
+)
+
 /**
- * What the rover says about the target or mission it drives itself. Every part is optional and shown
- * as reported: older rover software sends none of it, and unreadable parts must not hide telemetry.
+ * What the rover says about the target or mission it drives itself. Every part is optional: older
+ * rover software sends none of it, and unreadable parts must not hide telemetry.
  */
 data class RoverProgress(
     val goalState: String? = null,
     val distanceM: Double? = null,
-    /** Why the rover does not move, in its own words. */
+    /** Why the rover does not drive itself. `no_goal` is normal and left out. */
     val blockedBy: List<String> = emptyList(),
-    /** Name and value of each plain part of the rover's `mission` report. */
-    val mission: List<Pair<String, String>> = emptyList(),
+    /** Null when the rover's navigator is not running. */
+    val mission: RoverMissionReport? = null,
+    val speedSetMps: Double? = null,
 )
 
 data class RoverZenohTelemetry(
@@ -68,7 +81,7 @@ object RoverZenohTelemetryParser {
     )
 
     /** Reported since the rover's mission software of 2026-12-25. */
-    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m")
+    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m", "speed_set_mps")
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
         CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg") + progressFields
     /** Older rover software omits these. */
@@ -158,32 +171,25 @@ object RoverZenohTelemetryParser {
 
     private val reportedText = Regex("[A-Za-z0-9 _.,:;()'/=<>+-]{1,80}")
 
-    /** Coordinates are left out, as everywhere else in displayed messages. */
     private fun progress(root: JSONObject): RoverProgress? {
         if (progressFields.none(root::has)) return null
         fun text(value: Any?) = (value as? String)?.trim()?.takeIf(reportedText::matches)
+        fun metres(value: Any?) = (value as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 }
         val blocked = when (val value = root.opt("blocked_by")) {
             is String -> listOf(value)
-            is JSONArray -> (0 until minOf(value.length(), 8)).map(value::opt)
+            is JSONArray -> (0 until minOf(value.length(), 16)).map(value::opt)
             else -> emptyList()
-        }.filterNot { it is String && (it.isBlank() || it.equals("none", ignoreCase = true)) }
+        }.filterNot { it is String && (it.isBlank() || it == "none" || it == "no_goal") }
             // An unreadable reason is still a reason.
             .map { text(it) ?: "a reason the app cannot show" }
-        val mission = when (val value = root.opt("mission")) {
-            is String -> listOfNotNull(text(value)?.let { "state" to it })
-            is JSONObject -> value.keys().asSequence().filter { fieldName.matches(it) && it !in setOf("lat", "lon") }.sorted()
-                .mapNotNull { name ->
-                    when (val part = value.opt(name)) {
-                        is Number, is Boolean -> name to part.toString().take(20)
-                        else -> text(part)?.let { name to it }
-                    }
-                }.take(8).toList()
-            else -> emptyList()
+        val mission = root.optJSONObject("mission")?.let { raw ->
+            fun count(name: String) = (raw.opt(name) as? Number)?.toDouble()
+                ?.takeIf { it in 0.0..100_000.0 && it == it.toInt().toDouble() }?.toInt()
+            RoverMissionReport(text(raw.opt("id")), text(raw.opt("state")), text(raw.opt("reason")),
+                count("wp"), count("total"), metres(raw.opt("dist_to_wp_m")), metres(raw.opt("dist_left_m")))
         }
-        return RoverProgress(
-            goalState = (root.opt("goal_state") as? String)?.takeIf(fieldName::matches),
-            distanceM = (root.opt("dist_m") as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 },
-            blockedBy = blocked, mission = mission)
+        return RoverProgress((root.opt("goal_state") as? String)?.takeIf(fieldName::matches),
+            metres(root.opt("dist_m")), blocked, mission, metres(root.opt("speed_set_mps")))
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
@@ -225,22 +231,38 @@ object RoverZenohTelemetryParser {
 }
 
 /** One reply on `rover/v1/ack`. A reply is receipt only; telemetry still decides every state. */
-data class RoverCommandReply(val requestId: String, val command: String, val ok: Boolean, val reason: String)
+data class RoverCommandReply(val requestId: String, val command: String, val ok: Boolean, val reason: String,
+    /** Set only by a reply to `mission` `get`. */
+    val plan: RoverMissionPlan? = null)
+
+/** The mission stored on the rover, as far as the app must check it. */
+data class RoverMissionPlan(val id: String, val points: Int, val speedMps: Double?)
 
 object RoverCommandReplyParser {
+    /** A stored plan of 500 waypoints takes about 18 KB. */
+    const val MAX_BYTES = 65_536
+    const val UNAUTHORIZED = "unauthorized"
     private val plainText = Regex("[^A-Za-z0-9 _.,:;()'/=<>+-]")
 
     fun parse(payload: ByteArray): RoverCommandReply? {
-        if (payload.isEmpty() || payload.size > 1024) return null
+        if (payload.isEmpty() || payload.size > MAX_BYTES) return null
         return try {
             val root = JSONObject(String(payload, StandardCharsets.UTF_8))
-            val id = root.opt("req_id") as? String ?: return null
-            val command = root.opt("ack") as? String ?: return null
+            // A wrong token is answered without a command name, and perhaps without the request ID.
+            val unauthorized = root.opt("error") == UNAUTHORIZED
+            val id = root.opt("req_id") as? String ?: if (unauthorized) "" else return null
+            val command = root.opt("ack") as? String ?: if (unauthorized) "request" else return null
             val ok = root.opt("ok") as? Boolean ?: return null
             val text = listOf("msg", "error", "reason").mapNotNull { root.opt(it) as? String }.joinToString(": ")
             RoverCommandReply(id.take(64), command.replace(plainText, "").take(32), ok,
-                text.replace(plainText, " ").trim().take(160).ifEmpty { "no reason given" })
+                text.replace(plainText, " ").trim().take(160).ifEmpty { "no reason given" }, plan(root.optJSONObject("plan")))
         } catch (_: Exception) { null }
+    }
+
+    private fun plan(raw: JSONObject?): RoverMissionPlan? {
+        val id = (raw?.opt("id") as? String)?.takeIf { it.isNotEmpty() && it.length <= 80 } ?: return null
+        val points = raw.optJSONArray("waypoints")?.length() ?: return null
+        return RoverMissionPlan(id, points, (raw.opt("speed") as? Number)?.toDouble())
     }
 }
 

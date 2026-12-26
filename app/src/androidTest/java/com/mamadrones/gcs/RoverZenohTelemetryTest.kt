@@ -19,6 +19,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mamadrones.gcs.data.transport.RoverCalibrationPhase
 import com.mamadrones.gcs.data.transport.RoverCalibrationReport
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
+import com.mamadrones.gcs.data.transport.RoverCommandReply
+import com.mamadrones.gcs.data.transport.RoverCommandReplyParser
+import com.mamadrones.gcs.data.transport.RoverMissionPlan
+import com.mamadrones.gcs.data.transport.RoverMissionReport
 import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
@@ -140,21 +144,39 @@ class RoverZenohTelemetryTest {
         assertNull(RoverZenohTelemetryParser.parse(withoutHealth.toByteArray())!!.components)
     }
 
+    /** The builder's own examples from 2026-12-26, blocked by a lost RTK fix in the second form. */
+    private val missionSample = """{"seq":46,"ts":1798267373.844,"mode":4,"armed":true,"estop":false,"mode_source":"zenoh_remote","mode_reason":"armed","control_owner":"app_only","last_req_id":"r4","app_ok":true,"faults":["DEPTH_UNHEALTHY"],"gps":{"lat":12.0,"lon":77.0000098,"rtk":3},"vel_mps":0.0,"heading_deg":90.0,"heading_source":"gps_cog+gyro","heading_drive":{"state":"idle","reason":"","dist_m":0.0,"target_m":2.0},"speed_set_mps":0.35,"gps_speed_mps":null,"imu_heading_deg":90.0,"target_bearing_deg":90.0,"heading_err_deg":0.0,"dist_m":1.971,"goal_state":"none","blocked_by":[],"mission":{"id":"field-1","state":"running","reason":"","wp":1,"total":2,"reached":0,"dist_to_wp_m":1.97,"dist_left_m":7.0,"off_path_m":0.0,"on_link_loss":"stop"},"calibration":{"sensor":"compass","state":"idle","accuracy":null},"components":{"overall":"DEGRADED","imu":"OK","gps":"RTK_FIXED","sbus":"OK","esp32":"OK","depth_cam":"DISCONNECTED","ekf":"DISCONNECTED"}}"""
+
+    @Test fun missionTelemetryFromTheBuilderIsRead() {
+        fun parse(json: String) = RoverZenohTelemetryParser.parse(json.toByteArray())
+        assertEquals(RoverProgress("none", 1.971, emptyList(),
+            RoverMissionReport("field-1", "running", null, 1, 2, 1.97, 7.0), 0.35), parse(missionSample)!!.progress)
+        val blocked = parse(missionSample.replace("\"blocked_by\":[]", "\"blocked_by\":[\"rtk_below_minimum\",\"no_goal\",\"new reason\"]")
+            .replace("\"dist_m\":1.971", "\"dist_m\":null").replace("\"DEPTH_UNHEALTHY\"", "\"ESP32_DISCONNECTED\""))!!
+        assertEquals(listOf("rtk_below_minimum", "new reason"), blocked.progress!!.blockedBy)
+        assertNull(blocked.progress!!.distanceM)
+        assertEquals(listOf("ESP32_DISCONNECTED"), blocked.base.faults)
+    }
+
     @Test fun progressFieldsAreOptionalAndNeverHideTelemetry() {
         fun parse(extra: String) = RoverZenohTelemetryParser.parse(sample.replaceFirst("{", "{$extra,").toByteArray())
         assertNull(RoverZenohTelemetryParser.parse(sample.toByteArray())!!.progress)
-        val full = parse(""""goal_state":"active","dist_m":3.25,"blocked_by":["NO_HEADING","rtk below float"],"mission":{"state":"running","index":2,"total":5,"lat":1.0,"points":[1,2]}""")!!.progress!!
-        assertEquals("active", full.goalState)
-        assertEquals(3.25, full.distanceM!!, 0.0)
-        assertEquals(listOf("NO_HEADING", "rtk below float"), full.blockedBy)
-        assertEquals(listOf("index" to "2", "state" to "running", "total" to "5"), full.mission)
-        assertEquals(listOf("not armed"), parse(""""blocked_by":"not armed"""")!!.progress!!.blockedBy)
-        for (clear in listOf("null", "\"\"", "\"none\"", "[]"))
-            assertEquals(clear, emptyList<String>(), parse(""""blocked_by":$clear""")!!.progress!!.blockedBy)
         assertEquals("an unreadable reason must not look like no reason", 1,
             parse(""""blocked_by":[{"a":1}]""")!!.progress!!.blockedBy.size)
         for (bad in listOf(""""goal_state":7""", """"dist_m":-1""", """"dist_m":"far"""", """"mission":null""", """"mission":[1]"""))
             assertEquals(bad, RoverProgress(), parse(bad)!!.progress)
+        assertEquals(RoverMissionReport(), parse(""""mission":{"id":7,"state":null,"wp":1.5}""")!!.progress!!.mission)
+    }
+
+    @Test fun missionRepliesFromTheBuilderAreRead() {
+        fun parse(json: String) = RoverCommandReplyParser.parse(json.toByteArray())
+        val stored = parse("""{"ack":"mission","action":"upload","ok":true,"msg":"Mission stored: 2 waypoints","mission":{"id":"field-1","state":"ready","reason":"","wp":1,"total":2,"reached":0,"dist_to_wp_m":null},"req_id":"r1"}""")!!
+        assertEquals(RoverCommandReply("r1", "mission", true, "Mission stored: 2 waypoints"), stored)
+        val points = (1..500).joinToString(",") { """{"lat":12.0000449,"lon":77.0000276}""" }
+        val plan = parse("""{"ack":"mission","action":"get","ok":true,"msg":"","plan":{"id":"field-1","waypoints":[$points],"speed":0.35,"rtk_fixed":true,"on_link_loss":"stop"},"req_id":"r6"}""")!!
+        assertEquals(RoverMissionPlan("field-1", 500, 0.35), plan.plan)
+        assertEquals("", parse("""{"ok":false,"error":"unauthorized"}""")!!.requestId)
+        assertNull("other replies need a command and an ID", parse("""{"ok":false,"error":"busy"}"""))
     }
 
     @Test fun calibrationReportIsOptionalAndNeverHidesTelemetry() {

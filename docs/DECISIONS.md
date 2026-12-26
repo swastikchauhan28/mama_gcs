@@ -2186,3 +2186,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-367-01: The app may clear an E-stop, and a target may be set before arming
 
 - 2026-12-25. The owner asked for both after the rover software changed: disarm no longer clears an E-stop, and the builder's order after a stop is clear, goal, mode, arm. This replaces the rule that the app never clears a stop. Clearing is one deliberate hold, never automatic and never retried. Mission commands were not guessed. Details and limits: [Phase 367](phase-367-new-rover-commands.md).
+
+## D-368-01: Missions as separate, confirmed steps
+
+- 2026-12-26. The owner asked for missions and relayed the builder's message format. Upload, guided mode, arm and start stay separate operator steps, and only a mission this session uploaded or read back may move. Alternative: one button for everything, which would arm and drive on a single tap. Details: [Phase 368](phase-368-missions.md).

@@ -595,7 +595,7 @@ fun MissionScreen(
                             "Route structure" to "LOCAL CHECKS PASSED",
                             "Outline containment" to if (plan.draft.keepInFence.isEmpty()) "NOT CHECKED · NO OUTLINE" else "LOCAL CHECK PASSED",
                         ) else issues.mapIndexed { index, issue -> "Fix ${index + 1}" to issue.message },
-                        note = "This is a local drafting check. Vehicle mission settings, Cube acceptance, turns, obstacles and execution safety are not checked. Mission upload is unavailable.",
+                        note = "This is a local drafting check. Vehicle mission settings, Cube acceptance, turns, obstacles and execution safety are not checked.",
                     ), Modifier.testTag("mission-route-readiness"))
                     if (issues.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -774,7 +774,7 @@ fun MissionScreen(
                 }
                 item {
                     HorizontalDivider()
-                    Text("Onboard mission: unknown. Drafts are stored only on this device. Upload, download and execution are unavailable.", style = MaterialTheme.typography.bodySmall)
+                    Text("Drafts are stored only on this device. To send this plan to the rover and run it, use Mission on the Drive page. The rover ignores the keep-in outline.", style = MaterialTheme.typography.bodySmall)
                     UnavailableActions("Upload", "Download", "Start mission", "Pause", "Resume")
                 }
             }

@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-26 — Phase 368 missions
+
+- Done: Drive can upload the current plan and start, pause, resume, abort and read back a mission. `ESP32_DISCONNECTED` no longer makes the app refuse telemetry. See [Phase 368](phase-368-missions.md).
+- Phone: Phase 367 (`ddc47ad`) was installed in place on 2026-12-25 and Drive opened; it was not tried with the rover. Phase 368 is not installed yet. PRs 5 and 6 are in `main`.
+- Verification: 360 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The parser tests with the builder's examples, the start-button test and a page drawing passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover. The Phase 367 app on the phone refuses all telemetry and locks Drive while the ESP32 is disconnected; E-STOP can still be sent. A running mission can continue by itself after a short GPS loss. There is no obstacle sensing.
+- Next: the builder sends the `set_heading` message; phone install; then a wheels-off check. The cleanup is now Phase 369.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-25 — Phase 367 new rover commands
 
 - Done: Bench control can clear an E-stop (one 2 second hold), accepts a target before arming, pings every second while unlocked with app control, and shows `goal_state`, `dist_m`, `blocked_by` and `mission`. Built on `e379b92` (PR 5). See [Phase 367](phase-367-new-rover-commands.md).

@@ -156,6 +156,13 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         disarm = { bench { now -> disarm(now) } },
         manualMode = { bench { now -> manualMode(now) } },
         goTo = { latitude, longitude, speed -> bench { now -> goTo(latitude, longitude, speed, now) } },
+        uploadMission = { points, speed -> bench { now -> uploadMission(points, speed, now) } },
+        checkMission = { bench { now -> checkMission(now) } },
+        setUpMission = { bench { now -> setUpMission(now) } },
+        startMission = { bench { now -> startMission(now) } },
+        resumeMission = { bench { now -> resumeMission(now) } },
+        pauseMission = { bench { now -> pauseMission(now) } },
+        abortMission = { bench { now -> abortMission(now) } },
         hold = { id, forward, turn -> bench { hold(id, forward, turn); emptyList() } },
         release = { id -> bench { release(id) } },
     )
@@ -389,7 +396,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                 // Receive only. Missing replies must not affect telemetry, so a failure is ignored.
                 replies = runCatching {
                     active.declareSubscriber(KeyExpr.tryFrom(REPLY_KEY).getOrThrow(), callback = { sample ->
-                        runCatching { sample.payload.toBytes() }.onSuccess { if (it.size <= 1024) replySamples.trySend(it) }
+                        runCatching { sample.payload.toBytes() }.onSuccess { if (it.size <= RoverCommandReplyParser.MAX_BYTES) replySamples.trySend(it) }
                         Unit
                     }).getOrThrow()
                 }.getOrNull()

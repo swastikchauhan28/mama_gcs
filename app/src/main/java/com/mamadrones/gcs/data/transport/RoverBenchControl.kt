@@ -15,6 +15,12 @@ const val BENCH_MIN_GOAL_SPEED_MPS = 0.10
 /** An app limit against mistyped targets, not a rover-approved value. */
 const val BENCH_MAX_GOAL_M = 50.0
 
+/** Rover limits, builder-reported 2026-12-26. */
+const val MISSION_MAX_POINTS = 500
+const val MISSION_MAX_LEG_M = 1_000.0
+
+data class RoverPoint(val latitude: Double, val longitude: Double)
+
 /** [toString] leaves out the payload because it carries the command token. */
 /** [urgent] is for E-stop only: sent at the highest priority and never dropped for congestion. */
 internal class RoverBenchCommand(val key: String, val payload: String, val urgent: Boolean = false) {
@@ -51,7 +57,7 @@ internal data class RoverBenchReport(
             // Any one of these stop indications is enough to block.
             estop = report.base.estop || report.base.mode == 255 ||
                 report.base.faults.any { it == "ESTOP_ACTIVE" || it == "ESP32_USB_LOST_LATCHED" },
-            esp32Ok = report.components?.values?.get("esp32") == "OK",
+            esp32Ok = report.components?.values?.get("esp32") == "OK" && "ESP32_DISCONNECTED" !in report.base.faults,
             controlOwner = report.controlOwner,
             latitude = report.base.latitude, longitude = report.base.longitude,
             progress = report.progress,
@@ -74,7 +80,7 @@ enum class RoverBenchBlock(val text: String, internal val sendsZero: Boolean, in
     NOT_MANUAL("The rover is not in Manual mode", false, false),
     NOT_ARMED("The rover is not armed", false, false),
     NOT_ARMED_HERE("The rover was armed elsewhere. Disarm it, then arm it here", false, false),
-    GOAL_RUNNING("A go-to target is running. Disarm to stop it", true, false),
+    GOAL_RUNNING("A target or mission is set up or running. Disarm to stop it", true, false),
     INVALID_INPUT("Drive input is outside the bench limits", true, false),
     APP_STALLED("The app paused while driving", true, false),
     LEFT_SCREEN("The Drive screen was closed or paused", true, true),
@@ -109,6 +115,15 @@ data class RoverBenchStatus(
     val reportedStop: Boolean = false,
     /** Why the app may not ask the rover to clear its E-stop now; null when it may. */
     val clearBlock: String? = "The rover does not report an emergency stop.",
+    /** The stored mission this session uploaded or read back. */
+    val storedMission: RoverMissionPlan? = null,
+    /** Guided mode was set for a mission, so arming must not move the rover. */
+    val forMission: Boolean = false,
+    /** Why each step is refused now; null when it may be sent. */
+    val missionUploadBlock: String? = "",
+    val missionSetUpBlock: String? = "",
+    val missionStartBlock: String? = "",
+    val missionResumeBlock: String? = "",
 ) {
     val canDrive: Boolean get() = unlocked && driveBlock == null
     val canUnlock: Boolean get() = linkBlock == null || reportedAuto
@@ -122,6 +137,8 @@ data class RoverBenchStatus(
  * - A go-to target is followed by guided mode only after the rover accepts that same target, so an
  *   older target cached on the rover is never driven to. A target set up while disarmed starts only
  *   when the operator arms, and it expires.
+ * - A mission is started or resumed only on a tap, and only while the rover reports the same mission this
+ *   session uploaded or read back, with a speed inside the app's limit. An unconfirmed pause disarms.
  * - The ping runs only while unlocked with app control, so the rover disarms by itself if the app is gone.
  * - Motion is streamed only while a control is held. A lost condition stops it until release.
  * - [emergencyStop] is the one command allowed while locked, under any owner and without fresh
@@ -155,6 +172,12 @@ internal class RoverBenchControl(
     private var goalStepAtMs = 0L
     /** The target was sent while disarmed, so it waits for the operator to arm. */
     private var goalBeforeArm = false
+    /** Guided mode is wanted for the stored mission instead of a target. */
+    private var forMission = false
+    private var missionStarted = false
+    private var missionRequest: MissionRequest? = null
+    private var missionStopAtMs: Long? = null
+    private var storedMission: RoverMissionPlan? = null
     private var lastPingMs = -PING_PERIOD_MS
 
     // A stop in progress keeps its own copy, so locking cannot cancel its retries.
@@ -200,12 +223,24 @@ internal class RoverBenchControl(
             progress = current?.progress,
             reportedStop = current?.estop == true,
             clearBlock = clearBlock(nowMs),
+            storedMission = storedMission,
+            forMission = forMission && goal != Goal.NONE,
+            missionUploadBlock = missionPrepareBlock(nowMs),
+            missionSetUpBlock = missionPrepareBlock(nowMs) ?: storedMissionBlock(),
+            missionStartBlock = missionMoveBlock("start", nowMs),
+            missionResumeBlock = missionMoveBlock("resume", nowMs),
         )
     }
 
     /** Keeps a refusal until the same command is accepted. It never changes what may be sent. */
     fun observeReply(reply: RoverCommandReply) {
+        if (reply.requestId.isEmpty() && token != null) {
+            // The reply names no request, so this is a hint only and changes nothing.
+            refusal = reply.command to "unauthorized. If you just sent something, check the command token"
+            return
+        }
         if (!reply.requestId.startsWith("$requestPrefix-")) return
+        observeMissionReply(reply)
         if (goal == Goal.SENT && reply.requestId == goalRequestId) {
             if (reply.ok) goal = Goal.ACCEPTED else {
                 goal = Goal.NONE
@@ -251,7 +286,7 @@ internal class RoverBenchControl(
                     goalStepAtMs = nowMs
                     message = "Armed. Waiting for the rover to report guided mode."
                 } else if (held != null) {
-                    commands += endGoal(held, nowMs, "The rover was armed before the target was ready. Disarm requested.")
+                    commands += endGoal(held, nowMs, "The rover was armed too early. Disarm requested.")
                 }
             } else if (goal == Goal.MODE_SENT && value.mode == MODE_GUIDED && value.receivedAtMs > goalStepAtMs) {
                 targetReady(nowMs)
@@ -260,9 +295,13 @@ internal class RoverBenchControl(
         else if (held != null && value.receivedAtMs > goalStepAtMs) {
             if (goal == Goal.MODE_SENT && value.mode == MODE_GUIDED) {
                 goal = Goal.RUNNING
-                message = "The rover reports guided mode. Disarm to stop."
+                message = if (forMission) "Armed in guided mode. The rover waits for Start or Resume."
+                    else "The rover reports guided mode. Disarm to stop."
             } else if (goal == Goal.RUNNING && value.mode != MODE_GUIDED) {
                 commands += endGoal(held, nowMs, "The rover left guided mode. Disarm requested.")
+            } else if (goal == Goal.RUNNING && forMission) {
+                if (value.progress?.mission?.state == "running" && !missionStarted)
+                    commands += endGoal(held, nowMs, "The mission started without this app. Disarm requested.")
             } else if (goal == Goal.RUNNING && value.progress?.goalState == GOAL_ARRIVED) {
                 message = "The rover reports that it arrived. It is still armed: tap Disarm before you go near it."
             }
@@ -300,6 +339,8 @@ internal class RoverBenchControl(
         hadControl = false
         armedHere = false
         goal = Goal.NONE
+        missionRequest = null
+        missionStopAtMs = null
         // A finger still on a control must not start motion after a later unlock.
         latched = holder != null
         message = "Locked: ${reason.text}."
@@ -313,6 +354,7 @@ internal class RoverBenchControl(
         if (stopToken != null) message = STOP_UNCONFIRMED
         stopToken = null
         clearSentAtMs = null
+        storedMission = null
         report = null
         lastTickMs = null
         return commands
@@ -326,6 +368,8 @@ internal class RoverBenchControl(
         commands += endStream(sendsZero = false)
         latched = holder != null
         goal = Goal.NONE
+        missionRequest = null
+        missionStopAtMs = null
         armSentAtMs = null
         disarmToken = null
         clearSentAtMs = null
@@ -463,11 +507,177 @@ internal class RoverBenchControl(
             .format(Locale.ROOT, latitude, longitude, speed))
         goal = Goal.SENT
         goalBeforeArm = !current.armed
+        forMission = false
         goalRequestId = "$requestPrefix-$sequence"
         goalStepAtMs = nowMs
         refusal = null
         message = "Target sent. Waiting for the rover to accept it."
         return listOf(sent)
+    }
+
+    /** Stores the whole route on the rover. It starts nothing. */
+    fun uploadMission(points: List<RoverPoint>, speedMps: Double, nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        val current = report ?: return emptyList()
+        val problem = missionPrepareBlock(nowMs) ?: when {
+            points.isEmpty() -> "The plan has no points."
+            points.size > MISSION_MAX_POINTS -> "The rover stores at most $MISSION_MAX_POINTS points."
+            points.any { !it.latitude.isFinite() || !it.longitude.isFinite() || abs(it.latitude) > 90 || abs(it.longitude) > 180 } ->
+                "The plan has an invalid point."
+            current.latitude == 0.0 && current.longitude == 0.0 -> "The rover has no position yet."
+            metres(current.latitude, current.longitude, points[0].latitude, points[0].longitude) > BENCH_MAX_GOAL_M ->
+                "The first point is more than ${BENCH_MAX_GOAL_M.toInt()} m from the rover."
+            points.zipWithNext().any { (a, b) -> metres(a.latitude, a.longitude, b.latitude, b.longitude) > MISSION_MAX_LEG_M } ->
+                "Two points are more than ${MISSION_MAX_LEG_M.toInt()} m apart."
+            !speedMps.isFinite() -> "Enter a valid speed."
+            else -> null
+        }
+        if (problem != null) { message = problem; return emptyList() }
+        val speed = speedMps.coerceIn(BENCH_MIN_GOAL_SPEED_MPS, BENCH_MAX_SPEED_MPS)
+        // A new ID for every upload, so that a matching ID in telemetry means this exact route.
+        val id = "app-$requestPrefix-$sequence"
+        storedMission = null
+        val waypoints = points.joinToString(",") { "{\"lat\":%.7f,\"lon\":%.7f}".format(Locale.ROOT, it.latitude, it.longitude) }
+        message = "Sending ${points.size} points. Waiting for the rover to store them."
+        return listOf(missionCommand(held, "upload", nowMs, RoverMissionPlan(id, points.size, speed),
+            // The speed is always sent: without it the rover uses an older or faster one.
+            ",\"id\":\"$id\",\"speed\":%.2f,\"on_link_loss\":\"stop\",\"rtk_fixed\":true,\"waypoints\":[$waypoints]".format(Locale.ROOT, speed)))
+    }
+
+    /** Reads back what the rover has stored, for example after a restart of the rover or the app. */
+    fun checkMission(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        if (linkBlock(nowMs) != null || missionRequest != null) return emptyList()
+        message = "Reading the mission stored on the rover."
+        return listOf(missionCommand(held, "get", nowMs))
+    }
+
+    /** Requests guided mode for the stored mission. Arming and starting stay separate taps. */
+    fun setUpMission(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        (missionPrepareBlock(nowMs) ?: storedMissionBlock())?.let { message = it; return emptyList() }
+        goal = Goal.MODE_SENT
+        goalBeforeArm = true
+        forMission = true
+        missionStarted = false
+        goalStepAtMs = nowMs
+        refusal = null
+        message = "Guided mode requested."
+        return listOf(command(held, "set_mode", "\"mode\":$MODE_GUIDED")).also { goalRequestId = "$requestPrefix-$sequence" }
+    }
+
+    fun startMission(nowMs: Long) = moveMission("start", nowMs)
+
+    fun resumeMission(nowMs: Long) = moveMission("resume", nowMs)
+
+    private fun moveMission(action: String, nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        missionMoveBlock(action, nowMs)?.let { message = it; return emptyList() }
+        missionStarted = true
+        message = "Mission $action requested. The wheels will turn."
+        return listOf(missionCommand(held, action, nowMs))
+    }
+
+    fun pauseMission(nowMs: Long) = stopMission("pause", nowMs)
+
+    fun abortMission(nowMs: Long) = stopMission("abort", nowMs)
+
+    /** Never waits for another request. If telemetry does not show the stop, the rover is disarmed. */
+    private fun stopMission(action: String, nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        missionStopAtMs = nowMs
+        message = "Mission $action requested. The rover stays armed."
+        return listOf(missionCommand(held, action, nowMs))
+    }
+
+    private fun missionCommand(held: String, action: String, nowMs: Long, upload: RoverMissionPlan? = null,
+        fields: String = ""): RoverBenchCommand {
+        refusal = null
+        return command(held, "mission", "\"action\":\"$action\"$fields").also {
+            missionRequest = MissionRequest(action, "$requestPrefix-$sequence", nowMs, upload)
+        }
+    }
+
+    private fun observeMissionReply(reply: RoverCommandReply) {
+        val request = missionRequest?.takeIf { it.requestId == reply.requestId } ?: return
+        missionRequest = null
+        if (!reply.ok) {
+            message = "The rover refused the mission ${request.action}."
+            return
+        }
+        when (request.action) {
+            "upload" -> {
+                storedMission = request.upload
+                message = "The rover stored ${request.upload?.points} points. Next: set guided mode."
+            }
+            "get" -> {
+                storedMission = reply.plan
+                message = reply.plan?.let { "The rover has ${it.points} points stored." } ?: "The rover has no mission stored."
+            }
+            else -> message = "The rover accepted the mission ${request.action}."
+        }
+    }
+
+    private fun continueMission(nowMs: Long): List<RoverBenchCommand> {
+        missionRequest?.let {
+            if (nowMs - it.sentAtMs >= if (it.action == "upload") UPLOAD_CONFIRM_MS else CONFIRM_MS) {
+                missionRequest = null
+                message = if (it.action == "upload") "The rover did not confirm the upload. Tap Check stored mission."
+                    else "The rover did not answer the mission ${it.action}."
+            }
+        }
+        val stop = missionStopAtMs ?: return emptyList()
+        val current = report?.takeIf { it.receivedAtMs > stop }
+        if (current != null && (!current.armed ||
+                // The reply comes first: a report from before a start arrived would also say "not running".
+                (missionRequest == null && current.progress?.mission?.state?.let { it != "running" } == true))) {
+            missionStopAtMs = null
+        } else if (nowMs - stop >= STOP_CONFIRM_MS) {
+            missionStopAtMs = null
+            token?.let { return endGoal(it, nowMs, "The rover did not report that the mission stopped. Disarm requested.") }
+        }
+        return emptyList()
+    }
+
+    private fun missionPrepareBlock(nowMs: Long): String? {
+        val current = report
+        val mission = current?.progress?.mission
+        return when {
+            linkBlock(nowMs) != null || current == null -> linkBlock(nowMs)?.text
+            mission == null -> "The rover does not report its mission system."
+            goal != Goal.NONE || disarmToken != null || armSentAtMs != null || missionRequest != null ->
+                "Wait for the last step to finish."
+            current.armed -> "Disarm the rover before you change or set up a mission."
+            mission.state == "running" -> "A mission is running. Abort it first."
+            current.progress.goalState == "active" -> "The rover still has a target. Disarm to delete it."
+            else -> null
+        }
+    }
+
+    private fun storedMissionBlock(): String? {
+        val stored = storedMission
+        val progress = report?.progress
+        val speed = stored?.speedMps
+        return when {
+            stored == null -> "Upload a plan, or tap Check stored mission."
+            stored.points == 0 -> "The stored mission has no points."
+            progress?.mission?.id != stored.id -> "The rover reports a different mission. Tap Check stored mission."
+            speed == null || speed !in 0.0..BENCH_MAX_SPEED_MPS + SPEED_ROUNDING ||
+                (progress.speedSetMps ?: 0.0) > BENCH_MAX_SPEED_MPS + SPEED_ROUNDING ->
+                "The rover's set speed is above the app's limit. Upload the plan again."
+            else -> null
+        }
+    }
+
+    private fun missionMoveBlock(action: String, nowMs: Long): String? {
+        val state = report?.progress?.mission?.state
+        return linkBlock(nowMs)?.text ?: when {
+            goal != Goal.RUNNING || !forMission || !armedHere || report?.armed != true -> "Set guided mode, then arm."
+            missionRequest != null || missionStopAtMs != null || disarmToken != null -> "Wait for the last step to finish."
+            action == "resume" && state != "paused" -> "The mission is not paused."
+            action == "start" && state !in setOf("ready", "complete", "aborted") -> "The mission is not ready to start."
+            else -> storedMissionBlock()
+        }
     }
 
     /** One control at a time: a second finger is ignored rather than mixed in. */
@@ -496,6 +706,7 @@ internal class RoverBenchControl(
         commands += checkLink(nowMs)
         commands += continueStop(nowMs)
         continueClear(nowMs)
+        commands += continueMission(nowMs)
         commands += continueDisarm(nowMs)
         val held = token ?: return commands
 
@@ -518,7 +729,8 @@ internal class RoverBenchControl(
 
         if (goal == Goal.SENT || goal == Goal.ACCEPTED || goal == Goal.MODE_SENT) {
             if (nowMs - goalStepAtMs >= CONFIRM_MS) {
-                commands += endGoal(held, nowMs, "The rover did not start the target. Disarm requested.")
+                commands += endGoal(held, nowMs, if (forMission) "The rover did not enter guided mode. Disarm requested."
+                    else "The rover did not start the target. Disarm requested.")
             } else if (goal == Goal.ACCEPTED && linkBlock(nowMs) == null && (armedHere || goalBeforeArm)) {
                 goal = Goal.MODE_SENT
                 goalStepAtMs = nowMs
@@ -527,7 +739,7 @@ internal class RoverBenchControl(
                 goalRequestId = "$requestPrefix-$sequence"
             }
         } else if (goal == Goal.READY && armSentAtMs == null && nowMs - goalStepAtMs >= READY_MS) {
-            commands += endGoal(held, nowMs, "The target expired because the rover was not armed. Send it again.")
+            commands += endGoal(held, nowMs, "This expired because the rover was not armed. Set it up again.")
         }
         // The rover disarms after 3 seconds of silence. Without app control the ping would hide a lost app.
         if (linkBlock(nowMs) == null && nowMs - lastPingMs >= PING_PERIOD_MS) {
@@ -615,7 +827,8 @@ internal class RoverBenchControl(
     private fun targetReady(nowMs: Long) {
         goal = Goal.READY
         goalStepAtMs = nowMs
-        message = "The rover has the target. Tap Arm to start: the wheels will turn."
+        message = if (forMission) "Guided mode is set. Tap Arm. The rover then waits for Start or Resume."
+            else "The rover has the target. Tap Arm to start: the wheels will turn."
     }
 
     private fun metres(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Double {
@@ -697,6 +910,8 @@ internal class RoverBenchControl(
             "{\"cmd\":\"$name\",\"token\":\"$held\",$fields,\"req_id\":\"$requestPrefix-$sequence\"}")
     }
 
+    private class MissionRequest(val action: String, val requestId: String, val sentAtMs: Long, val upload: RoverMissionPlan? = null)
+
     private enum class Goal { NONE, SENT, ACCEPTED, MODE_SENT, READY, RUNNING }
 
     private companion object {
@@ -704,6 +919,9 @@ internal class RoverBenchControl(
         const val MODE_GUIDED = 4
         const val GOAL_ARRIVED = "arrived"
         /** An app limit, so that a forgotten target cannot start on a much later arm. */
+        const val UPLOAD_CONFIRM_MS = 15_000L
+        const val STOP_CONFIRM_MS = 2_000L
+        const val SPEED_ROUNDING = 0.001
         const val READY_MS = 60_000L
         const val PING_PERIOD_MS = 1_000L
         const val METRES_PER_DEGREE = 111_320.0
