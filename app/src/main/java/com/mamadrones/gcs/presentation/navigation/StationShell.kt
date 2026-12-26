@@ -16,6 +16,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mamadrones.gcs.data.transport.RoverBenchStatus
+import com.mamadrones.gcs.presentation.screens.RoverBenchActions
+import com.mamadrones.gcs.presentation.screens.RoverSafetyBar
 import com.mamadrones.gcs.presentation.screens.RoverZenohStatusChip
 import com.mamadrones.gcs.presentation.screens.RoverZenohUiState
 import com.mamadrones.gcs.presentation.screens.T12BluetoothUiState
@@ -64,6 +67,7 @@ private val workspaces = listOf(
 )
 
 private val menuEntries = listOf(
+    MenuEntry("guide", "5-step guide", "Connect, check, plan, drive"),
     MenuEntry("dashboard", "Operate rover", "Live map and status"),
     MenuEntry("mission", "Plan route", "Routes and field outlines"),
     MenuEntry("control", "Drive & safety", "Bench control and checks"),
@@ -145,14 +149,15 @@ fun StationShell(
     onNavigate: (String) -> Unit,
     zenohState: RoverZenohUiState = RoverZenohUiState(),
     t12State: T12BluetoothUiState = T12BluetoothUiState(),
-    benchUnlocked: Boolean = false,
+    bench: RoverBenchStatus = RoverBenchStatus(),
+    benchActions: RoverBenchActions = RoverBenchActions(),
     content: @Composable () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val selectedTabRequester = remember { BringIntoViewRequester() }
     val current = workspaces.firstOrNull { group -> group.pages.any { it.route == route } }
     val pages = current?.pages.orEmpty()
-    val workspace = current?.title ?: if (route == "mission") "Plan route" else "Operate"
+    val workspace = current?.title ?: when (route) { "mission" -> "Plan route"; "guide" -> "Guide"; else -> "Operate" }
     // MaterialTheme alone does not paint a background or provide a content color.
     // Own both here so transparent pages cannot expose the Android window theme.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
@@ -171,8 +176,8 @@ fun StationShell(
                             MamaIcon(ConsoleIcon.DASHBOARD)
                             Text("  Menu", style = MaterialTheme.typography.labelLarge)
                         }
-                        if (wide && route != "dashboard") TextButton(onClick = { onNavigate("dashboard") },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Operate") }
+                        if (wide && route != "guide") TextButton(onClick = { onNavigate("guide") },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Guide") }
                         Text(workspace, Modifier.weight(1f).padding(horizontal = 4.dp).testTag("workspace-title"),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
@@ -190,13 +195,15 @@ fun StationShell(
                         RoverStateButton(zenohState, compact = true) { onNavigate("more") }
                         RoverLinkStatusChip(zenohState, t12State, onNavigate)
                     }
+                    if (!wide || enlargedWideHeader) TextButton(onClick = { onNavigate("control") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) { Text("Drive ›") }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             if (!wide && (pages.isNotEmpty() || route == "mission")) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onNavigate("dashboard") }, modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Operate") }
+                        TextButton(onClick = { onNavigate("guide") }, modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Guide") }
                         if (pages.isNotEmpty()) {
                             // Move only when navigation selects another page; manual tab scrolling stays under the user's control.
                             LaunchedEffect(route) { selectedTabRequester.bringIntoView() }
@@ -208,7 +215,7 @@ fun StationShell(
                                             .testTag("category-${page.route}"))
                                 }
                             }
-                        } else Text("Local plan · Upload it on Drive",
+                        } else Text("Upload it in the guide, step 4",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -225,23 +232,10 @@ fun StationShell(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) { content() }
             }
-            // Always visible. It must match what the app can really do, so it changes with bench control.
-            Surface(color = if (benchUnlocked) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = if (benchUnlocked) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (wide && !enlargedWideHeader) 4.dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(stationSafetyText(benchUnlocked), Modifier.weight(1f).testTag("station-safety-status"),
-                        style = MaterialTheme.typography.labelSmall)
-                    if (!wide || enlargedWideHeader) TextButton(onClick = { onNavigate("control") },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) { Text("Drive ›") }
-                }
-            }
+            // Always visible, on every page.
+            RoverSafetyBar(bench, benchActions, zenohState.sessionOpen, onEnterToken = { onNavigate("guide") })
         }
     }
     }
     if (menuOpen) StationMenu({ menuOpen = false }) { menuOpen = false; onNavigate(it) }
 }
-
-internal fun stationSafetyText(benchUnlocked: Boolean) =
-    (if (benchUnlocked) "Bench control is unlocked · Wheels up or area clear" else "App driving is locked") +
-        " · In an emergency use the R12 E-stop or cut motor power"

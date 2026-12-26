@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.verticalScroll
 import com.mamadrones.gcs.core.security.DriveSafetyGate
-import com.mamadrones.gcs.data.transport.RoverPoint
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.domain.model.VehicleState
 import com.mamadrones.gcs.domain.model.MissionDraft
@@ -131,8 +130,7 @@ fun SavedPackMapScreen(state: VehicleState, packId: Long, onBackToMaps: () -> Un
 @Composable
 fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
     zenohState: RoverZenohUiState? = null, onZenohDetails: () -> Unit = {},
-    bench: RoverBenchStatus? = null, benchActions: RoverBenchActions = RoverBenchActions(),
-    planName: String = "", planPoints: List<RoverPoint> = emptyList()) {
+    bench: RoverBenchStatus? = null, benchActions: RoverBenchActions = RoverBenchActions()) {
     val assessment = DriveSafetyGate.assess()
     val zenohNow = rememberZenohDisplayNow(zenohState?.sessionOpen == true)
     val reportedPosition = reportedZenohPosition(zenohState, zenohNow)
@@ -156,12 +154,12 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                         .verticalScroll(rememberScrollState()).padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    EmergencyStopButton(Modifier.fillMaxWidth())
+                    if (bench == null) EmergencyStopButton(Modifier.fillMaxWidth())
                     if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                         Modifier.fillMaxWidth(), tag = "drive-zenoh-status")
                     if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
                     if (zenohState == null) DriveStatusPanel(state)
-                    if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth(), planName, planPoints)
+                    if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth())
                     DriveLockPanel(assessment.blockers.size, bench != null)
                     if (bench == null) UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                     SafetyGatePanel(assessment.checks)
@@ -173,8 +171,8 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
                 if (zenohState != null) RoverZenohStatusChip(zenohState, onZenohDetails,
                     tag = "drive-zenoh-status")
                 if (zenohState != null) RoverZenohObservationPanel(zenohState, Modifier.fillMaxWidth())
-                EmergencyStopButton(Modifier.fillMaxWidth())
-                if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth(), planName, planPoints)
+                if (bench == null) EmergencyStopButton(Modifier.fillMaxWidth())
+                if (bench != null) RoverBenchControlPanel(bench, benchActions, Modifier.fillMaxWidth())
                 DriveLockPanel(assessment.blockers.size, bench != null)
                 if (bench == null) UnavailableActions("Forward", "Reverse", "Stop", "Arm", "Disarm", "Set mode", "Set speed")
                 TextButton(onClick = { showChecks = !showChecks }, modifier = Modifier.heightIn(min = 48.dp).testTag("drive-safety-details")) {

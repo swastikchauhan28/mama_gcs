@@ -1,5 +1,15 @@
 # Current handover
 
+## 2026-12-26 — Phase 372 five-step operator guide
+
+- Done: the app opens on a five-step guide, and E-STOP and DISARM are on every page. See [Phase 372](phase-372-five-step-guide.md).
+- Changed: changing page no longer locks or disarms; closing or pausing the app still does. "Connection lost" comes after 2 seconds instead of 1; driving by hand still stops after 1.
+- Phone: Phase 371 (`74c5e66`) was installed in place on 2026-12-26; it was not tried with the rover. Phase 372 is not installed yet.
+- Verification: 375 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were updated and compiled, not run.
+- Broken or risky: not tried with the rover. Only one way to set the heading is built. Calibration still shows steps that need lifting; do not use them.
+- Next: the owner's messages with the other two ways to set the heading and the new calibration; phone install; wheels-up check. The cleanup is now Phase 373.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-26 — Phase 371 distance travelled in Go to point
 
 - Done: Drive shows how far the rover has driven during Go to point, added up from GPS, and keeps the figure after it ends. Display only. See [Phase 371](phase-371-distance-travelled.md).

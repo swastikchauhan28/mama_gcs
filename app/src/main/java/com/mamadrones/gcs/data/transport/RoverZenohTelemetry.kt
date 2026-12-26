@@ -46,7 +46,17 @@ data class RoverProgress(
     val gpsSpeedMps: Double? = null,
     val headingSource: String? = null,
     val headingDrive: RoverHeadingDrive? = null,
-)
+    /** The rover's own word that its heading may be used. Null when the rover software does not say. */
+    val headingReady: Boolean? = null,
+) {
+    /**
+     * A finished heading drive is not enough, because a compass calibration afterwards deletes the
+     * heading. Rover software without `heading_ready` has a usable heading only from the GPS track.
+     */
+    val headingUsable: Boolean get() = headingReady ?: (headingSource == GPS_HEADING)
+
+    private companion object { const val GPS_HEADING = "gps_cog+gyro" }
+}
 
 data class RoverZenohTelemetry(
     val base: RoverJsonTelemetry,
@@ -95,7 +105,7 @@ object RoverZenohTelemetryParser {
 
     /** Reported since the rover's mission software of 2026-12-25. */
     private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m", "speed_set_mps", "gps_speed_mps",
-        "heading_source", "heading_drive")
+        "heading_source", "heading_drive", "heading_ready")
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
         CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg") + progressFields
     /** Older rover software omits these. */
@@ -207,7 +217,7 @@ object RoverZenohTelemetryParser {
             metres(root.opt("gps_speed_mps")), text(root.opt("heading_source")),
             root.optJSONObject("heading_drive")?.let {
                 RoverHeadingDrive(text(it.opt("state")), text(it.opt("reason")), metres(it.opt("dist_m")))
-            })
+            }, root.opt("heading_ready") as? Boolean)
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
@@ -313,7 +323,7 @@ internal class RoverSourceClock {
         return true
     }
 
-    companion object { const val RESYNC_MS = 2_000L }
+    companion object { const val RESYNC_MS = 3_000L }
 }
 
 enum class RoverZenohAge { WAITING, FRESH, STALE, LOST }
@@ -323,7 +333,7 @@ fun roverZenohAge(nowMs: Long, receivedMs: Long?): RoverZenohAge {
     if (receivedMs == null) return RoverZenohAge.WAITING
     val age = nowMs - receivedMs
     return when {
-        age < 0 || age > 2500 -> RoverZenohAge.LOST
+        age < 0 || age > 2000 -> RoverZenohAge.LOST
         age > 1000 -> RoverZenohAge.STALE
         else -> RoverZenohAge.FRESH
     }

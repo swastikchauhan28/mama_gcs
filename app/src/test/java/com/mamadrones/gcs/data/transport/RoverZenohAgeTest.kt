@@ -8,8 +8,8 @@ class RoverZenohAgeTest {
         assertEquals(RoverZenohAge.WAITING, roverZenohAge(3000, null))
         assertEquals(RoverZenohAge.FRESH, roverZenohAge(3000, 2000))
         assertEquals(RoverZenohAge.STALE, roverZenohAge(3001, 2000))
-        assertEquals(RoverZenohAge.STALE, roverZenohAge(4500, 2000))
-        assertEquals(RoverZenohAge.LOST, roverZenohAge(4501, 2000))
+        assertEquals(RoverZenohAge.STALE, roverZenohAge(4000, 2000))
+        assertEquals(RoverZenohAge.LOST, roverZenohAge(4001, 2000))
         assertEquals(RoverZenohAge.LOST, roverZenohAge(1900, 2000))
     }
 }

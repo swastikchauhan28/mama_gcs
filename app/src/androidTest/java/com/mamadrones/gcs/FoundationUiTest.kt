@@ -144,7 +144,7 @@ class FoundationUiTest {
         compose.setContent {
             var theme by remember { mutableStateOf(ThemeMode.DARK) }
             MamaGcsTheme(theme) {
-                MamaGcsApp(vehicle, SettingsUiState(AppPreferences(theme), loading = false), { theme = it })
+                MamaGcsApp(vehicle, startRoute = "dashboard", settings = SettingsUiState(AppPreferences(theme), loading = false), onThemeSelected = { theme = it })
             }
         }
     }
