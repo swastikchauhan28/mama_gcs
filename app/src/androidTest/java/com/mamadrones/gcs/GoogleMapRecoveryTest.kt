@@ -33,7 +33,7 @@ class GoogleMapRecoveryTest {
             it.copy(preferences = it.preferences.copy(basemap = BasemapStyle.GOOGLE_STREETS))
         })
         compose.setContent { MamaGcsTheme {
-            MamaGcsApp(startRoute = "dashboard", vehicle = VehicleState(), settings = state.value, onThemeSelected = {},
+            MamaGcsApp(vehicle = VehicleState(), settings = state.value, onThemeSelected = {},
                 onBasemapSelected = { choice ->
                     state.value = state.value.copy(preferences = state.value.preferences.copy(basemap = choice))
                 })

@@ -2,9 +2,9 @@
 
 ## 2026-12-26 — Phase 372 five-step operator guide
 
-- Done: the app opens on a five-step guide, and E-STOP and DISARM are on every page. See [Phase 372](phase-372-five-step-guide.md).
+- Done: a five-step guide, one tap from the map that the app opens on, and E-STOP and DISARM are on every page. See [Phase 372](phase-372-five-step-guide.md).
 - Changed: changing page no longer locks or disarms; closing or pausing the app still does. "Connection lost" comes after 2 seconds instead of 1; driving by hand still stops after 1.
-- Phone: Phase 371 (`74c5e66`) was installed in place on 2026-12-26; it was not tried with the rover. Phase 372 is not installed yet.
+- Phone: Phase 372 (`c2c694a`) was installed in place on 2026-12-26. That build opens on the guide; the change back to the map is not installed yet. It was not tried with the rover.
 - Verification: 375 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were updated and compiled, not run.
 - Broken or risky: not tried with the rover. Only one way to set the heading is built. Calibration still shows steps that need lifting; do not use them.
 - Next: the owner's messages with the other two ways to set the heading and the new calibration; phone install; wheels-up check. The cleanup is now Phase 373.

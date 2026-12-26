@@ -70,7 +70,7 @@ class SavedPackPlanOverlayTest {
         var action: MissionPlanAction? = null
         try {
             compose.setContent { MamaGcsTheme {
-                MamaGcsApp(startRoute = "dashboard", vehicle = VehicleState(), settings = SettingsUiState(),
+                MamaGcsApp(vehicle = VehicleState(), settings = SettingsUiState(),
                     onThemeSelected = {}, missionPlan = plan, onMissionAction = { action = it })
             } }
             compose.onNodeWithTag("operation-browse-areas").performClick()

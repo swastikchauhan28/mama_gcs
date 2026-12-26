@@ -176,8 +176,11 @@ fun StationShell(
                             MamaIcon(ConsoleIcon.DASHBOARD)
                             Text("  Menu", style = MaterialTheme.typography.labelLarge)
                         }
-                        if (wide && route != "guide") TextButton(onClick = { onNavigate("guide") },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) { Text("‹ Guide") }
+                        // Pages opened from the guide lead back to it; the guide leads back to the map.
+                        if (wide) TextButton(onClick = { onNavigate(if (route == "guide") "dashboard" else "guide") },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) {
+                            Text(when (route) { "guide" -> "‹ Map"; "dashboard" -> "5-step guide"; else -> "‹ Guide" })
+                        }
                         Text(workspace, Modifier.weight(1f).padding(horizontal = 4.dp).testTag("workspace-title"),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = if (wide && !enlargedWideHeader) 1 else Int.MAX_VALUE,
@@ -199,6 +202,11 @@ fun StationShell(
                         modifier = Modifier.heightIn(min = 48.dp).testTag("safety-shortcut")) { Text("Drive ›") }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
+            }
+            if (!wide && (route == "dashboard" || route == "guide")) TextButton(
+                onClick = { onNavigate(if (route == "guide") "dashboard" else "guide") },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("exit-workspace")) {
+                Text(if (route == "guide") "‹ Map" else "5-step guide")
             }
             if (!wide && (pages.isNotEmpty() || route == "mission")) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -222,11 +230,14 @@ fun StationShell(
             }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide && pages.isNotEmpty()) Surface(Modifier.width(184.dp).fillMaxHeight()) {
+                    LaunchedEffect(route) { selectedTabRequester.bringIntoView() }
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         pages.forEach { page ->
                             NavigationDrawerItem(selected = route == page.route, onClick = { onNavigate(page.route) },
                                 label = { Text(page.title, style = MaterialTheme.typography.bodyMedium) },
-                                shape = MaterialTheme.shapes.small, modifier = Modifier.testTag("category-${page.route}"))
+                                shape = MaterialTheme.shapes.small, modifier = Modifier
+                                    .then(if (route == page.route) Modifier.bringIntoViewRequester(selectedTabRequester) else Modifier)
+                                    .testTag("category-${page.route}"))
                         }
                     }
                 }

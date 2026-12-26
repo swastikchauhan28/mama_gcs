@@ -66,7 +66,7 @@ class OperateSavedPackOfflineTest {
         var missionAction: MissionPlanAction? = null
         try {
             compose.setContent { MamaGcsTheme {
-                MamaGcsApp(startRoute = "dashboard", vehicle = VehicleState(), settings = SettingsUiState(),
+                MamaGcsApp(vehicle = VehicleState(), settings = SettingsUiState(),
                     onThemeSelected = {}, missionPlan = plan,
                     onMissionAction = { missionAction = it })
             } }

@@ -52,7 +52,6 @@ fun MamaGcsApp(
     roverZenohModel: RoverZenohTelemetryViewModel? = null,
     ntripCasterModel: NtripCasterMonitorViewModel? = null,
     onBasemapSelected: (BasemapStyle) -> Unit = {},
-    startRoute: String = "guide",
 ) {
     // Activity ownership shares one operator-started receive session across app pages.
     val appContext = LocalContext.current.applicationContext
@@ -78,10 +77,10 @@ fun MamaGcsApp(
     }
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
-    val route = entry?.destination?.route ?: startRoute
+    val route = entry?.destination?.route ?: AppDestination.DASHBOARD.route
     val navigate: (String) -> Unit = { destination ->
         navController.navigate(destination) {
-            popUpTo(startRoute)
+            popUpTo(AppDestination.DASHBOARD.route)
             launchSingleTop = true
         }
     }
@@ -91,7 +90,7 @@ fun MamaGcsApp(
     ) {
     StationShell(route, navigate, zenohState = zenohState, t12State = t12State,
         bench = benchState, benchActions = sharedZenohModel.benchActions) {
-                    NavHost(navController, startDestination = startRoute, modifier = Modifier.fillMaxSize()) {
+                    NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
                         composable("guide") { OperatorGuideScreen(benchState, sharedZenohModel.benchActions,
                             zenohState.sessionOpen, missionPlan.draft.name, planPoints, navigate) }
                         composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }

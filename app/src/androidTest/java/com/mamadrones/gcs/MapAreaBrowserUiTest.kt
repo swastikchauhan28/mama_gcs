@@ -43,7 +43,7 @@ class MapAreaBrowserUiTest {
             library = listOf(MissionLibraryEntry("route-1", saved, 1L)))
         var missionAction: MissionPlanAction? = null
         compose.setContent { MamaGcsTheme {
-            MamaGcsApp(startRoute = "dashboard", vehicle = com.mamadrones.gcs.domain.model.VehicleState(),
+            MamaGcsApp(vehicle = com.mamadrones.gcs.domain.model.VehicleState(),
                 settings = SettingsUiState(), onThemeSelected = {}, missionPlan = plan,
                 onMissionAction = { missionAction = it })
         } }
