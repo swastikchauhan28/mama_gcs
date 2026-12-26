@@ -1,5 +1,13 @@
 # Current handover
 
+## 2026-12-26 — Phase 369 operator chooses the self-driving speed
+
+- Done: Go to point and missions use a speed the operator chooses, 0.10 to 1.20 m/s, starting at 0.35. This replaces the 0.35 limit in Phase 368. Manual driving keeps 0.35. The speed shown is now the GPS speed. See [Phase 369](phase-369-self-driving-speed.md).
+- Verification: 362 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The parser tests, the slider and button behavior and a page drawing passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover and not installed. Stopping distance above 0.35 m/s is unknown, and there is no obstacle sensing.
+- Next: as in Phase 368. The cleanup is now Phase 370.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-26 — Phase 368 missions
 
 - Done: Drive can upload the current plan and start, pause, resume, abort and read back a mission. `ESP32_DISCONNECTED` no longer makes the app refuse telemetry. See [Phase 368](phase-368-missions.md).

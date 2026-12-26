@@ -7,11 +7,14 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 
-/** Bench-only limits. The turn limit is an app choice, not a rover-approved value. */
+/** Manual driving limits. Self-driving uses the AUTO speeds below. The turn limit is an app choice, not a rover-approved value. */
 const val BENCH_MAX_SPEED_MPS = 0.35
 const val BENCH_MAX_TURN_RADPS = 0.5
-/** The rover replaces a goal speed of 0.05 or less with a faster default, so none below this is sent. */
-const val BENCH_MIN_GOAL_SPEED_MPS = 0.10
+/** Self-driving speed (targets and missions): the rover's own range. The owner lets the operator choose. */
+const val AUTO_MIN_SPEED_MPS = 0.10
+const val AUTO_MAX_SPEED_MPS = 1.20
+/** Sent after every unlock, because the rover returns to 0.60 on each restart. */
+const val AUTO_START_SPEED_MPS = 0.35
 /** An app limit against mistyped targets, not a rover-approved value. */
 const val BENCH_MAX_GOAL_M = 50.0
 
@@ -124,6 +127,10 @@ data class RoverBenchStatus(
     val missionSetUpBlock: String? = "",
     val missionStartBlock: String? = "",
     val missionResumeBlock: String? = "",
+    /** The self-driving speed the rover accepted in this session. Null blocks targets and missions. */
+    val autoSpeedMps: Double? = null,
+    val speedPending: Boolean = false,
+    val canSetSpeed: Boolean = false,
 ) {
     val canDrive: Boolean get() = unlocked && driveBlock == null
     val canUnlock: Boolean get() = linkBlock == null || reportedAuto
@@ -138,7 +145,8 @@ data class RoverBenchStatus(
  *   older target cached on the rover is never driven to. A target set up while disarmed starts only
  *   when the operator arms, and it expires.
  * - A mission is started or resumed only on a tap, and only while the rover reports the same mission this
- *   session uploaded or read back, with a speed inside the app's limit. An unconfirmed pause disarms.
+ *   session uploaded or read back. An unconfirmed pause disarms.
+ * - Targets and missions wait until the rover accepts a speed, and every goal and upload repeats that speed.
  * - The ping runs only while unlocked with app control, so the rover disarms by itself if the app is gone.
  * - Motion is streamed only while a control is held. A lost condition stops it until release.
  * - [emergencyStop] is the one command allowed while locked, under any owner and without fresh
@@ -178,6 +186,10 @@ internal class RoverBenchControl(
     private var missionRequest: MissionRequest? = null
     private var missionStopAtMs: Long? = null
     private var storedMission: RoverMissionPlan? = null
+
+    private var autoSpeed: Double? = null
+    private var speedAsked = false
+    private var speedRequest: SpeedRequest? = null
     private var lastPingMs = -PING_PERIOD_MS
 
     // A stop in progress keeps its own copy, so locking cannot cancel its retries.
@@ -229,6 +241,9 @@ internal class RoverBenchControl(
             missionSetUpBlock = missionPrepareBlock(nowMs) ?: storedMissionBlock(),
             missionStartBlock = missionMoveBlock("start", nowMs),
             missionResumeBlock = missionMoveBlock("resume", nowMs),
+            autoSpeedMps = autoSpeed,
+            speedPending = speedRequest != null,
+            canSetSpeed = unlocked && link == null && speedRequest == null,
         )
     }
 
@@ -241,6 +256,7 @@ internal class RoverBenchControl(
         }
         if (!reply.requestId.startsWith("$requestPrefix-")) return
         observeMissionReply(reply)
+        observeSpeedReply(reply)
         if (goal == Goal.SENT && reply.requestId == goalRequestId) {
             if (reply.ok) goal = Goal.ACCEPTED else {
                 goal = Goal.NONE
@@ -341,6 +357,9 @@ internal class RoverBenchControl(
         goal = Goal.NONE
         missionRequest = null
         missionStopAtMs = null
+        autoSpeed = null
+        speedAsked = false
+        speedRequest = null
         // A finger still on a control must not start motion after a later unlock.
         latched = holder != null
         message = "Locked: ${reason.text}."
@@ -488,7 +507,7 @@ internal class RoverBenchControl(
     }
 
     /** Sends one target. Guided mode is requested later, only if the rover accepts it. */
-    fun goTo(latitude: Double, longitude: Double, speedMps: Double, nowMs: Long): List<RoverBenchCommand> {
+    fun goTo(latitude: Double, longitude: Double, nowMs: Long): List<RoverBenchCommand> {
         val held = token ?: return emptyList()
         goalBlock(nowMs)?.let { message = it; return emptyList() }
         val current = report ?: return emptyList()
@@ -498,11 +517,10 @@ internal class RoverBenchControl(
             current.latitude == 0.0 && current.longitude == 0.0 -> "The rover has no position yet."
             metres(current.latitude, current.longitude, latitude, longitude) > BENCH_MAX_GOAL_M ->
                 "The target is more than ${BENCH_MAX_GOAL_M.toInt()} m from the rover."
-            !speedMps.isFinite() -> "Enter a valid speed."
             else -> null
         }
         if (problem != null) { message = problem; return emptyList() }
-        val speed = speedMps.coerceIn(BENCH_MIN_GOAL_SPEED_MPS, BENCH_MAX_SPEED_MPS)
+        val speed = autoSpeed ?: return emptyList()
         val sent = command(held, "goal", "\"lat\":%.7f,\"lon\":%.7f,\"speed\":%.2f,\"rtk_fixed\":false"
             .format(Locale.ROOT, latitude, longitude, speed))
         goal = Goal.SENT
@@ -515,8 +533,44 @@ internal class RoverBenchControl(
         return listOf(sent)
     }
 
+    /** Changes the speed of the current and later target or mission, also while driving. It never starts one. */
+    fun setSpeed(speedMps: Double, nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        val problem = linkBlock(nowMs)?.text ?: when {
+            speedRequest != null -> "Wait for the rover to confirm the last speed."
+            // Also refuses NaN.
+            speedMps !in AUTO_MIN_SPEED_MPS..AUTO_MAX_SPEED_MPS -> "Choose a speed from 0.10 to 1.20 m/s."
+            else -> null
+        }
+        if (problem != null) { message = problem; return emptyList() }
+        speedAsked = true
+        message = "Speed requested. Waiting for the rover to accept it."
+        return listOf(speedCommand(held, speedMps, nowMs))
+    }
+
+    private fun speedCommand(held: String, speedMps: Double, nowMs: Long): RoverBenchCommand =
+        command(held, "set_speed", "\"speed\":%.2f".format(Locale.ROOT, speedMps)).also {
+            speedRequest = SpeedRequest("$requestPrefix-$sequence", speedMps, nowMs)
+        }
+
+    private fun observeSpeedReply(reply: RoverCommandReply) {
+        val request = speedRequest?.takeIf { it.requestId == reply.requestId } ?: return
+        speedRequest = null
+        val accepted = reply.speedMps ?: request.speedMps
+        if (reply.ok && accepted in AUTO_MIN_SPEED_MPS..AUTO_MAX_SPEED_MPS) {
+            autoSpeed = accepted
+            message = "The rover accepted %.2f m/s for self-driving.".format(Locale.ROOT, accepted)
+        } else message = "The rover did not accept the speed. The old speed stays."
+    }
+
+    private fun speedBlock(): String? = when {
+        autoSpeed == null -> "Wait until the rover accepts a speed, or set it again."
+        speedRequest != null -> "Wait for the rover to confirm the speed."
+        else -> null
+    }
+
     /** Stores the whole route on the rover. It starts nothing. */
-    fun uploadMission(points: List<RoverPoint>, speedMps: Double, nowMs: Long): List<RoverBenchCommand> {
+    fun uploadMission(points: List<RoverPoint>, nowMs: Long): List<RoverBenchCommand> {
         val held = token ?: return emptyList()
         val current = report ?: return emptyList()
         val problem = missionPrepareBlock(nowMs) ?: when {
@@ -529,18 +583,17 @@ internal class RoverBenchControl(
                 "The first point is more than ${BENCH_MAX_GOAL_M.toInt()} m from the rover."
             points.zipWithNext().any { (a, b) -> metres(a.latitude, a.longitude, b.latitude, b.longitude) > MISSION_MAX_LEG_M } ->
                 "Two points are more than ${MISSION_MAX_LEG_M.toInt()} m apart."
-            !speedMps.isFinite() -> "Enter a valid speed."
             else -> null
         }
         if (problem != null) { message = problem; return emptyList() }
-        val speed = speedMps.coerceIn(BENCH_MIN_GOAL_SPEED_MPS, BENCH_MAX_SPEED_MPS)
+        val speed = autoSpeed ?: return emptyList()
         // A new ID for every upload, so that a matching ID in telemetry means this exact route.
         val id = "app-$requestPrefix-$sequence"
         storedMission = null
         val waypoints = points.joinToString(",") { "{\"lat\":%.7f,\"lon\":%.7f}".format(Locale.ROOT, it.latitude, it.longitude) }
         message = "Sending ${points.size} points. Waiting for the rover to store them."
         return listOf(missionCommand(held, "upload", nowMs, RoverMissionPlan(id, points.size, speed),
-            // The speed is always sent: without it the rover uses an older or faster one.
+            // The rover applies this speed over an earlier set_speed, so both must be the same.
             ",\"id\":\"$id\",\"speed\":%.2f,\"on_link_loss\":\"stop\",\"rtk_fixed\":true,\"waypoints\":[$waypoints]".format(Locale.ROOT, speed)))
     }
 
@@ -649,6 +702,7 @@ internal class RoverBenchControl(
                 "Wait for the last step to finish."
             current.armed -> "Disarm the rover before you change or set up a mission."
             mission.state == "running" -> "A mission is running. Abort it first."
+            speedBlock() != null -> speedBlock()
             current.progress.goalState == "active" -> "The rover still has a target. Disarm to delete it."
             else -> null
         }
@@ -657,15 +711,12 @@ internal class RoverBenchControl(
     private fun storedMissionBlock(): String? {
         val stored = storedMission
         val progress = report?.progress
-        val speed = stored?.speedMps
         return when {
             stored == null -> "Upload a plan, or tap Check stored mission."
             stored.points == 0 -> "The stored mission has no points."
             progress?.mission?.id != stored.id -> "The rover reports a different mission. Tap Check stored mission."
-            speed == null || speed !in 0.0..BENCH_MAX_SPEED_MPS + SPEED_ROUNDING ||
-                (progress.speedSetMps ?: 0.0) > BENCH_MAX_SPEED_MPS + SPEED_ROUNDING ->
-                "The rover's set speed is above the app's limit. Upload the plan again."
-            else -> null
+            else -> speedBlock() ?: progress.speedSetMps?.takeIf { abs(it - (autoSpeed ?: 0.0)) > SPEED_ROUNDING }
+                ?.let { "The rover reports a different speed: %.2f m/s. Set the speed again.".format(Locale.ROOT, it) }
         }
     }
 
@@ -709,6 +760,17 @@ internal class RoverBenchControl(
         commands += continueMission(nowMs)
         commands += continueDisarm(nowMs)
         val held = token ?: return commands
+
+        if (!speedAsked && linkBlock(nowMs) == null) {
+            speedAsked = true
+            commands += speedCommand(held, AUTO_START_SPEED_MPS, nowMs)
+        }
+        speedRequest?.let {
+            if (nowMs - it.sentAtMs >= CONFIRM_MS) {
+                speedRequest = null
+                message = "The rover did not confirm the speed. Set it again."
+            }
+        }
 
         ownerSentAtMs?.let { sent ->
             if (nowMs - sent >= CONFIRM_MS) {
@@ -814,7 +876,7 @@ internal class RoverBenchControl(
             current.armed && !armedHere -> RoverBenchBlock.NOT_ARMED_HERE.text
             current.mode != MODE_MANUAL && (current.armed || current.mode != MODE_DISARMED) -> RoverBenchBlock.NOT_MANUAL.text
             holder != null -> "Release the drive control first."
-            else -> null
+            else -> speedBlock()
         }
     }
 
@@ -910,6 +972,8 @@ internal class RoverBenchControl(
             "{\"cmd\":\"$name\",\"token\":\"$held\",$fields,\"req_id\":\"$requestPrefix-$sequence\"}")
     }
 
+    private class SpeedRequest(val requestId: String, val speedMps: Double, val sentAtMs: Long)
+
     private class MissionRequest(val action: String, val requestId: String, val sentAtMs: Long, val upload: RoverMissionPlan? = null)
 
     private enum class Goal { NONE, SENT, ACCEPTED, MODE_SENT, READY, RUNNING }
@@ -921,7 +985,7 @@ internal class RoverBenchControl(
         /** An app limit, so that a forgotten target cannot start on a much later arm. */
         const val UPLOAD_CONFIRM_MS = 15_000L
         const val STOP_CONFIRM_MS = 2_000L
-        const val SPEED_ROUNDING = 0.001
+        const val SPEED_ROUNDING = 0.006
         const val READY_MS = 60_000L
         const val PING_PERIOD_MS = 1_000L
         const val METRES_PER_DEGREE = 111_320.0

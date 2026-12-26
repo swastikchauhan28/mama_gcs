@@ -24,6 +24,7 @@ import com.mamadrones.gcs.data.transport.RoverCommandReplyParser
 import com.mamadrones.gcs.data.transport.RoverMissionPlan
 import com.mamadrones.gcs.data.transport.RoverMissionReport
 import com.mamadrones.gcs.data.transport.RoverProgress
+import com.mamadrones.gcs.data.transport.roverSpeedText
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
 import com.mamadrones.gcs.presentation.screens.RoverZenohTelemetryScreen
@@ -155,6 +156,8 @@ class RoverZenohTelemetryTest {
             .replace("\"dist_m\":1.971", "\"dist_m\":null").replace("\"DEPTH_UNHEALTHY\"", "\"ESP32_DISCONNECTED\""))!!
         assertEquals(listOf("rtk_below_minimum", "new reason"), blocked.progress!!.blockedBy)
         assertNull(blocked.progress!!.distanceM)
+        assertEquals("a missing speed is not zero", "--", roverSpeedText(blocked.progress))
+        assertEquals("0.42 m/s", roverSpeedText(parse(missionSample.replace("\"gps_speed_mps\":null", "\"gps_speed_mps\":0.42"))!!.progress))
         assertEquals(listOf("ESP32_DISCONNECTED"), blocked.base.faults)
     }
 
@@ -176,6 +179,7 @@ class RoverZenohTelemetryTest {
         val plan = parse("""{"ack":"mission","action":"get","ok":true,"msg":"","plan":{"id":"field-1","waypoints":[$points],"speed":0.35,"rtk_fixed":true,"on_link_loss":"stop"},"req_id":"r6"}""")!!
         assertEquals(RoverMissionPlan("field-1", 500, 0.35), plan.plan)
         assertEquals("", parse("""{"ok":false,"error":"unauthorized"}""")!!.requestId)
+        assertEquals(0.5, parse("""{"ack":"set_speed","ok":true,"msg":"Speed set to 0.50 m/s","speed":0.5,"req_id":"r1"}""")!!.speedMps!!, 0.0)
         assertNull("other replies need a command and an ID", parse("""{"ok":false,"error":"busy"}"""))
     }
 

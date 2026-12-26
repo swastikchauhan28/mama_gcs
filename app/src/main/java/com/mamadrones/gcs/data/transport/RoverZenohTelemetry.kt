@@ -32,7 +32,10 @@ data class RoverProgress(
     val blockedBy: List<String> = emptyList(),
     /** Null when the rover's navigator is not running. */
     val mission: RoverMissionReport? = null,
+    /** The chosen self-driving speed. */
     val speedSetMps: Double? = null,
+    /** The real speed measured by GPS. Null when GPS has none, which is not the same as standing still. */
+    val gpsSpeedMps: Double? = null,
 )
 
 data class RoverZenohTelemetry(
@@ -81,7 +84,7 @@ object RoverZenohTelemetryParser {
     )
 
     /** Reported since the rover's mission software of 2026-12-25. */
-    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m", "speed_set_mps")
+    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m", "speed_set_mps", "gps_speed_mps")
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
         CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg") + progressFields
     /** Older rover software omits these. */
@@ -189,7 +192,8 @@ object RoverZenohTelemetryParser {
                 count("wp"), count("total"), metres(raw.opt("dist_to_wp_m")), metres(raw.opt("dist_left_m")))
         }
         return RoverProgress((root.opt("goal_state") as? String)?.takeIf(fieldName::matches),
-            metres(root.opt("dist_m")), blocked, mission, metres(root.opt("speed_set_mps")))
+            metres(root.opt("dist_m")), blocked, mission, metres(root.opt("speed_set_mps")),
+            metres(root.opt("gps_speed_mps")))
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
@@ -233,7 +237,9 @@ object RoverZenohTelemetryParser {
 /** One reply on `rover/v1/ack`. A reply is receipt only; telemetry still decides every state. */
 data class RoverCommandReply(val requestId: String, val command: String, val ok: Boolean, val reason: String,
     /** Set only by a reply to `mission` `get`. */
-    val plan: RoverMissionPlan? = null)
+    val plan: RoverMissionPlan? = null,
+    /** Set only by a reply to `set_speed`: the speed the rover accepted. */
+    val speedMps: Double? = null)
 
 /** The mission stored on the rover, as far as the app must check it. */
 data class RoverMissionPlan(val id: String, val points: Int, val speedMps: Double?)
@@ -255,7 +261,8 @@ object RoverCommandReplyParser {
             val ok = root.opt("ok") as? Boolean ?: return null
             val text = listOf("msg", "error", "reason").mapNotNull { root.opt(it) as? String }.joinToString(": ")
             RoverCommandReply(id.take(64), command.replace(plainText, "").take(32), ok,
-                text.replace(plainText, " ").trim().take(160).ifEmpty { "no reason given" }, plan(root.optJSONObject("plan")))
+                text.replace(plainText, " ").trim().take(160).ifEmpty { "no reason given" }, plan(root.optJSONObject("plan")),
+                (root.opt("speed") as? Number)?.toDouble()?.takeIf(Double::isFinite))
         } catch (_: Exception) { null }
     }
 

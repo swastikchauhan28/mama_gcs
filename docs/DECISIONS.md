@@ -2190,3 +2190,7 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-368-01: Missions as separate, confirmed steps
 
 - 2026-12-26. The owner asked for missions and relayed the builder's message format. Upload, guided mode, arm and start stay separate operator steps, and only a mission this session uploaded or read back may move. Alternative: one button for everything, which would arm and drive on a single tap. Details: [Phase 368](phase-368-missions.md).
+
+## D-369-01: The operator chooses the self-driving speed
+
+- 2026-12-26. The owner asked to drop the fixed 0.35 m/s limit for Go to point and missions and let the operator choose, within the rover's 0.10 to 1.20 m/s. Manual driving keeps 0.35, because the request was about `set_speed`. Alternative: keep 0.35 until stopping distance is measured. Details: [Phase 369](phase-369-self-driving-speed.md).

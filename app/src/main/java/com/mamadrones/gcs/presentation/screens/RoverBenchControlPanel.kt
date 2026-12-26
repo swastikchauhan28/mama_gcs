@@ -19,14 +19,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mamadrones.gcs.data.transport.AUTO_MAX_SPEED_MPS
+import com.mamadrones.gcs.data.transport.AUTO_MIN_SPEED_MPS
+import com.mamadrones.gcs.data.transport.AUTO_START_SPEED_MPS
 import com.mamadrones.gcs.data.transport.BENCH_MAX_SPEED_MPS
 import com.mamadrones.gcs.data.transport.BENCH_MAX_TURN_RADPS
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverPoint
 import com.mamadrones.gcs.data.transport.roverReasonWords
+import com.mamadrones.gcs.data.transport.roverSetSpeedText
+import com.mamadrones.gcs.data.transport.roverSpeedText
 import com.mamadrones.gcs.data.transport.roverWords
 import java.util.Locale
+import kotlin.math.roundToInt
 
 const val BENCH_UNLOCK_HOLD_MS = 2_000L
 
@@ -44,8 +50,9 @@ data class RoverBenchActions(
     val arm: () -> Unit = {},
     val disarm: () -> Unit = {},
     val manualMode: () -> Unit = {},
-    val goTo: (latitude: Double, longitude: Double, speedMps: Double) -> Unit = { _, _, _ -> },
-    val uploadMission: (points: List<RoverPoint>, speedMps: Double) -> Unit = { _, _ -> },
+    val goTo: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
+    val setSpeed: (speedMps: Double) -> Unit = {},
+    val uploadMission: (points: List<RoverPoint>) -> Unit = {},
     val checkMission: () -> Unit = {},
     val setUpMission: () -> Unit = {},
     val startMission: () -> Unit = {},
@@ -138,7 +145,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     Text("Cannot drive: ${it.text}.", style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("bench-blocker"))
                 }
-                Text("Speed while held: %.2f m/s (limit %.2f)".format(Locale.ROOT, speed, BENCH_MAX_SPEED_MPS),
+                Text("Manual speed while held: %.2f m/s (limit %.2f)".format(Locale.ROOT, speed, BENCH_MAX_SPEED_MPS),
                     style = MaterialTheme.typography.bodySmall)
                 Slider(speed, { speed = it }, valueRange = 0.05f..BENCH_MAX_SPEED_MPS.toFloat(),
                     enabled = !status.driving, modifier = Modifier.testTag("bench-speed"))
@@ -152,6 +159,8 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     HoldToDrive("Left", status.canDrive, 0.0, turn, actions)
                     HoldToDrive("Right", status.canDrive, 0.0, -turn, actions)
                 }
+                HorizontalDivider()
+                SelfDrivingSpeed(status, actions)
                 HorizontalDivider()
                 Text("Go to one point (wheels up)", style = MaterialTheme.typography.titleSmall)
                 Text("The rover may keep turning its wheels until you tap Disarm. It does not avoid obstacles " +
@@ -177,7 +186,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     Button({
                         val toLat = targetLat.trim().toDoubleOrNull()
                         val toLon = targetLon.trim().toDoubleOrNull()
-                        if (toLat != null && toLon != null) actions.goTo(toLat, toLon, forward)
+                        if (toLat != null && toLon != null) actions.goTo(toLat, toLon)
                     }, Modifier.heightIn(min = 48.dp).testTag("bench-go"),
                         enabled = status.canGo && targetLat.trim().toDoubleOrNull() != null &&
                             targetLon.trim().toDoubleOrNull() != null) { Text("Go to point") }
@@ -186,7 +195,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     }
                 }
                 HorizontalDivider()
-                MissionControls(status, actions, planName, planPoints, forward)
+                MissionControls(status, actions, planName, planPoints)
             }
             Text("E-STOP here depends on Wi-Fi. In an emergency use the R12 E-stop or cut motor power.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -220,21 +229,41 @@ private fun RoverProgressLines(progress: RoverProgress) {
     }
 }
 
+/** Moving the slider sends nothing. Only the button does, so a stray touch cannot speed the rover up. */
+@Composable
+private fun SelfDrivingSpeed(status: RoverBenchStatus, actions: RoverBenchActions) {
+    var chosen by remember { mutableFloatStateOf(AUTO_START_SPEED_MPS.toFloat()) }
+    // A refused or unanswered change puts the slider back to the speed the rover did accept.
+    LaunchedEffect(status.autoSpeedMps, status.speedPending) {
+        if (!status.speedPending) status.autoSpeedMps?.let { chosen = it.toFloat() }
+    }
+    val rounded = (chosen * 100).roundToInt() / 100.0
+    Text("Self-driving speed: ${status.autoSpeedMps?.let { "%.2f m/s".format(Locale.ROOT, it) } ?: "not confirmed yet"}",
+        style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("bench-auto-speed"))
+    Text("Rover reports: set ${roverSetSpeedText(status.progress)}, GPS speed ${roverSpeedText(status.progress)}. " +
+        "This applies to Go to point and missions, also while driving. It does not change manual driving.",
+        style = MaterialTheme.typography.bodySmall)
+    // 21 stops between the ends give steps of 0.05 m/s.
+    Slider(chosen, { chosen = it }, valueRange = AUTO_MIN_SPEED_MPS.toFloat()..AUTO_MAX_SPEED_MPS.toFloat(), steps = 21,
+        enabled = status.canSetSpeed, modifier = Modifier.testTag("bench-auto-speed-slider"))
+    OutlinedButton({ actions.setSpeed(rounded) }, Modifier.heightIn(min = 48.dp).testTag("bench-auto-speed-set"),
+        enabled = status.canSetSpeed) { Text("Set %.2f m/s".format(Locale.ROOT, rounded)) }
+}
+
 /** Upload, guided mode, arm and start are separate steps, in the order the rover needs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MissionControls(status: RoverBenchStatus, actions: RoverBenchActions, planName: String,
-    points: List<RoverPoint>, speedMps: Double) {
+    points: List<RoverPoint>) {
     val small = MaterialTheme.typography.bodySmall
     val button = Modifier.heightIn(min = 48.dp)
-    val upload by rememberUpdatedState { actions.uploadMission(points, speedMps) }
+    val upload by rememberUpdatedState { actions.uploadMission(points) }
     Text("Mission (wheels up)", style = MaterialTheme.typography.titleSmall)
-    Text("Plan: ${planName.ifEmpty { "none" }}, ${points.size} points. The speed slider above also sets the mission speed. " +
+    Text("Plan: ${planName.ifEmpty { "none" }}, ${points.size} points. It uses the self-driving speed above. " +
         "Keep this page open: leaving it disarms the rover and pauses the mission. It does not avoid obstacles " +
         "without its depth camera.", style = small)
     status.storedMission?.let {
-        Text("Stored on the rover: ${it.points} points" +
-            it.speedMps?.let { speed -> ", %.2f m/s".format(Locale.ROOT, speed) }.orEmpty(),
+        Text("Stored on the rover: ${it.points} points",
             style = small, modifier = Modifier.testTag("bench-mission-stored"))
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

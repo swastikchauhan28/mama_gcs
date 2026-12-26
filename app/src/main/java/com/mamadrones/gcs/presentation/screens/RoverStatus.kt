@@ -57,8 +57,8 @@ internal object RoverStatus {
     }
 
     fun speed(report: RoverZenohTelemetry?): StatusItem = item("speed", "Speed", report) {
-        StatusItem("speed", "Speed", "%.2f m/s".format(Locale.ROOT, it.base.speedMps), StatusTone.NEUTRAL,
-            if (it.base.speedMps < 0) "Reversing." else "")
+        StatusItem("speed", "Speed", roverSpeedText(it.progress), StatusTone.NEUTRAL,
+            "Measured by GPS. Self-driving speed is set to ${roverSetSpeedText(it.progress)}.")
     }
 
     fun faults(report: RoverZenohTelemetry?): StatusItem = item("faults", "Faults", report) {

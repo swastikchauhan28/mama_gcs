@@ -59,7 +59,7 @@ internal fun zenohObservation(state: RoverZenohUiState, nowMs: Long, components:
         "Motors" to if (base.armed) "Armed" else "Disarmed",
         "E-stop" to if (base.estop) "Active" else "Not reported active",
         "GPS quality" to roverRtkName(base.rtk),
-        "Speed" to "%.2f m/s".format(Locale.ROOT, base.speedMps),
+        "GPS speed" to roverSpeedText(report.progress),
         "Faults" to base.faults.joinToString { roverFaultHelp(it, report.faultMode).title }.ifEmpty { "None reported" },
         "Battery" to "Not reported",
     )

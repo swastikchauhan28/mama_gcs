@@ -35,7 +35,9 @@ private fun series(log: RoverLogSnapshot, path: String) =
     log.samples.mapNotNull { sample -> sample.values[path]?.let { ChartPoint(sample.atMs, it) } }
 
 private fun fieldLabel(path: String) = when (path) {
-    "vel_mps" -> "Speed" to "m/s"
+    "vel_mps" -> "Reported motion (not GPS speed)" to "m/s"
+    "gps_speed_mps" -> "GPS speed" to "m/s"
+    "speed_set_mps" -> "Set speed" to "m/s"
     "gps.rtk" -> "GPS quality (0 none, 3 RTK fixed)" to ""
     "mode" -> "Mode number" to ""
     "seq" -> "Message counter" to ""
@@ -131,8 +133,8 @@ fun LiveChartsScreen(log: RoverLogSnapshot, live: Boolean, onConnect: () -> Unit
         ScreenHeader("Live charts", if (live) "Last 60 seconds. Tap a chart to read a value." else "Connection ended. Showing the last 60 seconds received.")
         val end = chartEnd(log, live, now)
         // Chart what helps an operator first; any other number is one tap away in the inspector.
-        val paths = listOf("vel_mps", "gps.rtk") + log.samples.last().values.keys
-            .filterNot { it in setOf("vel_mps", "gps.rtk", "seq", "mode") }.sorted()
+        val paths = listOf("gps_speed_mps", "speed_set_mps", "gps.rtk") + log.samples.last().values.keys
+            .filterNot { it in setOf("gps_speed_mps", "speed_set_mps", "gps.rtk", "seq", "mode") }.sorted()
         AdaptiveGrid(paths.filter { path -> log.samples.any { path in it.values } }, minCell = 300, maxColumns = 2) { path, modifier ->
             val (label, unit) = fieldLabel(path)
             TimeChart(label, unit, series(log, path), end, modifier, CHART_WINDOW_MS, top = chartTop(path))

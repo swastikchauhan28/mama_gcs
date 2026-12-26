@@ -57,6 +57,13 @@ fun roverWords(value: String): String = when (value) {
     else -> value.lowercase(java.util.Locale.ROOT).replace('_', ' ').replaceFirstChar(Char::uppercase)
 }
 
+/** `vel_mps` is not the real speed, so only the GPS measurement is shown, and a missing one is not zero. */
+fun roverSpeedText(progress: RoverProgress?): String =
+    progress?.gpsSpeedMps?.let { "%.2f m/s".format(java.util.Locale.ROOT, it) } ?: "--"
+
+fun roverSetSpeedText(progress: RoverProgress?): String =
+    progress?.speedSetMps?.let { "%.2f m/s".format(java.util.Locale.ROOT, it) } ?: "--"
+
 /** Why the rover does not drive itself. Text the app does not know is shown as reported. */
 fun roverReasonWords(reason: String): String = when (reason) {
     "estop" -> "emergency stop"

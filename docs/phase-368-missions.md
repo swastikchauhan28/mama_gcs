@@ -1,5 +1,7 @@
 # Phase 368 — missions
 
+> The 0.35 m/s speed limit below was replaced the same day by [Phase 369](phase-369-self-driving-speed.md).
+
 Date: 2026-12-26. Baseline `93e9285` (`main`). Model: Claude Opus 5.6 (`claude-opus-5-6`). The builder answered [the questions](rover-mission-questions.md); the owner relayed the answers and says the new rover code is live. The builder tested it in simulation only.
 
 ## Rover facts (builder-reported)
