@@ -161,6 +161,8 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         uploadMission = { points -> bench { now -> uploadMission(points, now) } },
         checkMission = { bench { now -> checkMission(now) } },
         setUpMission = { bench { now -> setUpMission(now) } },
+        startHeading = { bench { now -> startHeading(now) } },
+        cancelHeading = { bench { now -> cancelHeading(now) } },
         startMission = { bench { now -> startMission(now) } },
         resumeMission = { bench { now -> resumeMission(now) } },
         pauseMission = { bench { now -> pauseMission(now) } },

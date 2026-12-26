@@ -35,8 +35,8 @@ fun CapabilityGuideScreen() = ScreenBody {
         "Release readiness" to "Signed vehicle identity, safety profile, physical stop, failsafe and operator acceptance are not established by this guide or simulated tests.",
     ))
     CapabilitySection("UNAVAILABLE FOR ROVER CONTROL", listOf(
-        "Mission execution" to "Missions are available only through bench control on Drive, for wheels-off tests. Upload, guided mode, arm and start are separate steps. There is no obstacle sensing while the depth camera is unplugged.",
-        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for wheels-off tests, and are locked by default. Field driving, spray and hydraulic commands are disabled. Bench control has an E-STOP button, but it depends on Wi-Fi and does not replace the R12 E-stop.",
+        "Mission execution" to "Missions are available only through bench control on Drive, for supervised tests. Upload, guided mode, arm and start are separate steps. There is no obstacle sensing while the depth camera is unplugged.",
+        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for supervised tests, and are locked by default. Field driving, spray and hydraulic commands are disabled. Bench control has an E-STOP button, but it depends on Wi-Fi and does not replace the R12 E-stop.",
     ))
     Text(
         "For current validation evidence and open work, consult the project handover before a release decision.",

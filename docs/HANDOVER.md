@@ -1,5 +1,15 @@
 # Current handover
 
+## 2026-12-26 — Phase 370 set the heading from the app
+
+- Done: Drive can start and cancel the rover's heading drive. Go to point and missions wait for a GPS heading. See [Phase 370](phase-370-set-heading.md).
+- Changed: the unlock confirmation no longer requires wheels off the ground, because the heading drive works only on the ground.
+- Phone: Phase 369 (`5c3296e`) was installed in place on 2026-12-26 and Drive opened; it was not tried with the rover. Phase 370 is not installed yet.
+- Verification: 365 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The parser tests, the hold behavior and a page drawing passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover. The heading drive moves the rover on the ground at 0.30 or 0.60 m/s without obstacle sensing. The owner has not yet done the wheels-up check of Phases 367 to 369.
+- Next: phone install, wheels-up check of E-stop, clear, arm and manual, then the first heading drive outdoors. The cleanup is now Phase 371.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-26 — Phase 369 operator chooses the self-driving speed
 
 - Done: Go to point and missions use a speed the operator chooses, 0.10 to 1.20 m/s, starting at 0.35. This replaces the 0.35 limit in Phase 368. Manual driving keeps 0.35. The speed shown is now the GPS speed. See [Phase 369](phase-369-self-driving-speed.md).

@@ -27,6 +27,7 @@ import com.mamadrones.gcs.data.transport.BENCH_MAX_TURN_RADPS
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverPoint
+import com.mamadrones.gcs.data.transport.roverReasonList
 import com.mamadrones.gcs.data.transport.roverReasonWords
 import com.mamadrones.gcs.data.transport.roverSetSpeedText
 import com.mamadrones.gcs.data.transport.roverSpeedText
@@ -55,6 +56,8 @@ data class RoverBenchActions(
     val uploadMission: (points: List<RoverPoint>) -> Unit = {},
     val checkMission: () -> Unit = {},
     val setUpMission: () -> Unit = {},
+    val startHeading: () -> Unit = {},
+    val cancelHeading: () -> Unit = {},
     val startMission: () -> Unit = {},
     val resumeMission: () -> Unit = {},
     val pauseMission: () -> Unit = {},
@@ -106,7 +109,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(wheelsOff, { wheelsOff = it }, Modifier.testTag("bench-wheels-off"))
-                    Text("Wheels are off the ground and the R12 E-stop is in my hand.",
+                    Text("Wheels are off the ground, or the area is clear of people and obstacles. The R12 E-stop is in my hand.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
                 OutlinedTextField(token, { if (it.length <= 128) token = it }, label = { Text("Rover command token") },
@@ -162,7 +165,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 HorizontalDivider()
                 SelfDrivingSpeed(status, actions)
                 HorizontalDivider()
-                Text("Go to one point (wheels up)", style = MaterialTheme.typography.titleSmall)
+                Text("Go to one point", style = MaterialTheme.typography.titleSmall)
                 Text("The rover may keep turning its wheels until you tap Disarm. It does not avoid obstacles " +
                     "without its depth camera. Send the target before arming, then tap Arm and start; or arm in Manual mode first.",
                     style = MaterialTheme.typography.bodySmall)
@@ -172,6 +175,10 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 OutlinedTextField(targetLon, { targetLon = it.take(16) }, label = { Text("Target longitude") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().testTag("bench-target-lon"))
+                status.goBlock?.takeIf { it.isNotEmpty() }?.let {
+                    Text("Go to point is not ready: $it", style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("bench-go-blocker"))
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val lat = status.latitude
                     val lon = status.longitude
@@ -258,7 +265,7 @@ private fun MissionControls(status: RoverBenchStatus, actions: RoverBenchActions
     val small = MaterialTheme.typography.bodySmall
     val button = Modifier.heightIn(min = 48.dp)
     val upload by rememberUpdatedState { actions.uploadMission(points) }
-    Text("Mission (wheels up)", style = MaterialTheme.typography.titleSmall)
+    Text("Heading and mission", style = MaterialTheme.typography.titleSmall)
     Text("Plan: ${planName.ifEmpty { "none" }}, ${points.size} points. It uses the self-driving speed above. " +
         "Keep this page open: leaving it disarms the rover and pauses the mission. It does not avoid obstacles " +
         "without its depth camera.", style = small)
@@ -275,11 +282,23 @@ private fun MissionControls(status: RoverBenchStatus, actions: RoverBenchActions
             enabled = status.targetReady && status.forMission && status.canArm) { Text("3. Arm") }
         OutlinedButton(actions.checkMission, button.testTag("bench-mission-check")) { Text("Check stored mission") }
     }
+    val heading = status.progress?.headingDrive
+    Text("Heading: " + (if (status.progress?.headingSource == "gps_cog+gyro") "set from GPS" else "not set") +
+        heading?.state?.takeIf { it != "idle" }?.let { state ->
+            ". Heading drive ${roverReasonWords(state)}" + heading.reason?.let { ": ${roverReasonList(it)}" }.orEmpty() +
+                (if (state == "running") heading.distanceM?.let { ", %.1f m".format(Locale.ROOT, it) }.orEmpty() else "")
+        }.orEmpty(), style = small, modifier = Modifier.testTag("bench-heading"))
+    Text("Setting the heading drives the rover straight ahead, about 2 m and up to 4 m, at its own speed of up to " +
+        "0.60 m/s. It works only on the ground, with RTK fixed. Keep the way ahead clear. Needed after every rover " +
+        "restart and compass calibration.", style = small)
+    HoldToConfirm("4. Hold 2 seconds to drive and set the heading", "bench-heading-start",
+        enabled = status.headingBlock == null) { actions.startHeading() }
+    OutlinedButton(actions.cancelHeading, button.testTag("bench-heading-cancel")) { Text("Cancel heading drive") }
     val paused = status.progress?.mission?.state == "paused"
     // Separate call sites, so that a held finger cannot carry over from one to the other.
-    if (paused) HoldToConfirm("4. Hold 2 seconds to resume", "bench-mission-resume",
+    if (paused) HoldToConfirm("5. Hold 2 seconds to resume", "bench-mission-resume",
         enabled = status.missionResumeBlock == null) { actions.resumeMission() }
-    else HoldToConfirm("4. Hold 2 seconds to start from point 1", "bench-mission-start",
+    else HoldToConfirm("5. Hold 2 seconds to start from point 1", "bench-mission-start",
         enabled = status.missionStartBlock == null) { actions.startMission() }
     // The next step's own reason; the other steps are waiting for it.
     (if (status.forMission) (if (paused) status.missionResumeBlock else status.missionStartBlock) else status.missionSetUpBlock)

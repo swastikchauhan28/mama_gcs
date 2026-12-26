@@ -193,7 +193,7 @@ fun ControlScreen(state: VehicleState, modifier: Modifier = Modifier,
 private fun DriveLockPanel(unverifiedRequirements: Int, benchAvailable: Boolean) {
     if (benchAvailable) Notice(
         "FIELD DRIVING LOCKED",
-        "Bench control is for wheels-off tests only. $unverifiedRequirements requirements for driving on the ground remain unverified. The app is not an emergency stop.",
+        "Bench control is for supervised tests only, wheels up or in a clear area. $unverifiedRequirements requirements for driving on the ground remain unverified. The app is not an emergency stop.",
     ) else Notice(
         "DRIVE LOCKED · MONITORING ONLY",
         "Command transmission and deadman control are not implemented. $unverifiedRequirements drive-safety requirements remain unverified. The app cannot stop the rover. Verify an independent physical stop on this rover before operation.",

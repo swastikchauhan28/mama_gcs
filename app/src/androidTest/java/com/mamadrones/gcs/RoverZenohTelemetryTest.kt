@@ -21,9 +21,11 @@ import com.mamadrones.gcs.data.transport.RoverCalibrationReport
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
 import com.mamadrones.gcs.data.transport.RoverCommandReply
 import com.mamadrones.gcs.data.transport.RoverCommandReplyParser
+import com.mamadrones.gcs.data.transport.RoverHeadingDrive
 import com.mamadrones.gcs.data.transport.RoverMissionPlan
 import com.mamadrones.gcs.data.transport.RoverMissionReport
 import com.mamadrones.gcs.data.transport.RoverProgress
+import com.mamadrones.gcs.data.transport.roverReasonList
 import com.mamadrones.gcs.data.transport.roverSpeedText
 import com.mamadrones.gcs.data.transport.RoverTlsSelection
 import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
@@ -151,11 +153,15 @@ class RoverZenohTelemetryTest {
     @Test fun missionTelemetryFromTheBuilderIsRead() {
         fun parse(json: String) = RoverZenohTelemetryParser.parse(json.toByteArray())
         assertEquals(RoverProgress("none", 1.971, emptyList(),
-            RoverMissionReport("field-1", "running", null, 1, 2, 1.97, 7.0), 0.35), parse(missionSample)!!.progress)
+            RoverMissionReport("field-1", "running", null, 1, 2, 1.97, 7.0), 0.35, null, "gps_cog+gyro",
+            RoverHeadingDrive("idle", null, 0.0)), parse(missionSample)!!.progress)
         val blocked = parse(missionSample.replace("\"blocked_by\":[]", "\"blocked_by\":[\"rtk_below_minimum\",\"no_goal\",\"new reason\"]")
             .replace("\"dist_m\":1.971", "\"dist_m\":null").replace("\"DEPTH_UNHEALTHY\"", "\"ESP32_DISCONNECTED\""))!!
         assertEquals(listOf("rtk_below_minimum", "new reason"), blocked.progress!!.blockedBy)
         assertNull(blocked.progress!!.distanceM)
+        val failed = parse(missionSample.replace("\"state\":\"idle\",\"reason\":\"\",\"dist_m\":0.0", "\"state\":\"failed\",\"reason\":\"rtk_not_fixed, new_word\",\"dist_m\":0.5"))!!
+        assertEquals(RoverHeadingDrive("failed", "rtk_not_fixed, new_word", 0.5), failed.progress!!.headingDrive)
+        assertEquals("GPS is not RTK fixed, new word", roverReasonList(failed.progress!!.headingDrive!!.reason!!))
         assertEquals("a missing speed is not zero", "--", roverSpeedText(blocked.progress))
         assertEquals("0.42 m/s", roverSpeedText(parse(missionSample.replace("\"gps_speed_mps\":null", "\"gps_speed_mps\":0.42"))!!.progress))
         assertEquals(listOf("ESP32_DISCONNECTED"), blocked.base.faults)

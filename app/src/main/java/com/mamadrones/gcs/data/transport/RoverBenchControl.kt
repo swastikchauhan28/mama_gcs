@@ -53,6 +53,7 @@ internal data class RoverBenchReport(
     val longitude: Double = 0.0,
     /** The rover's own words on its target and mission. Shown only; it never permits a command. */
     val progress: RoverProgress? = null,
+    val rtk: Int = 0,
 ) {
     companion object {
         fun from(report: RoverZenohTelemetry, receivedAtMs: Long) = RoverBenchReport(
@@ -63,7 +64,7 @@ internal data class RoverBenchReport(
             esp32Ok = report.components?.values?.get("esp32") == "OK" && "ESP32_DISCONNECTED" !in report.base.faults,
             controlOwner = report.controlOwner,
             latitude = report.base.latitude, longitude = report.base.longitude,
-            progress = report.progress,
+            progress = report.progress, rtk = report.base.rtk,
         )
     }
 }
@@ -131,13 +132,17 @@ data class RoverBenchStatus(
     val autoSpeedMps: Double? = null,
     val speedPending: Boolean = false,
     val canSetSpeed: Boolean = false,
+    /** Why a target may not be sent now; null when it may. */
+    val goBlock: String? = "",
+    /** Why the heading drive may not start now; null when it may. */
+    val headingBlock: String? = "",
 ) {
     val canDrive: Boolean get() = unlocked && driveBlock == null
     val canUnlock: Boolean get() = linkBlock == null || reportedAuto
 }
 
 /**
- * Wheels-off bench control. This class decides what may be sent; it opens no connection itself.
+ * Supervised bench control. This class decides what may be sent; it opens no connection itself.
  *
  * Invariants:
  * - Locked at construction and after any lost link condition. Only [unlock] unlocks it.
@@ -146,6 +151,9 @@ data class RoverBenchStatus(
  *   when the operator arms, and it expires.
  * - A mission is started or resumed only on a tap, and only while the rover reports the same mission this
  *   session uploaded or read back. An unconfirmed pause disarms.
+ * - The heading drive moves the rover. It starts only on a tap, and an unconfirmed cancel disarms.
+ * - Targets and missions wait for a heading from the GPS track. A finished heading drive is not enough,
+ *   because a compass calibration afterwards deletes the heading.
  * - Targets and missions wait until the rover accepts a speed, and every goal and upload repeats that speed.
  * - The ping runs only while unlocked with app control, so the rover disarms by itself if the app is gone.
  * - Motion is streamed only while a control is held. A lost condition stops it until release.
@@ -186,6 +194,10 @@ internal class RoverBenchControl(
     private var missionRequest: MissionRequest? = null
     private var missionStopAtMs: Long? = null
     private var storedMission: RoverMissionPlan? = null
+
+    private var headingRequestId: String? = null
+    private var headingSentAtMs = 0L
+    private var headingStopAtMs: Long? = null
 
     private var autoSpeed: Double? = null
     private var speedAsked = false
@@ -238,10 +250,12 @@ internal class RoverBenchControl(
             storedMission = storedMission,
             forMission = forMission && goal != Goal.NONE,
             missionUploadBlock = missionPrepareBlock(nowMs),
-            missionSetUpBlock = missionPrepareBlock(nowMs) ?: storedMissionBlock(),
+            missionSetUpBlock = missionPrepareBlock(nowMs),
             missionStartBlock = missionMoveBlock("start", nowMs),
             missionResumeBlock = missionMoveBlock("resume", nowMs),
             autoSpeedMps = autoSpeed,
+            goBlock = goalBlock(nowMs),
+            headingBlock = headingDriveBlock(nowMs),
             speedPending = speedRequest != null,
             canSetSpeed = unlocked && link == null && speedRequest == null,
         )
@@ -257,6 +271,11 @@ internal class RoverBenchControl(
         if (!reply.requestId.startsWith("$requestPrefix-")) return
         observeMissionReply(reply)
         observeSpeedReply(reply)
+        if (reply.requestId == headingRequestId) {
+            headingRequestId = null
+            // Accepted means started. Telemetry decides when it has finished.
+            message = if (reply.ok) "The rover answered: ${ownReplyReason(reply)}" else "The rover refused the heading drive."
+        }
         if (goal == Goal.SENT && reply.requestId == goalRequestId) {
             if (reply.ok) goal = Goal.ACCEPTED else {
                 goal = Goal.NONE
@@ -311,7 +330,7 @@ internal class RoverBenchControl(
         else if (held != null && value.receivedAtMs > goalStepAtMs) {
             if (goal == Goal.MODE_SENT && value.mode == MODE_GUIDED) {
                 goal = Goal.RUNNING
-                message = if (forMission) "Armed in guided mode. The rover waits for Start or Resume."
+                message = if (forMission) "Armed in guided mode. The rover waits for your next step."
                     else "The rover reports guided mode. Disarm to stop."
             } else if (goal == Goal.RUNNING && value.mode != MODE_GUIDED) {
                 commands += endGoal(held, nowMs, "The rover left guided mode. Disarm requested.")
@@ -338,7 +357,7 @@ internal class RoverBenchControl(
         if (refusal != null) { message = refusal; return false }
         token = candidate
         hadControl = linkBlock(nowMs) == null
-        message = if (hadControl) "Unlocked for a wheels-off bench test."
+        message = if (hadControl) "Unlocked for a supervised test."
             else "Unlocked. The rover is in auto: take app control before arming."
         return true
     }
@@ -357,6 +376,8 @@ internal class RoverBenchControl(
         goal = Goal.NONE
         missionRequest = null
         missionStopAtMs = null
+        headingRequestId = null
+        headingStopAtMs = null
         autoSpeed = null
         speedAsked = false
         speedRequest = null
@@ -389,6 +410,8 @@ internal class RoverBenchControl(
         goal = Goal.NONE
         missionRequest = null
         missionStopAtMs = null
+        headingRequestId = null
+        headingStopAtMs = null
         armSentAtMs = null
         disarmToken = null
         clearSentAtMs = null
@@ -605,10 +628,10 @@ internal class RoverBenchControl(
         return listOf(missionCommand(held, "get", nowMs))
     }
 
-    /** Requests guided mode for the stored mission. Arming and starting stay separate taps. */
+    /** Requests guided mode without a target, for the heading drive or the stored mission. */
     fun setUpMission(nowMs: Long): List<RoverBenchCommand> {
         val held = token ?: return emptyList()
-        (missionPrepareBlock(nowMs) ?: storedMissionBlock())?.let { message = it; return emptyList() }
+        missionPrepareBlock(nowMs)?.let { message = it; return emptyList() }
         goal = Goal.MODE_SENT
         goalBeforeArm = true
         forMission = true
@@ -617,6 +640,71 @@ internal class RoverBenchControl(
         refusal = null
         message = "Guided mode requested."
         return listOf(command(held, "set_mode", "\"mode\":$MODE_GUIDED")).also { goalRequestId = "$requestPrefix-$sequence" }
+    }
+
+    /** The rover drives straight ahead, about 2 m and at most 4 m, at a speed of its own. */
+    fun startHeading(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        headingDriveBlock(nowMs)?.let { message = it; return emptyList() }
+        message = "Heading drive requested. The rover will drive forward."
+        return listOf(headingCommand(held, "start", nowMs))
+    }
+
+    /** Never waits for another request. If telemetry does not show the stop, the rover is disarmed. */
+    fun cancelHeading(nowMs: Long): List<RoverBenchCommand> {
+        val held = token ?: return emptyList()
+        headingStopAtMs = nowMs
+        message = "Heading cancel requested. The rover stays armed."
+        return listOf(headingCommand(held, "cancel", nowMs))
+    }
+
+    private fun headingCommand(held: String, action: String, nowMs: Long): RoverBenchCommand {
+        refusal = null
+        return command(held, "set_heading", "\"action\":\"$action\"").also {
+            headingRequestId = "$requestPrefix-$sequence"
+            headingSentAtMs = nowMs
+        }
+    }
+
+    private fun continueHeading(nowMs: Long): List<RoverBenchCommand> {
+        val stop = headingStopAtMs
+        if (stop == null) {
+            if (headingRequestId == null || nowMs - headingSentAtMs < CONFIRM_MS) return emptyList()
+            // An unanswered start may still have begun, so it is withdrawn.
+            return cancelHeading(nowMs).also { message = "The rover did not answer. Heading cancel requested." }
+        }
+        val current = report?.takeIf { it.receivedAtMs > stop }
+        if (current != null && (!current.armed ||
+                (headingRequestId == null && current.progress?.headingDrive?.state?.let { it != "running" } == true))) {
+            headingStopAtMs = null
+        } else if (nowMs - stop >= STOP_CONFIRM_MS) {
+            headingStopAtMs = null
+            headingRequestId = null
+            token?.let {
+                return endGoal(it, nowMs, "The rover did not report that the heading drive stopped. Disarm requested.")
+            }
+        }
+        return emptyList()
+    }
+
+    private fun headingDriveBlock(nowMs: Long): String? {
+        val current = report
+        return linkBlock(nowMs)?.text ?: when {
+            goal != Goal.RUNNING || !forMission || !armedHere || current?.armed != true -> "Set guided mode, then arm."
+            headingRequestId != null || headingStopAtMs != null || missionRequest != null || missionStopAtMs != null ||
+                disarmToken != null -> "Wait for the last step to finish."
+            current.progress?.headingDrive == null -> "The rover does not report heading drives."
+            current.progress.headingDrive.state == "running" -> "The heading drive is running."
+            current.progress.mission?.state == "running" -> "A mission is running. Pause or abort it first."
+            current.rtk != RTK_FIXED -> "Wait for RTK fixed."
+            else -> null
+        }
+    }
+
+    private fun headingMissing(): String? = when {
+        report?.progress?.headingDrive?.state == "running" -> "Wait for the heading drive to finish."
+        report?.progress?.headingSource != GPS_HEADING -> "The rover has no GPS heading yet. Set the heading first."
+        else -> null
     }
 
     fun startMission(nowMs: Long) = moveMission("start", nowMs)
@@ -661,7 +749,7 @@ internal class RoverBenchControl(
         when (request.action) {
             "upload" -> {
                 storedMission = request.upload
-                message = "The rover stored ${request.upload?.points} points. Next: set guided mode."
+                message = "The rover stored ${request.upload?.points} points. Next: set guided mode, then arm."
             }
             "get" -> {
                 storedMission = reply.plan
@@ -724,7 +812,9 @@ internal class RoverBenchControl(
         val state = report?.progress?.mission?.state
         return linkBlock(nowMs)?.text ?: when {
             goal != Goal.RUNNING || !forMission || !armedHere || report?.armed != true -> "Set guided mode, then arm."
-            missionRequest != null || missionStopAtMs != null || disarmToken != null -> "Wait for the last step to finish."
+            missionRequest != null || missionStopAtMs != null || disarmToken != null || headingRequestId != null ||
+                headingStopAtMs != null -> "Wait for the last step to finish."
+            headingMissing() != null -> headingMissing()
             action == "resume" && state != "paused" -> "The mission is not paused."
             action == "start" && state !in setOf("ready", "complete", "aborted") -> "The mission is not ready to start."
             else -> storedMissionBlock()
@@ -758,6 +848,7 @@ internal class RoverBenchControl(
         commands += continueStop(nowMs)
         continueClear(nowMs)
         commands += continueMission(nowMs)
+        commands += continueHeading(nowMs)
         commands += continueDisarm(nowMs)
         val held = token ?: return commands
 
@@ -876,7 +967,7 @@ internal class RoverBenchControl(
             current.armed && !armedHere -> RoverBenchBlock.NOT_ARMED_HERE.text
             current.mode != MODE_MANUAL && (current.armed || current.mode != MODE_DISARMED) -> RoverBenchBlock.NOT_MANUAL.text
             holder != null -> "Release the drive control first."
-            else -> speedBlock()
+            else -> headingMissing() ?: speedBlock()
         }
     }
 
@@ -889,7 +980,7 @@ internal class RoverBenchControl(
     private fun targetReady(nowMs: Long) {
         goal = Goal.READY
         goalStepAtMs = nowMs
-        message = if (forMission) "Guided mode is set. Tap Arm. The rover then waits for Start or Resume."
+        message = if (forMission) "Guided mode is set. Tap Arm. The rover then waits for your next step."
             else "The rover has the target. Tap Arm to start: the wheels will turn."
     }
 
@@ -983,6 +1074,8 @@ internal class RoverBenchControl(
         const val MODE_GUIDED = 4
         const val GOAL_ARRIVED = "arrived"
         /** An app limit, so that a forgotten target cannot start on a much later arm. */
+        const val RTK_FIXED = 3
+        const val GPS_HEADING = "gps_cog+gyro"
         const val UPLOAD_CONFIRM_MS = 15_000L
         const val STOP_CONFIRM_MS = 2_000L
         const val SPEED_ROUNDING = 0.006

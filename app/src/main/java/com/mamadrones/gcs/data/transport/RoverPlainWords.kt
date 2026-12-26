@@ -57,6 +57,9 @@ fun roverWords(value: String): String = when (value) {
     else -> value.lowercase(java.util.Locale.ROOT).replace('_', ' ').replaceFirstChar(Char::uppercase)
 }
 
+/** The rover can give several reasons in one text. */
+fun roverReasonList(reasons: String): String = reasons.split(", ").joinToString(transform = ::roverReasonWords)
+
 /** `vel_mps` is not the real speed, so only the GPS measurement is shown, and a missing one is not zero. */
 fun roverSpeedText(progress: RoverProgress?): String =
     progress?.gpsSpeedMps?.let { "%.2f m/s".format(java.util.Locale.ROOT, it) } ?: "--"
@@ -78,11 +81,14 @@ fun roverReasonWords(reason: String): String = when (reason) {
     "depth_unhealthy" -> "depth camera not working"
     "no_safety_status" -> "no safety status on the rover"
     "navigator_not_running" -> "navigation software is not running"
-    "operator" -> "paused by the operator"
+    "operator" -> "stopped by the operator"
     "mode_changed" -> "the mode was changed"
     "off_path" -> "too far from the path"
     "restarted" -> "the rover was restarted"
     "arrived" -> "arrived"
+    "not_moving" -> "the rover did not move"
+    "not_straight" -> "the rover did not drive straight enough"
+    "arbiter_start" -> "the rover's safety software restarted"
     else -> reason.replace('_', ' ')
 }
 

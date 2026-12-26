@@ -177,6 +177,12 @@ class RoverMessageLog(private val wallClock: () -> Long = System::currentTimeMil
             if (progress.blockedBy.isEmpty()) RoverEventLevel.INFO else RoverEventLevel.WARNING,
             if (progress.blockedBy.isEmpty()) "Self-driving is no longer blocked"
             else "Self-driving is blocked: ${progress.blockedBy.joinToString(transform = ::roverReasonWords)}")
+        val heading = progress?.headingDrive
+        if (heading?.state != null && heading.state != "idle" && heading != old?.progress?.headingDrive
+                ?.copy(distanceM = heading.distanceM)) event(
+            if (heading.state == "done") RoverEventLevel.INFO else RoverEventLevel.WARNING,
+            "Heading drive ${roverReasonWords(heading.state)}" +
+                heading.reason?.let { ": ${roverReasonList(it)}" }.orEmpty())
         val mission = progress?.mission
         if (mission?.state != null && mission.state != "none" && (mission.state != old?.progress?.mission?.state ||
                 mission.reason != old.progress.mission.reason)) event(

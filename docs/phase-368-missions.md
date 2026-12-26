@@ -23,7 +23,7 @@ Date: 2026-12-26. Baseline `93e9285` (`main`). Model: Claude Opus 5.6 (`claude-o
 
 ## Limits
 
-- **`set_heading` is not in the app.** Its message format was not given. Until then the heading must come from another source, or the rover refuses with `no_heading`.
+- `set_heading` was added in [Phase 370](phase-370-set-heading.md).
 - Tested only against a fake rover and the builder's example messages, never against the rover.
 - Missions stop when the operator leaves Drive or the phone loses the rover.
 

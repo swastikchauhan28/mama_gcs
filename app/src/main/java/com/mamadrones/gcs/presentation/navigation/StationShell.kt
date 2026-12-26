@@ -243,5 +243,5 @@ fun StationShell(
 }
 
 internal fun stationSafetyText(benchUnlocked: Boolean) =
-    (if (benchUnlocked) "Bench control is unlocked · Wheels off the ground" else "App driving is locked") +
+    (if (benchUnlocked) "Bench control is unlocked · Wheels up or area clear" else "App driving is locked") +
         " · In an emergency use the R12 E-stop or cut motor power"

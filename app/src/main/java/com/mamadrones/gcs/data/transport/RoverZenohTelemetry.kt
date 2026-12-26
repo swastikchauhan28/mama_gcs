@@ -21,6 +21,14 @@ data class RoverMissionReport(
     val leftM: Double? = null,
 )
 
+/** The short straight drive that gives the rover its heading. */
+data class RoverHeadingDrive(
+    /** idle, running, done or failed; other words are shown as reported. */
+    val state: String? = null,
+    val reason: String? = null,
+    val distanceM: Double? = null,
+)
+
 /**
  * What the rover says about the target or mission it drives itself. Every part is optional: older
  * rover software sends none of it, and unreadable parts must not hide telemetry.
@@ -36,6 +44,8 @@ data class RoverProgress(
     val speedSetMps: Double? = null,
     /** The real speed measured by GPS. Null when GPS has none, which is not the same as standing still. */
     val gpsSpeedMps: Double? = null,
+    val headingSource: String? = null,
+    val headingDrive: RoverHeadingDrive? = null,
 )
 
 data class RoverZenohTelemetry(
@@ -84,7 +94,8 @@ object RoverZenohTelemetryParser {
     )
 
     /** Reported since the rover's mission software of 2026-12-25. */
-    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m", "speed_set_mps", "gps_speed_mps")
+    private val progressFields = setOf("mission", "blocked_by", "goal_state", "dist_m", "speed_set_mps", "gps_speed_mps",
+        "heading_source", "heading_drive")
     private val knownFields = setOf("ts", "mode", "armed", "estop", "faults", "gps", "vel_mps", "mode_source", "components",
         CONTROL_OWNER_FIELD, "calibration", "heading_deg", "imu_heading_deg") + progressFields
     /** Older rover software omits these. */
@@ -117,7 +128,7 @@ object RoverZenohTelemetryParser {
                     else -> setOf("lat", "lon", "rtk")
                 }
                 if (name !in knownFields) describe(name, value)
-                if (value is JSONObject && name != "mission") value.keys().asSequence().filter(fieldName::matches).sorted()
+                if (value is JSONObject && name != "mission" && name != "heading_drive") value.keys().asSequence().filter(fieldName::matches).sorted()
                     .filter { name !in knownFields || it !in known }.forEach { describe("$name.$it", value.opt(it)) }
             }
             found.take(24).joinToString().ifEmpty { null }
@@ -172,7 +183,7 @@ object RoverZenohTelemetryParser {
         return RoverCalibrationReport(phase, level("accuracy"), level("accel_accuracy"), accel)
     }
 
-    private val reportedText = Regex("[A-Za-z0-9 _.,:;()'/=<>+-]{1,80}")
+    private val reportedText = Regex("[A-Za-z0-9 _.,:;()'/=<>+-]{1,160}")
 
     private fun progress(root: JSONObject): RoverProgress? {
         if (progressFields.none(root::has)) return null
@@ -193,7 +204,10 @@ object RoverZenohTelemetryParser {
         }
         return RoverProgress((root.opt("goal_state") as? String)?.takeIf(fieldName::matches),
             metres(root.opt("dist_m")), blocked, mission, metres(root.opt("speed_set_mps")),
-            metres(root.opt("gps_speed_mps")))
+            metres(root.opt("gps_speed_mps")), text(root.opt("heading_source")),
+            root.optJSONObject("heading_drive")?.let {
+                RoverHeadingDrive(text(it.opt("state")), text(it.opt("reason")), metres(it.opt("dist_m")))
+            })
     }
 
     fun parse(payload: ByteArray, ownerField: String = CONTROL_OWNER_FIELD): RoverZenohTelemetry? {
