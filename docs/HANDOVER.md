@@ -1,5 +1,14 @@
 # Current handover
 
+## 2026-12-26 — Phase 371 distance travelled in Go to point
+
+- Done: Drive shows how far the rover has driven during Go to point, added up from GPS, and keeps the figure after it ends. Display only. See [Phase 371](phase-371-distance-travelled.md).
+- Phone: Phase 370 (`210809e`) was installed in place on 2026-12-26 and Drive opened; it was not tried with the rover. Phase 370 is in `main` (PR 7). Phase 371 is not installed yet.
+- Verification: 367 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The new line was drawn and checked in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover. The GPS step sizes are assumptions.
+- Next: as in Phase 370. The cleanup is now Phase 372.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-26 — Phase 370 set the heading from the app
 
 - Done: Drive can start and cancel the rover's heading drive. Go to point and missions wait for a GPS heading. See [Phase 370](phase-370-set-heading.md).

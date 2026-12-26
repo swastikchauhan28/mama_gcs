@@ -61,6 +61,15 @@ class RoverBenchControlUiTest {
         compose.runOnIdle { assertEquals(1, calls.count { it == "start" }) }
     }
 
+    @Test fun travelledDistanceStaysReadableAfterTheTargetEndsAndTheAppLocks() {
+        val status = mutableStateOf(RoverBenchStatus(unlocked = true, linkBlock = null, goalRunning = true, travelledM = 7.42))
+        compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(status.value, actions) } } }
+        compose.onNodeWithTag("bench-travelled").performScrollTo().assertTextEquals("Travelled: about 7.4 m")
+        compose.runOnIdle { status.value = RoverBenchStatus(travelledM = 7.42) }
+        compose.onNodeWithTag("bench-travelled").performScrollTo()
+            .assertTextEquals("Last Go to point: travelled about 7.4 m")
+    }
+
     @Test fun driveHoldsAndReleasesAndIsRemovedWhenLocked() {
         val status = mutableStateOf(RoverBenchStatus(unlocked = true, linkBlock = null, driveBlock = null))
         compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(status.value, actions) } } }
