@@ -64,6 +64,7 @@ import com.mamadrones.gcs.data.transport.roverFaultHelp
 import com.mamadrones.gcs.data.transport.roverModeName
 import com.mamadrones.gcs.data.transport.roverRtkName
 import com.mamadrones.gcs.data.transport.roverSourceName
+import com.mamadrones.gcs.data.transport.roverSpeedText
 import com.mamadrones.gcs.data.transport.roverWords
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
@@ -155,7 +156,17 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         arm = { bench { now -> arm(now) } },
         disarm = { bench { now -> disarm(now) } },
         manualMode = { bench { now -> manualMode(now) } },
-        goTo = { latitude, longitude, speed -> bench { now -> goTo(latitude, longitude, speed, now) } },
+        goTo = { latitude, longitude -> bench { now -> goTo(latitude, longitude, now) } },
+        setSpeed = { speed -> bench { now -> setSpeed(speed, now) } },
+        uploadMission = { points -> bench { now -> uploadMission(points, now) } },
+        checkMission = { bench { now -> checkMission(now) } },
+        setUpMission = { bench { now -> setUpMission(now) } },
+        startHeading = { bench { now -> startHeading(now) } },
+        cancelHeading = { bench { now -> cancelHeading(now) } },
+        startMission = { bench { now -> startMission(now) } },
+        resumeMission = { bench { now -> resumeMission(now) } },
+        pauseMission = { bench { now -> pauseMission(now) } },
+        abortMission = { bench { now -> abortMission(now) } },
         hold = { id, forward, turn -> bench { hold(id, forward, turn); emptyList() } },
         release = { id -> bench { release(id) } },
     )
@@ -389,7 +400,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                 // Receive only. Missing replies must not affect telemetry, so a failure is ignored.
                 replies = runCatching {
                     active.declareSubscriber(KeyExpr.tryFrom(REPLY_KEY).getOrThrow(), callback = { sample ->
-                        runCatching { sample.payload.toBytes() }.onSuccess { if (it.size <= 1024) replySamples.trySend(it) }
+                        runCatching { sample.payload.toBytes() }.onSuccess { if (it.size <= RoverCommandReplyParser.MAX_BYTES) replySamples.trySend(it) }
                         Unit
                     }).getOrThrow()
                 }.getOrNull()
@@ -642,7 +653,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
             val base = report.base
             Text("Mode: ${roverModeName(base.mode)} · Motors: ${if (base.armed) "Armed" else "Disarmed"} · Set by: ${roverSourceName(report.modeSource)}")
             Text("E-stop: ${if (base.estop) "Active" else "Not reported active"}")
-            Text("GPS: ${roverRtkName(base.rtk)} · Speed: %.2f m/s".format(Locale.ROOT, base.speedMps))
+            Text("GPS: ${roverRtkName(base.rtk)} · GPS speed: ${roverSpeedText(report.progress)}")
             Text("Faults: ${base.faults.joinToString { roverFaultHelp(it, report.faultMode).title }.ifEmpty { "None reported" }}")
             Text("Rover parts · the age of each value is not known", style = MaterialTheme.typography.titleSmall)
             val values = report.components?.values

@@ -49,6 +49,18 @@ class RoverBenchControlUiTest {
         compose.runOnIdle { assertEquals(1, calls.count { it == "clear" }) }
     }
 
+    @Test fun startingAMissionNeedsAFullHold() {
+        compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(
+            RoverBenchStatus(unlocked = true, linkBlock = null, forMission = true, missionStartBlock = null),
+            actions.copy(startMission = { calls += "start" })) } } }
+        compose.onNodeWithTag("bench-mission-start").performScrollTo().performClick()
+        compose.runOnIdle { assertFalse("start" in calls) }
+        compose.onNodeWithTag("bench-mission-start").performTouchInput {
+            down(center); advanceEventTime(BENCH_UNLOCK_HOLD_MS + 200); up()
+        }
+        compose.runOnIdle { assertEquals(1, calls.count { it == "start" }) }
+    }
+
     @Test fun driveHoldsAndReleasesAndIsRemovedWhenLocked() {
         val status = mutableStateOf(RoverBenchStatus(unlocked = true, linkBlock = null, driveBlock = null))
         compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(status.value, actions) } } }

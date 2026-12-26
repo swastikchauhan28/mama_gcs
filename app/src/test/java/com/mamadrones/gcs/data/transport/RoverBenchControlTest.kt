@@ -23,12 +23,25 @@ class RoverBenchControlTest {
         var acceptsStop = true
         var lat = 19.0
         var lon = 75.0
-        /** Everything except pings, which run all the time while unlocked. */
+        /** Everything except pings and speeds, which the app sends by itself after an unlock. */
         val log = mutableListOf<RoverBenchCommand>()
         val pingTimes = mutableListOf<Long>()
+        val speeds = mutableListOf<RoverBenchCommand>()
+        /** Null: no answer. */
+        var acceptsSpeed: Boolean? = true
         var clears = 0
         var acceptsClear = true
         var goalState: String? = null
+        var missionState: String? = null
+        var missionId = "none"
+        var speedSet: Double? = null
+        var headingSource: String? = "gps_cog+gyro"
+        var headingState = "idle"
+        var answersHeading = true
+        var rtk = 3
+        var answersMissions = true
+        val actions = mutableListOf<String>()
+        val replies = mutableListOf<RoverCommandReply>()
         /** Newer rover software may report mode 0 until it is armed. */
         var hidesModeWhileDisarmed = false
         private val seen = mutableSetOf<String>()
@@ -39,7 +52,11 @@ class RoverBenchControlTest {
             lastManual?.let { now - it < 400 } != true) 0.0 else vx
 
         fun receive(commands: List<RoverBenchCommand>) = commands.forEach { command ->
-            if (command.key == "rover/v1/cmd/ping") pingTimes += now else log += command
+            when (command.key) {
+                "rover/v1/cmd/ping" -> pingTimes += now
+                "rover/v1/cmd/set_speed" -> speeds += command
+                else -> log += command
+            }
             val payload = command.payload
             assertTrue(payload, "\"token\":\"$token\"" in payload)
             assertTrue("duplicate req_id", seen.add(Regex("\"req_id\":\"([^\"]+)\"").find(payload)!!.groupValues[1]))
@@ -59,6 +76,20 @@ class RoverBenchControlTest {
                     if (acceptsClear) estop = false
                 }
                 "rover/v1/cmd/ping" -> Unit
+                "rover/v1/cmd/mission" -> mission(payload)
+                "rover/v1/cmd/set_heading" -> if (answersHeading) {
+                    val start = "\"action\":\"start\"" in payload
+                    if (start) { headingState = "running"; headingSource = null }
+                    else { assertTrue(payload, "\"action\":\"cancel\"" in payload); headingState = "failed" }
+                    replies += RoverCommandReply(Regex("\"req_id\":\"([^\"]+)\"").find(payload)!!.groupValues[1],
+                        "set_heading", true, "test")
+                }
+                "rover/v1/cmd/set_speed" -> acceptsSpeed?.let { ok ->
+                    val speed = Regex("\"speed\":([0-9.]+)").find(payload)!!.groupValues[1].toDouble()
+                    if (ok) speedSet = speed
+                    replies += RoverCommandReply(Regex("\"req_id\":\"([^\"]+)\"").find(payload)!!.groupValues[1],
+                        "set_speed", ok, "test", speedMps = speed.takeIf { ok })
+                }
                 "rover/v1/cmd/set_source" -> {
                     assertTrue("only app_only may be requested", "\"source\":\"app_only\"" in payload)
                     if (acceptsSource) owner = "app_only"
@@ -70,8 +101,28 @@ class RoverBenchControlTest {
             }
         }
 
+        /** Rules reported by the builder on 2026-12-26: a start or resume needs mode 4 and armed. */
+        private fun mission(payload: String) {
+            fun field(name: String) = Regex("\"$name\":\"([^\"]+)\"").find(payload)?.groupValues?.get(1)
+            val action = field("action")!!
+            actions += action
+            if (!answersMissions) return
+            val moves = armed && mode == 4 && !estop
+            val ok = when (action) {
+                "upload" -> { missionId = field("id")!!; missionState = "ready"; true }
+                "start", "resume" -> moves.also { if (it) missionState = "running" }
+                "pause" -> { missionState = "paused"; true }
+                "abort" -> { missionState = "aborted"; true }
+                else -> true
+            }
+            replies += RoverCommandReply(field("req_id")!!, "mission", ok, "test",
+                if (action == "get") RoverMissionPlan(missionId, 2, speedSet) else null)
+        }
+
         fun report() = RoverBenchReport(now, if (hidesModeWhileDisarmed && !armed) 0 else mode, armed, estop,
-            esp32Ok, owner, lat, lon, goalState?.let { RoverProgress(goalState = it) })
+            esp32Ok, owner, lat, lon, RoverProgress(goalState, mission =
+                missionState?.let { RoverMissionReport(missionId, it) }, speedSetMps = speedSet,
+                headingSource = headingSource, headingDrive = RoverHeadingDrive(headingState)), rtk)
         fun count(text: String) = log.count { text in it.payload }
     }
 
@@ -86,11 +137,13 @@ class RoverBenchControlTest {
                 rover.now += 50
                 if (reports && rover.now % 200 == 0L) report()
                 rover.receive(control.tick(rover.now))
+                rover.replies.toList().also { rover.replies.clear() }.forEach(control::observeReply)
             }
         }
 
         fun report() = rover.receive(control.observe(rover.report(), rover.now))
-        fun unlock() = control.unlock(token, rover.now)
+        /** One report period, so that the first speed is sent and answered. */
+        fun unlock() = control.unlock(token, rover.now).also { if (it) run(200) }
         fun status() = control.status(rover.now)
 
         fun armed(): Bench {
@@ -109,7 +162,7 @@ class RoverBenchControlTest {
     }
 
     private fun Bench.goTo(latitude: Double = 19.00009) =
-        rover.receive(control.goTo(latitude, 75.0, 0.2, rover.now))
+        rover.receive(control.goTo(latitude, 75.0, rover.now))
 
     private fun Bench.accept(ok: Boolean = true) {
         val id = Regex("\"req_id\":\"([^\"]+)\"")
@@ -204,6 +257,211 @@ class RoverBenchControlTest {
     @Test fun armIsRefusedWhileATargetIsBeingSetUp() {
         val bench = Bench().apply { run(200); unlock(); goTo() }
         assertTrue(bench.control.arm(bench.rover.now).isEmpty())
+    }
+
+    private val route = listOf(RoverPoint(19.00001, 75.0), RoverPoint(19.00004, 75.0))
+
+    private fun Bench.missionReady(): Bench {
+        rover.missionState = "none"; run(200); assertTrue(unlock())
+        rover.receive(control.uploadMission(route, rover.now)); run(400)
+        rover.receive(control.setUpMission(rover.now)); run(400)
+        assertTrue(status().message, status().targetReady && status().forMission)
+        return this
+    }
+
+    private fun Bench.missionRunning(): Bench {
+        missionReady()
+        rover.receive(control.arm(rover.now)); run(600)
+        assertEquals("arming alone must not start a mission", "ready", rover.missionState)
+        rover.receive(control.startMission(rover.now)); run(400)
+        assertEquals("running", rover.missionState)
+        return this
+    }
+
+    @Test fun missionUploadMatchesTheBuildersFormatInAnyLocale() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            val bench = Bench().apply { rover.missionState = "none"; run(200); unlock() }
+            bench.rover.receive(bench.control.uploadMission(route, bench.rover.now))
+            val id = bench.rover.missionId
+            assertEquals("{\"cmd\":\"mission\",\"token\":\"$token\",\"action\":\"upload\",\"id\":\"$id\",\"speed\":0.35," +
+                "\"on_link_loss\":\"stop\",\"rtk_fixed\":true,\"waypoints\":[{\"lat\":19.0000100,\"lon\":75.0000000}," +
+                "{\"lat\":19.0000400,\"lon\":75.0000000}],\"req_id\":\"N\"}",
+                bench.rover.log.single().payload.replace(Regex("\"req_id\":\"[^\"]+\""), "\"req_id\":\"N\""))
+        } finally { Locale.setDefault(previous) }
+    }
+
+    @Test fun aMissionTakesSeparateStepsAndPauseOrDisarmStopsIt() {
+        val bench = Bench().missionRunning()
+        assertFalse(bench.status().canDrive)
+        bench.rover.receive(bench.control.pauseMission(bench.rover.now)); bench.run(4_000)
+        assertEquals("paused", bench.rover.missionState)
+        assertTrue("a confirmed pause keeps the rover armed", bench.rover.armed)
+        assertTrue("start would go back to point 1", bench.control.startMission(bench.rover.now).isEmpty())
+        bench.rover.receive(bench.control.resumeMission(bench.rover.now)); bench.run(400)
+        assertEquals(listOf("upload", "start", "pause", "resume"), bench.rover.actions)
+        bench.rover.receive(bench.control.disarm(bench.rover.now)); bench.rover.missionState = "paused"; bench.run(600)
+        assertTrue(bench.control.resumeMission(bench.rover.now).isEmpty())
+        assertNull("it can be set up again", bench.status().missionSetUpBlock)
+    }
+
+    @Test fun anUnconfirmedPauseOrAbortDisarms() {
+        for (stop in listOf<RoverBenchControl.(Long) -> List<RoverBenchCommand>>({ pauseMission(it) }, { abortMission(it) })) {
+            val bench = Bench().missionRunning()
+            bench.rover.answersMissions = false
+            bench.rover.receive(bench.control.stop(bench.rover.now)); bench.run(1_500)
+            assertTrue(bench.rover.armed)
+            bench.run(1_000)
+            assertFalse(bench.rover.armed)
+        }
+    }
+
+    @Test fun onlyAKnownMissionAtTheConfirmedSpeedMayMove() {
+        val changes = listOf<FakeRover.() -> Unit>({ missionId = "other" }, { speedSet = 0.6 }, { missionState = null })
+        for (change in changes) {
+            val bench = Bench().missionReady()
+            bench.rover.receive(bench.control.arm(bench.rover.now)); bench.run(600)
+            assertNull(bench.status().missionStartBlock)
+            bench.rover.change(); bench.run(200)
+            assertTrue(bench.control.startMission(bench.rover.now).isEmpty())
+        }
+        // A mission left on the rover is unknown until it is read back. The unlock already replaced its speed.
+        val bench = Bench().apply { rover.missionState = "paused"; rover.missionId = "field-1"; rover.speedSet = 0.6; run(200); unlock(); guided() }
+        assertTrue(bench.control.resumeMission(bench.rover.now).isEmpty())
+        bench.rover.receive(bench.control.checkMission(bench.rover.now)); bench.run(400)
+        assertNull(bench.status().missionResumeBlock)
+    }
+
+    /** Guided mode and armed, without a target or a mission. */
+    private fun Bench.guided() {
+        rover.receive(control.setUpMission(rover.now)); run(400)
+        rover.receive(control.arm(rover.now)); run(600)
+        assertTrue(status().message, status().forMission && rover.armed)
+    }
+
+    private fun withoutHeading() = Bench().apply { rover.headingSource = "none"; rover.missionState = "none"; run(200); unlock() }
+
+    @Test fun targetsAndMissionsWaitForAGpsHeading() {
+        val target = withoutHeading()
+        target.goTo()
+        assertEquals(0, target.rover.goals)
+        val bench = withoutHeading()
+        bench.rover.receive(bench.control.uploadMission(route, bench.rover.now)); bench.run(400)
+        assertTrue("needs guided mode and arm", bench.control.startHeading(bench.rover.now).isEmpty())
+        bench.guided()
+        assertTrue(bench.control.startMission(bench.rover.now).isEmpty())
+        bench.rover.receive(bench.control.startHeading(bench.rover.now))
+        assertEquals("{\"cmd\":\"set_heading\",\"token\":\"$token\",\"action\":\"start\",\"req_id\":\"N\"}",
+            bench.rover.log.last().payload.replace(Regex("\"req_id\":\"[^\"]+\""), "\"req_id\":\"N\""))
+        bench.run(5_000)
+        assertTrue("an answered start is left to run", bench.rover.armed && bench.rover.headingState == "running")
+        assertTrue(bench.control.startMission(bench.rover.now).isEmpty())
+        bench.rover.headingState = "done"; bench.run(400)
+        assertTrue("done is not enough without the GPS source", bench.control.startMission(bench.rover.now).isEmpty())
+        bench.rover.headingSource = "gps_cog+gyro"; bench.run(400)
+        bench.rover.receive(bench.control.startMission(bench.rover.now)); bench.run(400)
+        assertEquals("running", bench.rover.missionState)
+        assertTrue("not during a mission", bench.control.startHeading(bench.rover.now).isEmpty())
+    }
+
+    @Test fun theHeadingDriveNeedsRtkFixed() {
+        val bench = withoutHeading().apply { rover.rtk = 2; guided() }
+        assertTrue(bench.control.startHeading(bench.rover.now).isEmpty())
+        bench.rover.rtk = 3; bench.run(200)
+        assertFalse(bench.control.startHeading(bench.rover.now).isEmpty())
+    }
+
+    @Test fun anUnconfirmedHeadingCancelOrStartDisarms() {
+        val cancelled = withoutHeading().apply { guided(); rover.receive(control.startHeading(rover.now)); run(400) }
+        cancelled.rover.receive(cancelled.control.cancelHeading(cancelled.rover.now)); cancelled.run(4_000)
+        assertEquals("failed", cancelled.rover.headingState)
+        assertTrue("a confirmed cancel keeps the rover armed", cancelled.rover.armed)
+
+        val ignored = withoutHeading().apply { guided(); rover.receive(control.startHeading(rover.now)); run(400) }
+        ignored.rover.answersHeading = false
+        ignored.rover.receive(ignored.control.cancelHeading(ignored.rover.now)); ignored.run(2_500)
+        assertFalse(ignored.rover.armed)
+
+        val silent = withoutHeading().apply { guided(); rover.answersHeading = false }
+        silent.rover.receive(silent.control.startHeading(silent.rover.now)); silent.run(6_000)
+        assertEquals("one start, one cancel", 2, silent.rover.log.count { it.key.endsWith("set_heading") })
+        assertFalse(silent.rover.armed)
+    }
+
+    @Test fun theStartSpeedIsSentAfterEveryUnlockAndTargetsWaitForIt() {
+        val silent = Bench().apply { rover.acceptsSpeed = null; rover.missionState = "none"; run(200); unlock() }
+        assertEquals("{\"cmd\":\"set_speed\",\"token\":\"$token\",\"speed\":0.35,\"req_id\":\"N\"}",
+            silent.rover.speeds.single().payload.replace(Regex("\"req_id\":\"[^\"]+\""), "\"req_id\":\"N\""))
+        silent.goTo(); silent.run(4_000); silent.goTo()
+        assertTrue(silent.control.uploadMission(route, silent.rover.now).isEmpty())
+        assertEquals(0, silent.rover.goals)
+        assertEquals("not repeated by itself", 1, silent.rover.speeds.size)
+        assertNull(silent.status().autoSpeedMps)
+        silent.rover.acceptsSpeed = true
+        silent.rover.receive(silent.control.setSpeed(0.35, silent.rover.now)); silent.run(100); silent.goTo()
+        assertEquals(1, silent.rover.goals)
+        silent.rover.receive(silent.control.lock(RoverBenchBlock.OPERATOR_LOCKED, silent.rover.now)); silent.run(600)
+        assertTrue(silent.unlock())
+        assertEquals(3, silent.rover.speeds.size)
+
+        val auto = Bench().apply { rover.owner = "auto"; run(200); unlock(); run(500) }
+        assertTrue("not without app control", auto.rover.speeds.isEmpty())
+    }
+
+    @Test fun theOperatorsSpeedIsUsedOnceTheRoverAcceptsIt() {
+        val bench = Bench().missionRunning()
+        bench.rover.receive(bench.control.setSpeed(1.2, bench.rover.now)); bench.run(400)
+        assertEquals("changed while driving", 1.2, bench.rover.speedSet!!, 0.0)
+        assertEquals("running", bench.rover.missionState)
+        assertEquals(1.2, bench.status().autoSpeedMps!!, 0.0)
+        bench.rover.acceptsSpeed = false
+        bench.rover.receive(bench.control.setSpeed(0.5, bench.rover.now)); bench.run(200)
+        assertEquals("a refusal keeps the old speed", 1.2, bench.status().autoSpeedMps!!, 0.0)
+        val sent = bench.rover.speeds.size
+        listOf(0.09, 1.21, Double.NaN).forEach { assertTrue(bench.control.setSpeed(it, bench.rover.now).isEmpty()) }
+        assertEquals(sent, bench.rover.speeds.size)
+
+        val target = Bench().armed()
+        target.rover.receive(target.control.setSpeed(0.8, target.rover.now))
+        target.goTo()
+        assertEquals("not while a change is unanswered", 0, target.rover.goals)
+        target.run(100); target.goTo()
+        assertTrue("\"speed\":0.80" in target.rover.log.last().payload)
+        assertTrue("manual keeps its own limit", BENCH_MAX_SPEED_MPS == 0.35)
+    }
+
+    @Test fun uploadIsRefusedForABadRouteOrState() {
+        fun ready(change: FakeRover.() -> Unit = {}) = Bench().apply { rover.missionState = "none"; rover.change(); run(200); unlock() }
+        val far = RoverPoint(19.001, 75.0)
+        val bad = listOf(emptyList(), listOf(far), listOf(route[0], RoverPoint(19.02, 75.0)), List(501) { route[0] },
+            listOf(RoverPoint(Double.NaN, 75.0)))
+        bad.forEach { points -> ready().run { assertTrue(control.uploadMission(points, rover.now).isEmpty()) } }
+        val states = listOf<FakeRover.() -> Unit>({ missionState = null }, { missionState = "running" }, { armed = true },
+            { goalState = "active" }, { lat = 0.0; lon = 0.0 })
+        states.forEach { ready(it).run { assertTrue(control.uploadMission(route, rover.now).isEmpty()) } }
+        ready().run { assertFalse(control.uploadMission(route, rover.now).isEmpty()) }
+    }
+
+    @Test fun aMissionThatStartsOnArmingIsDisarmed() {
+        val bench = Bench().missionReady()
+        bench.rover.receive(bench.control.arm(bench.rover.now))
+        bench.rover.missionState = "running"; bench.run(1_000)
+        assertFalse(bench.rover.armed)
+    }
+
+    @Test fun aLockedAppSendsNoMissionCommand() {
+        val control = RoverBenchControl("test")
+        assertTrue((control.uploadMission(route, 0) + control.checkMission(0) + control.setUpMission(0) + control.startMission(0) +
+            control.startHeading(0) + control.cancelHeading(0) +
+            control.resumeMission(0) + control.pauseMission(0) + control.abortMission(0)).isEmpty())
+    }
+
+    @Test fun anUnauthorizedReplyWithoutAnIdIsShownButChangesNothing() {
+        val bench = Bench().armed()
+        bench.control.observeReply(RoverCommandReply("", "request", false, "unauthorized"))
+        assertTrue("token" in bench.status().refusal!!)
+        assertTrue(bench.status().canDrive)
     }
 
     private fun stopped(change: FakeRover.() -> Unit = {}) =
@@ -651,6 +909,7 @@ class RoverBenchControlTest {
         assertFalse(map(base, null).esp32Ok)
         assertFalse(map(base, "DISCONNECTED").esp32Ok)
         assertTrue(map(base.copy(estop = true)).estop)
+        assertFalse(map(base.copy(faults = listOf("ESP32_DISCONNECTED"))).esp32Ok)
         assertTrue(map(base.copy(mode = 255)).estop)
         assertTrue(map(base.copy(faults = listOf("ESTOP_ACTIVE"))).estop)
         assertEquals("control_owner", RoverZenohTelemetryParser.CONTROL_OWNER_FIELD)

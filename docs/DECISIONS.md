@@ -2186,3 +2186,15 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-367-01: The app may clear an E-stop, and a target may be set before arming
 
 - 2026-12-25. The owner asked for both after the rover software changed: disarm no longer clears an E-stop, and the builder's order after a stop is clear, goal, mode, arm. This replaces the rule that the app never clears a stop. Clearing is one deliberate hold, never automatic and never retried. Mission commands were not guessed. Details and limits: [Phase 367](phase-367-new-rover-commands.md).
+
+## D-368-01: Missions as separate, confirmed steps
+
+- 2026-12-26. The owner asked for missions and relayed the builder's message format. Upload, guided mode, arm and start stay separate operator steps, and only a mission this session uploaded or read back may move. Alternative: one button for everything, which would arm and drive on a single tap. Details: [Phase 368](phase-368-missions.md).
+
+## D-369-01: The operator chooses the self-driving speed
+
+- 2026-12-26. The owner asked to drop the fixed 0.35 m/s limit for Go to point and missions and let the operator choose, within the rover's 0.10 to 1.20 m/s. Manual driving keeps 0.35, because the request was about `set_speed`. Alternative: keep 0.35 until stopping distance is measured. Details: [Phase 369](phase-369-self-driving-speed.md).
+
+## D-370-01: Heading drive from the app, and ground use of Drive
+
+- 2026-12-26. The owner supplied the `set_heading` messages so that the app can send them. The drive only works on the ground, so the unlock confirmation now accepts a clear area instead of wheels off the ground. Alternative: set the heading with the remote only. Details: [Phase 370](phase-370-set-heading.md).

@@ -2,6 +2,7 @@ package com.mamadrones.gcs.presentation.screens
 
 import com.mamadrones.gcs.data.transport.RoverComponentReport
 import com.mamadrones.gcs.data.transport.RoverJsonTelemetry
+import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetry
 import com.mamadrones.gcs.presentation.components.chartValueText
 import org.junit.Assert.assertEquals
@@ -46,7 +47,12 @@ class RoverZenohObservationPanelTest {
         assertEquals(18.5204, reportedZenohPosition(state, 1_500)!!.latitude, 0.0)
         val shown = RoverStatus.instruments(state, 1_500).associate { it.key to it.value }
         assertEquals(mapOf("link" to "Live", "mode" to "Manual", "arming" to "Armed", "gps" to "RTK float",
-            "speed" to "0.40 m/s", "faults" to "1 active"), shown)
+            "speed" to "--", "faults" to "1 active"), shown)
+        // vel_mps is not the real speed; only the GPS measurement is shown.
+        val measured = state.copy(report = report.copy(progress = RoverProgress(speedSetMps = 0.6, gpsSpeedMps = 0.38)))
+        val speed = RoverStatus.instruments(measured, 1_500).single { it.key == "speed" }
+        assertEquals("0.38 m/s", speed.value)
+        assertEquals(true, "0.60 m/s" in speed.detail)
         assertEquals("Not reported", RoverStatus.components(report).single { it.key == "battery" }.value)
         assertEquals(null, reportedZenohPosition(state, 2_001))
         assertEquals(null, reportedZenohPosition(state.copy(sessionOpen = false), 1_500))

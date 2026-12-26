@@ -1,5 +1,32 @@
 # Current handover
 
+## 2026-12-26 — Phase 370 set the heading from the app
+
+- Done: Drive can start and cancel the rover's heading drive. Go to point and missions wait for a GPS heading. See [Phase 370](phase-370-set-heading.md).
+- Changed: the unlock confirmation no longer requires wheels off the ground, because the heading drive works only on the ground.
+- Phone: Phase 369 (`5c3296e`) was installed in place on 2026-12-26 and Drive opened; it was not tried with the rover. Phase 370 is not installed yet.
+- Verification: 365 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The parser tests, the hold behavior and a page drawing passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover. The heading drive moves the rover on the ground at 0.30 or 0.60 m/s without obstacle sensing. The owner has not yet done the wheels-up check of Phases 367 to 369.
+- Next: phone install, wheels-up check of E-stop, clear, arm and manual, then the first heading drive outdoors. The cleanup is now Phase 371.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-26 — Phase 369 operator chooses the self-driving speed
+
+- Done: Go to point and missions use a speed the operator chooses, 0.10 to 1.20 m/s, starting at 0.35. This replaces the 0.35 limit in Phase 368. Manual driving keeps 0.35. The speed shown is now the GPS speed. See [Phase 369](phase-369-self-driving-speed.md).
+- Verification: 362 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The parser tests, the slider and button behavior and a page drawing passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover and not installed. Stopping distance above 0.35 m/s is unknown, and there is no obstacle sensing.
+- Next: as in Phase 368. The cleanup is now Phase 370.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-26 — Phase 368 missions
+
+- Done: Drive can upload the current plan and start, pause, resume, abort and read back a mission. `ESP32_DISCONNECTED` no longer makes the app refuse telemetry. See [Phase 368](phase-368-missions.md).
+- Phone: Phase 367 (`ddc47ad`) was installed in place on 2026-12-25 and Drive opened; it was not tried with the rover. Phase 368 is not installed yet. PRs 5 and 6 are in `main`.
+- Verification: 360 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were compiled, not run. The parser tests with the builder's examples, the start-button test and a page drawing passed in a temporary Robolectric harness that is not in the repository.
+- Broken or risky: not tried with the rover. The Phase 367 app on the phone refuses all telemetry and locks Drive while the ESP32 is disconnected; E-STOP can still be sent. A running mission can continue by itself after a short GPS loss. There is no obstacle sensing.
+- Next: the builder sends the `set_heading` message; phone install; then a wheels-off check. The cleanup is now Phase 369.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-25 — Phase 367 new rover commands
 
 - Done: Bench control can clear an E-stop (one 2 second hold), accepts a target before arming, pings every second while unlocked with app control, and shows `goal_state`, `dist_m`, `blocked_by` and `mission`. Built on `e379b92` (PR 5). See [Phase 367](phase-367-new-rover-commands.md).

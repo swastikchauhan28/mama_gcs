@@ -25,7 +25,7 @@ data class RoverJsonTelemetry(
 object RoverJsonTelemetryParser {
     internal val modes = setOf(0, 1, 2, 3, 4, 255)
     internal val faults = setOf("ESTOP_ACTIVE", "SBUS_UNAVAILABLE", "IMU_STALE",
-        "GPS_RTK_BELOW_THRESHOLD", "DEPTH_UNHEALTHY", "ESP32_USB_LOST_LATCHED",
+        "GPS_RTK_BELOW_THRESHOLD", "DEPTH_UNHEALTHY", "ESP32_USB_LOST_LATCHED", "ESP32_DISCONNECTED",
         // The rover stopped hearing from the app. Rejecting this would hide why it stopped.
         "APP_LINK_LOST")
 

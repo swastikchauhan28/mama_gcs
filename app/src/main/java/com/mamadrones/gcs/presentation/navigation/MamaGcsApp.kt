@@ -18,6 +18,7 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.mamadrones.gcs.data.transport.RoverPoint
 import com.mamadrones.gcs.domain.model.ThemeMode
 import com.mamadrones.gcs.domain.model.BasemapStyle
 import com.mamadrones.gcs.presentation.map.LocalBasemapStyle
@@ -111,7 +112,11 @@ fun MamaGcsApp(
                         }
                         composable("control") { ControlScreen(vehicle, zenohState = zenohState,
                             onZenohDetails = { navigate("rover-zenoh") },
-                            bench = benchState, benchActions = sharedZenohModel.benchActions) }
+                            bench = benchState, benchActions = sharedZenohModel.benchActions,
+                            planName = missionPlan.draft.name,
+                            planPoints = remember(missionPlan.draft) {
+                                missionPlan.draft.waypoints.map { RoverPoint(it.latitude, it.longitude) }
+                            }) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
                         composable("more") { MoreScreen(zenohState, onNavigate = navigate, t12State = t12State) }
                         composable("vehicle-sensors") { VehicleSensorsScreen(zenohState) }

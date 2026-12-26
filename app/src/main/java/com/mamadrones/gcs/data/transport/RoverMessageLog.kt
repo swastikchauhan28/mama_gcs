@@ -171,12 +171,24 @@ class RoverMessageLog(private val wallClock: () -> Long = System::currentTimeMil
         if (new.controlOwner != old?.controlOwner)
             event(RoverEventLevel.INFO, "Control: ${roverOwnerName(new.controlOwner)}")
         val progress = new.progress
-        if (progress?.goalState != null && progress.goalState != old?.progress?.goalState)
+        if (progress?.goalState != null && progress.goalState != "none" && progress.goalState != old?.progress?.goalState)
             event(RoverEventLevel.INFO, "Target: ${roverWords(progress.goalState)}")
         if (progress != null && progress.blockedBy != old?.progress?.blockedBy.orEmpty()) event(
             if (progress.blockedBy.isEmpty()) RoverEventLevel.INFO else RoverEventLevel.WARNING,
-            if (progress.blockedBy.isEmpty()) "The rover is no longer blocked"
-            else "The rover will not move: ${progress.blockedBy.joinToString(transform = ::roverWords)}")
+            if (progress.blockedBy.isEmpty()) "Self-driving is no longer blocked"
+            else "Self-driving is blocked: ${progress.blockedBy.joinToString(transform = ::roverReasonWords)}")
+        val heading = progress?.headingDrive
+        if (heading?.state != null && heading.state != "idle" && heading != old?.progress?.headingDrive
+                ?.copy(distanceM = heading.distanceM)) event(
+            if (heading.state == "done") RoverEventLevel.INFO else RoverEventLevel.WARNING,
+            "Heading drive ${roverReasonWords(heading.state)}" +
+                heading.reason?.let { ": ${roverReasonList(it)}" }.orEmpty())
+        val mission = progress?.mission
+        if (mission?.state != null && mission.state != "none" && (mission.state != old?.progress?.mission?.state ||
+                mission.reason != old.progress.mission.reason)) event(
+            if (mission.state == "paused") RoverEventLevel.WARNING else RoverEventLevel.INFO,
+            "Mission ${roverReasonWords(mission.state)}" +
+                mission.reason?.takeIf { it.isNotEmpty() }?.let { ": ${roverReasonWords(it)}" }.orEmpty())
         new.components?.values?.forEach { (name, value) ->
             val last = old?.components?.values?.get(name)
             if (name != "overall" && name != "gps" && last != null && last != value) event(
@@ -209,7 +221,8 @@ object RoverMessageFields {
     /** Text is shown only for these fields, so that an unexpected secret cannot appear. */
     private val readable = setOf("mode_source", "control_owner", "mode_reason", "last_req_id", "faults",
         "calibration.sensor", "calibration.state",
-        "goal_state", "blocked_by", "mission.state", "mission")
+        "goal_state", "blocked_by", "mission.id", "mission.state", "mission.reason", "mission.on_link_loss",
+        "heading_source", "heading_drive.state", "heading_drive.reason")
 
     fun of(payload: ByteArray): List<RoverMessageField> {
         if (payload.isEmpty() || payload.size > RoverZenohTelemetryParser.MAX_BYTES) return emptyList()

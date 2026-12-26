@@ -19,12 +19,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mamadrones.gcs.data.transport.AUTO_MAX_SPEED_MPS
+import com.mamadrones.gcs.data.transport.AUTO_MIN_SPEED_MPS
+import com.mamadrones.gcs.data.transport.AUTO_START_SPEED_MPS
 import com.mamadrones.gcs.data.transport.BENCH_MAX_SPEED_MPS
 import com.mamadrones.gcs.data.transport.BENCH_MAX_TURN_RADPS
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.data.transport.RoverProgress
+import com.mamadrones.gcs.data.transport.RoverPoint
+import com.mamadrones.gcs.data.transport.roverReasonList
+import com.mamadrones.gcs.data.transport.roverReasonWords
+import com.mamadrones.gcs.data.transport.roverSetSpeedText
+import com.mamadrones.gcs.data.transport.roverSpeedText
 import com.mamadrones.gcs.data.transport.roverWords
 import java.util.Locale
+import kotlin.math.roundToInt
 
 const val BENCH_UNLOCK_HOLD_MS = 2_000L
 
@@ -42,14 +51,25 @@ data class RoverBenchActions(
     val arm: () -> Unit = {},
     val disarm: () -> Unit = {},
     val manualMode: () -> Unit = {},
-    val goTo: (latitude: Double, longitude: Double, speedMps: Double) -> Unit = { _, _, _ -> },
+    val goTo: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
+    val setSpeed: (speedMps: Double) -> Unit = {},
+    val uploadMission: (points: List<RoverPoint>) -> Unit = {},
+    val checkMission: () -> Unit = {},
+    val setUpMission: () -> Unit = {},
+    val startHeading: () -> Unit = {},
+    val cancelHeading: () -> Unit = {},
+    val startMission: () -> Unit = {},
+    val resumeMission: () -> Unit = {},
+    val pauseMission: () -> Unit = {},
+    val abortMission: () -> Unit = {},
     val hold: (id: String, forwardMps: Double, turnRadps: Double) -> Unit = { _, _, _ -> },
     val release: (id: String) -> Unit = {},
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions, modifier: Modifier = Modifier) {
+fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions, modifier: Modifier = Modifier,
+    planName: String = "", planPoints: List<RoverPoint> = emptyList()) {
     val currentActions by rememberUpdatedState(actions)
     val owner = LocalLifecycleOwner.current
     // Plain remember on purpose: the token and confirmation must not survive leaving this screen.
@@ -89,7 +109,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(wheelsOff, { wheelsOff = it }, Modifier.testTag("bench-wheels-off"))
-                    Text("Wheels are off the ground and the R12 E-stop is in my hand.",
+                    Text("Wheels are off the ground, or the area is clear of people and obstacles. The R12 E-stop is in my hand.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
                 OutlinedTextField(token, { if (it.length <= 128) token = it }, label = { Text("Rover command token") },
@@ -119,7 +139,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                         Modifier.heightIn(min = 48.dp).testTag("bench-take-control"),
                         enabled = status.canTakeControl) { Text("Take app control") }
                     OutlinedButton(actions.arm, Modifier.heightIn(min = 48.dp).testTag("bench-arm"),
-                        enabled = status.canArm) { Text(if (status.targetReady) "Arm and start" else "Arm") }
+                        enabled = status.canArm) { Text(if (status.targetReady && !status.forMission) "Arm and start" else "Arm") }
                     OutlinedButton(actions.manualMode, Modifier.heightIn(min = 48.dp).testTag("bench-manual"),
                         enabled = !status.reportedManual) { Text("Manual mode") }
                     OutlinedButton(actions.lock, Modifier.heightIn(min = 48.dp).testTag("bench-lock")) { Text("Lock") }
@@ -128,7 +148,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     Text("Cannot drive: ${it.text}.", style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("bench-blocker"))
                 }
-                Text("Speed while held: %.2f m/s (limit %.2f)".format(Locale.ROOT, speed, BENCH_MAX_SPEED_MPS),
+                Text("Manual speed while held: %.2f m/s (limit %.2f)".format(Locale.ROOT, speed, BENCH_MAX_SPEED_MPS),
                     style = MaterialTheme.typography.bodySmall)
                 Slider(speed, { speed = it }, valueRange = 0.05f..BENCH_MAX_SPEED_MPS.toFloat(),
                     enabled = !status.driving, modifier = Modifier.testTag("bench-speed"))
@@ -143,7 +163,9 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     HoldToDrive("Right", status.canDrive, 0.0, -turn, actions)
                 }
                 HorizontalDivider()
-                Text("Go to one point (wheels up)", style = MaterialTheme.typography.titleSmall)
+                SelfDrivingSpeed(status, actions)
+                HorizontalDivider()
+                Text("Go to one point", style = MaterialTheme.typography.titleSmall)
                 Text("The rover may keep turning its wheels until you tap Disarm. It does not avoid obstacles " +
                     "without its depth camera. Send the target before arming, then tap Arm and start; or arm in Manual mode first.",
                     style = MaterialTheme.typography.bodySmall)
@@ -153,6 +175,10 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                 OutlinedTextField(targetLon, { targetLon = it.take(16) }, label = { Text("Target longitude") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().testTag("bench-target-lon"))
+                status.goBlock?.takeIf { it.isNotEmpty() }?.let {
+                    Text("Go to point is not ready: $it", style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("bench-go-blocker"))
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val lat = status.latitude
                     val lon = status.longitude
@@ -167,7 +193,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     Button({
                         val toLat = targetLat.trim().toDoubleOrNull()
                         val toLon = targetLon.trim().toDoubleOrNull()
-                        if (toLat != null && toLon != null) actions.goTo(toLat, toLon, forward)
+                        if (toLat != null && toLon != null) actions.goTo(toLat, toLon)
                     }, Modifier.heightIn(min = 48.dp).testTag("bench-go"),
                         enabled = status.canGo && targetLat.trim().toDoubleOrNull() != null &&
                             targetLon.trim().toDoubleOrNull() != null) { Text("Go to point") }
@@ -175,6 +201,8 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                         Text("Stop (disarm)")
                     }
                 }
+                HorizontalDivider()
+                MissionControls(status, actions, planName, planPoints)
             }
             Text("E-STOP here depends on Wi-Fi. In an emergency use the R12 E-stop or cut motor power.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,16 +214,102 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
 @Composable
 private fun RoverProgressLines(progress: RoverProgress) {
     val style = MaterialTheme.typography.bodyMedium
+    val running = progress.mission?.state == "running"
     if (progress.blockedBy.isNotEmpty())
-        Text("The rover will not move: ${progress.blockedBy.joinToString(transform = ::roverWords)}",
-            color = MaterialTheme.colorScheme.error, style = style, modifier = Modifier.testTag("bench-blocked-by"))
-    val target = listOfNotNull(progress.goalState?.let(::roverWords),
-        progress.distanceM?.let { "%.1f m left".format(Locale.ROOT, it) })
-    if (target.isNotEmpty()) Text("Target: ${target.joinToString()}", style = style,
-        modifier = Modifier.testTag("bench-goal-state"))
-    if (progress.mission.isNotEmpty())
-        Text("Mission: ${progress.mission.joinToString { (name, value) -> "${name.replace('_', ' ')} $value" }}",
-            style = style, modifier = Modifier.testTag("bench-mission"))
+        Text("Self-driving is blocked: ${progress.blockedBy.joinToString(transform = ::roverReasonWords)}." +
+            // The rover resumes by itself if the cause goes away within 30 seconds.
+            if (running) " The mission is still running: the rover can move again without a tap." else "",
+            color = if (running) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = style, modifier = Modifier.testTag("bench-blocked-by"))
+    if (progress.goalState == "active" || progress.goalState == "arrived")
+        Text(listOfNotNull("Target: ${roverWords(progress.goalState)}",
+            progress.distanceM?.let { "%.1f m left".format(Locale.ROOT, it) }).joinToString(),
+            style = style, modifier = Modifier.testTag("bench-goal-state"))
+    progress.mission?.takeIf { it.state != "none" }?.let { mission ->
+        Text(listOfNotNull(
+            "Mission: ${roverReasonWords(mission.state ?: "not readable")}" +
+                mission.reason?.takeIf { it.isNotEmpty() }?.let { " (${roverReasonWords(it)})" }.orEmpty(),
+            if (mission.waypoint != null && mission.total != null) "point ${mission.waypoint} of ${mission.total}" else null,
+            mission.toWaypointM?.let { "%.1f m to the point".format(Locale.ROOT, it) },
+            mission.leftM?.let { "%.1f m left".format(Locale.ROOT, it) },
+        ).joinToString(), style = style, modifier = Modifier.testTag("bench-mission"))
+    }
+}
+
+/** Moving the slider sends nothing. Only the button does, so a stray touch cannot speed the rover up. */
+@Composable
+private fun SelfDrivingSpeed(status: RoverBenchStatus, actions: RoverBenchActions) {
+    var chosen by remember { mutableFloatStateOf(AUTO_START_SPEED_MPS.toFloat()) }
+    // A refused or unanswered change puts the slider back to the speed the rover did accept.
+    LaunchedEffect(status.autoSpeedMps, status.speedPending) {
+        if (!status.speedPending) status.autoSpeedMps?.let { chosen = it.toFloat() }
+    }
+    val rounded = (chosen * 100).roundToInt() / 100.0
+    Text("Self-driving speed: ${status.autoSpeedMps?.let { "%.2f m/s".format(Locale.ROOT, it) } ?: "not confirmed yet"}",
+        style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("bench-auto-speed"))
+    Text("Rover reports: set ${roverSetSpeedText(status.progress)}, GPS speed ${roverSpeedText(status.progress)}. " +
+        "This applies to Go to point and missions, also while driving. It does not change manual driving.",
+        style = MaterialTheme.typography.bodySmall)
+    // 21 stops between the ends give steps of 0.05 m/s.
+    Slider(chosen, { chosen = it }, valueRange = AUTO_MIN_SPEED_MPS.toFloat()..AUTO_MAX_SPEED_MPS.toFloat(), steps = 21,
+        enabled = status.canSetSpeed, modifier = Modifier.testTag("bench-auto-speed-slider"))
+    OutlinedButton({ actions.setSpeed(rounded) }, Modifier.heightIn(min = 48.dp).testTag("bench-auto-speed-set"),
+        enabled = status.canSetSpeed) { Text("Set %.2f m/s".format(Locale.ROOT, rounded)) }
+}
+
+/** Upload, guided mode, arm and start are separate steps, in the order the rover needs. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MissionControls(status: RoverBenchStatus, actions: RoverBenchActions, planName: String,
+    points: List<RoverPoint>) {
+    val small = MaterialTheme.typography.bodySmall
+    val button = Modifier.heightIn(min = 48.dp)
+    val upload by rememberUpdatedState { actions.uploadMission(points) }
+    Text("Heading and mission", style = MaterialTheme.typography.titleSmall)
+    Text("Plan: ${planName.ifEmpty { "none" }}, ${points.size} points. It uses the self-driving speed above. " +
+        "Keep this page open: leaving it disarms the rover and pauses the mission. It does not avoid obstacles " +
+        "without its depth camera.", style = small)
+    status.storedMission?.let {
+        Text("Stored on the rover: ${it.points} points",
+            style = small, modifier = Modifier.testTag("bench-mission-stored"))
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ upload() }, button.testTag("bench-mission-upload"),
+            enabled = status.missionUploadBlock == null && points.isNotEmpty()) { Text("1. Upload plan") }
+        OutlinedButton(actions.setUpMission, button.testTag("bench-mission-guided"),
+            enabled = status.missionSetUpBlock == null) { Text("2. Set guided mode") }
+        OutlinedButton(actions.arm, button.testTag("bench-mission-arm"),
+            enabled = status.targetReady && status.forMission && status.canArm) { Text("3. Arm") }
+        OutlinedButton(actions.checkMission, button.testTag("bench-mission-check")) { Text("Check stored mission") }
+    }
+    val heading = status.progress?.headingDrive
+    Text("Heading: " + (if (status.progress?.headingSource == "gps_cog+gyro") "set from GPS" else "not set") +
+        heading?.state?.takeIf { it != "idle" }?.let { state ->
+            ". Heading drive ${roverReasonWords(state)}" + heading.reason?.let { ": ${roverReasonList(it)}" }.orEmpty() +
+                (if (state == "running") heading.distanceM?.let { ", %.1f m".format(Locale.ROOT, it) }.orEmpty() else "")
+        }.orEmpty(), style = small, modifier = Modifier.testTag("bench-heading"))
+    Text("Setting the heading drives the rover straight ahead, about 2 m and up to 4 m, at its own speed of up to " +
+        "0.60 m/s. It works only on the ground, with RTK fixed. Keep the way ahead clear. Needed after every rover " +
+        "restart and compass calibration.", style = small)
+    HoldToConfirm("4. Hold 2 seconds to drive and set the heading", "bench-heading-start",
+        enabled = status.headingBlock == null) { actions.startHeading() }
+    OutlinedButton(actions.cancelHeading, button.testTag("bench-heading-cancel")) { Text("Cancel heading drive") }
+    val paused = status.progress?.mission?.state == "paused"
+    // Separate call sites, so that a held finger cannot carry over from one to the other.
+    if (paused) HoldToConfirm("5. Hold 2 seconds to resume", "bench-mission-resume",
+        enabled = status.missionResumeBlock == null) { actions.resumeMission() }
+    else HoldToConfirm("5. Hold 2 seconds to start from point 1", "bench-mission-start",
+        enabled = status.missionStartBlock == null) { actions.startMission() }
+    // The next step's own reason; the other steps are waiting for it.
+    (if (status.forMission) (if (paused) status.missionResumeBlock else status.missionStartBlock) else status.missionSetUpBlock)
+        ?.takeIf { it.isNotEmpty() && status.progress?.mission?.state != "running" }?.let {
+            Text("Next step: $it", style = small, modifier = Modifier.testTag("bench-mission-blocker"))
+        }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(actions.pauseMission, button.testTag("bench-mission-pause")) { Text("Pause") }
+        Button(actions.abortMission, button.testTag("bench-mission-abort")) { Text("Abort") }
+        Button(actions.disarm, button.testTag("bench-mission-disarm")) { Text("Stop (disarm)") }
+    }
 }
 
 @Composable

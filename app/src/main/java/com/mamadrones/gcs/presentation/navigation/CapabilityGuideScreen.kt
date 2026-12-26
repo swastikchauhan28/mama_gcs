@@ -25,7 +25,7 @@ fun CapabilityGuideScreen() = ScreenBody {
     )
     CapabilitySection("AVAILABLE IN THE APP", listOf(
         "Telemetry and analysis" to "See rover messages, charts, link quality and an event log for the current connection. Live values clear when they go stale. Nothing is saved unless you save the event log.",
-        "Local mission planning" to "Edit and save routes and field outlines, exchange GeoJSON/GPX files, and preview coverage using tool width and overlap. No route is uploaded to the rover.",
+        "Local mission planning" to "Edit and save routes and field outlines, exchange GeoJSON/GPX files, and preview coverage using tool width and overlap. A route is sent to the rover only when you upload it on Drive.",
         "Map backgrounds" to "Use configured online MapLibre or Google Maps. Save selected OpenFreeMap field packs for offline viewing; Google Maps is not the offline source.",
         "RTK corrections" to "The NTRIP page can receive corrections from a caster and, when you turn it on, send them to the rover. Check that GPS reaches RTK float or fixed.",
     ))
@@ -35,8 +35,8 @@ fun CapabilityGuideScreen() = ScreenBody {
         "Release readiness" to "Signed vehicle identity, safety profile, physical stop, failsafe and operator acceptance are not established by this guide or simulated tests.",
     ))
     CapabilitySection("UNAVAILABLE FOR ROVER CONTROL", listOf(
-        "Mission execution" to "The app saves local plans but does not upload or start a rover mission.",
-        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for wheels-off tests, and are locked by default. Field driving, missions, spray and hydraulic commands are disabled. Bench control has an E-STOP button, but it depends on Wi-Fi and does not replace the R12 E-stop.",
+        "Mission execution" to "Missions are available only through bench control on Drive, for supervised tests. Upload, guided mode, arm and start are separate steps. There is no obstacle sensing while the depth camera is unplugged.",
+        "Movement and equipment" to "Arm and drive are available only through bench control on Drive, for supervised tests, and are locked by default. Field driving, spray and hydraulic commands are disabled. Bench control has an E-STOP button, but it depends on Wi-Fi and does not replace the R12 E-stop.",
     ))
     Text(
         "For current validation evidence and open work, consult the project handover before a release decision.",
