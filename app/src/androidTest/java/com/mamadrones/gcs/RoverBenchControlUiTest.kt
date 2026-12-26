@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
+import com.mamadrones.gcs.data.transport.RoverMissionPlan
+import com.mamadrones.gcs.data.transport.RoverMissionReport
+import com.mamadrones.gcs.data.transport.RoverPoint
+import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.screens.*
@@ -50,9 +54,13 @@ class RoverBenchControlUiTest {
     }
 
     @Test fun startingAMissionNeedsAFullHold() {
-        compose.setContent { MamaGcsTheme { ScreenBody { RoverBenchControlPanel(
-            RoverBenchStatus(unlocked = true, linkBlock = null, forMission = true, missionStartBlock = null),
-            actions.copy(startMission = { calls += "start" })) } } }
+        val plan = listOf(RoverPoint(19.0, 75.0))
+        val ready = RoverBenchStatus(unlocked = true, linkBlock = null, controlOwner = "app_only", esp32Ok = true, remoteOk = true,
+            imuOk = true, gpsOk = true, progress = RoverProgress(headingReady = true, mission = RoverMissionReport("a", "ready")),
+            storedMission = RoverMissionPlan("a", 1, 0.35), storedMissionBlock = null, storedRoute = plan,
+            forMission = true, missionStartBlock = null)
+        compose.setContent { MamaGcsTheme { OperatorGuideScreen(ready, actions.copy(startMission = { calls += "start" }), true, "Field", plan, {}) } }
+        repeat(4) { compose.onNodeWithTag("guide-next").performScrollTo().performClick() }
         compose.onNodeWithTag("bench-mission-start").performScrollTo().performClick()
         compose.runOnIdle { assertFalse("start" in calls) }
         compose.onNodeWithTag("bench-mission-start").performTouchInput {

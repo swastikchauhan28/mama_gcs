@@ -468,7 +468,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                         val now = SystemClock.elapsedRealtime()
                         mutable.update {
                             // Refused messages can arrive without a pause, so old readings are cleared here too.
-                            val lost = now - (it.receivedAtMs ?: openedAtMs) > 2_500
+                            val lost = now - (it.receivedAtMs ?: openedAtMs) > 2_000
                             if (token != generation) it else it.copy(rejected = it.rejected + 1, rejectReason = why,
                                 report = it.report.takeUnless { lost },
                                 message = if (lost) UNREADABLE_MESSAGE else it.message)

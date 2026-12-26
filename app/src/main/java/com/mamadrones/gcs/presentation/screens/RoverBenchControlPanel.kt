@@ -27,7 +27,6 @@ import com.mamadrones.gcs.data.transport.BENCH_MAX_TURN_RADPS
 import com.mamadrones.gcs.data.transport.RoverBenchStatus
 import com.mamadrones.gcs.data.transport.RoverProgress
 import com.mamadrones.gcs.data.transport.RoverPoint
-import com.mamadrones.gcs.data.transport.roverReasonList
 import com.mamadrones.gcs.data.transport.roverReasonWords
 import com.mamadrones.gcs.data.transport.roverSetSpeedText
 import com.mamadrones.gcs.data.transport.roverSpeedText
@@ -45,7 +44,7 @@ data class RoverBenchActions(
     val emergencyStop: (String) -> Unit = {},
     /** Uses the typed token, because an E-stop always locks the panel. */
     val clearStop: (String) -> Unit = {},
-    /** The panel was closed or paused. */
+    /** The app was closed or paused. */
     val leave: () -> Unit = {},
     val takeControl: () -> Unit = {},
     val arm: () -> Unit = {},
@@ -68,34 +67,16 @@ data class RoverBenchActions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions, modifier: Modifier = Modifier,
-    planName: String = "", planPoints: List<RoverPoint> = emptyList()) {
-    val currentActions by rememberUpdatedState(actions)
-    val owner = LocalLifecycleOwner.current
-    // Plain remember on purpose: the token and confirmation must not survive leaving this screen.
-    var token by remember { mutableStateOf("") }
-    var wheelsOff by remember { mutableStateOf(false) }
+fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions, modifier: Modifier = Modifier) {
     var speed by remember { mutableFloatStateOf(0.10f) }
     var targetLat by remember { mutableStateOf("") }
     var targetLon by remember { mutableStateOf("") }
-    DisposableEffect(owner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) { token = ""; wheelsOff = false; currentActions.leave() }
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); currentActions.leave() }
-    }
     OutlinedCard(modifier.testTag("bench-control")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (status.unlocked) "BENCH CONTROL · UNLOCKED" else "BENCH CONTROL · LOCKED",
                 style = MaterialTheme.typography.titleMedium,
                 color = if (status.unlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("bench-state"))
-            Button({ actions.emergencyStop(token) },
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("bench-estop"),
-                enabled = status.unlocked || token.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError)) { Text("E-STOP") }
             Text(status.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("bench-message"))
             status.refusal?.let {
                 Text("The rover refused $it", color = MaterialTheme.colorScheme.error,
@@ -109,32 +90,7 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("bench-travelled"))
             }
             if (!status.unlocked) {
-                status.linkBlock?.takeUnless { status.reportedAuto }?.let {
-                    Text("Cannot unlock: ${it.text}.", color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("bench-blocker"))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(wheelsOff, { wheelsOff = it }, Modifier.testTag("bench-wheels-off"))
-                    Text("Wheels are off the ground, or the area is clear of people and obstacles. The R12 E-stop is in my hand.",
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-                OutlinedTextField(token, { if (it.length <= 128) token = it }, label = { Text("Rover command token") },
-                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth().testTag("bench-token"))
-                if (status.reportedStop) {
-                    status.clearBlock?.let {
-                        Text("Cannot clear E-stop: $it", color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("bench-clear-blocker"))
-                    }
-                    // The token stays typed, because the panel is still locked after the stop is cleared.
-                    HoldToConfirm("Hold 2 seconds to clear E-stop", "bench-clear-estop",
-                        enabled = status.clearBlock == null && wheelsOff && token.isNotEmpty()) { actions.clearStop(token) }
-                } else HoldToConfirm("Hold 2 seconds to unlock", "bench-unlock", enabled = status.canUnlock && wheelsOff && token.isNotEmpty()) {
-                    val entered = token
-                    token = ""; wheelsOff = false
-                    actions.unlock(entered)
-                }
+                BenchUnlockControls(status, actions)
             } else {
                 Text("Reported: ${if (status.reportedArmed) "ARMED" else "DISARMED"} · " +
                     if (status.reportedManual) "MANUAL" else "NOT MANUAL", style = MaterialTheme.typography.bodyMedium)
@@ -207,8 +163,6 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
                         Text("Stop (disarm)")
                     }
                 }
-                HorizontalDivider()
-                MissionControls(status, actions, planName, planPoints)
             }
             Text("E-STOP here depends on Wi-Fi. In an emergency use the R12 E-stop or cut motor power.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -216,9 +170,58 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
     }
 }
 
+/**
+ * Token entry, unlock and clearing of an E-stop. The token and the confirmation are plain `remember` on
+ * purpose: they must not survive leaving the page or the app.
+ */
+@Composable
+internal fun BenchUnlockControls(status: RoverBenchStatus, actions: RoverBenchActions) {
+    var token by remember { mutableStateOf("") }
+    var wheelsOff by remember { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) { token = ""; wheelsOff = false }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    status.linkBlock?.takeUnless { status.reportedAuto }?.let {
+        Text("Cannot unlock: ${it.text}.", color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("bench-blocker"))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(wheelsOff, { wheelsOff = it }, Modifier.testTag("bench-wheels-off"))
+        Text("Wheels are off the ground, or the area is clear of people and obstacles. The R12 E-stop is in my hand.",
+            style = MaterialTheme.typography.bodyMedium)
+    }
+    OutlinedTextField(token, { if (it.length <= 128) token = it }, label = { Text("Rover command token") },
+        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth().testTag("bench-token"))
+    if (status.reportedStop) {
+        status.clearBlock?.let {
+            Text("Cannot clear E-stop: $it", color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("bench-clear-blocker"))
+        }
+        // The token stays typed, because the panel is still locked after the stop is cleared.
+        HoldToConfirm("Hold 2 seconds to clear E-stop", "bench-clear-estop",
+            enabled = status.clearBlock == null && wheelsOff && token.isNotEmpty()) { actions.clearStop(token) }
+    } else HoldToConfirm("Hold 2 seconds to unlock", "bench-unlock", enabled = status.canUnlock && wheelsOff && token.isNotEmpty()) {
+        val entered = token
+        token = ""; wheelsOff = false
+        actions.unlock(entered)
+    }
+    // The bar's E-STOP has no token before the first unlock, so this one uses the typed token.
+    if (!status.canStop) Button({ actions.emergencyStop(token) },
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("bench-estop"), enabled = token.isNotEmpty(),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError)) { Text("E-STOP") }
+}
+
 /** The rover's own report of its target and mission. Nothing is shown for older rover software. */
 @Composable
-private fun RoverProgressLines(progress: RoverProgress) {
+internal fun RoverProgressLines(progress: RoverProgress) {
     val style = MaterialTheme.typography.bodyMedium
     val running = progress.mission?.state == "running"
     if (progress.blockedBy.isNotEmpty())
@@ -244,7 +247,7 @@ private fun RoverProgressLines(progress: RoverProgress) {
 
 /** Moving the slider sends nothing. Only the button does, so a stray touch cannot speed the rover up. */
 @Composable
-private fun SelfDrivingSpeed(status: RoverBenchStatus, actions: RoverBenchActions) {
+internal fun SelfDrivingSpeed(status: RoverBenchStatus, actions: RoverBenchActions) {
     var chosen by remember { mutableFloatStateOf(AUTO_START_SPEED_MPS.toFloat()) }
     // A refused or unanswered change puts the slider back to the speed the rover did accept.
     LaunchedEffect(status.autoSpeedMps, status.speedPending) {
@@ -263,63 +266,8 @@ private fun SelfDrivingSpeed(status: RoverBenchStatus, actions: RoverBenchAction
         enabled = status.canSetSpeed) { Text("Set %.2f m/s".format(Locale.ROOT, rounded)) }
 }
 
-/** Upload, guided mode, arm and start are separate steps, in the order the rover needs. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MissionControls(status: RoverBenchStatus, actions: RoverBenchActions, planName: String,
-    points: List<RoverPoint>) {
-    val small = MaterialTheme.typography.bodySmall
-    val button = Modifier.heightIn(min = 48.dp)
-    val upload by rememberUpdatedState { actions.uploadMission(points) }
-    Text("Heading and mission", style = MaterialTheme.typography.titleSmall)
-    Text("Plan: ${planName.ifEmpty { "none" }}, ${points.size} points. It uses the self-driving speed above. " +
-        "Keep this page open: leaving it disarms the rover and pauses the mission. It does not avoid obstacles " +
-        "without its depth camera.", style = small)
-    status.storedMission?.let {
-        Text("Stored on the rover: ${it.points} points",
-            style = small, modifier = Modifier.testTag("bench-mission-stored"))
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ upload() }, button.testTag("bench-mission-upload"),
-            enabled = status.missionUploadBlock == null && points.isNotEmpty()) { Text("1. Upload plan") }
-        OutlinedButton(actions.setUpMission, button.testTag("bench-mission-guided"),
-            enabled = status.missionSetUpBlock == null) { Text("2. Set guided mode") }
-        OutlinedButton(actions.arm, button.testTag("bench-mission-arm"),
-            enabled = status.targetReady && status.forMission && status.canArm) { Text("3. Arm") }
-        OutlinedButton(actions.checkMission, button.testTag("bench-mission-check")) { Text("Check stored mission") }
-    }
-    val heading = status.progress?.headingDrive
-    Text("Heading: " + (if (status.progress?.headingSource == "gps_cog+gyro") "set from GPS" else "not set") +
-        heading?.state?.takeIf { it != "idle" }?.let { state ->
-            ". Heading drive ${roverReasonWords(state)}" + heading.reason?.let { ": ${roverReasonList(it)}" }.orEmpty() +
-                (if (state == "running") heading.distanceM?.let { ", %.1f m".format(Locale.ROOT, it) }.orEmpty() else "")
-        }.orEmpty(), style = small, modifier = Modifier.testTag("bench-heading"))
-    Text("Setting the heading drives the rover straight ahead, about 2 m and up to 4 m, at its own speed of up to " +
-        "0.60 m/s. It works only on the ground, with RTK fixed. Keep the way ahead clear. Needed after every rover " +
-        "restart and compass calibration.", style = small)
-    HoldToConfirm("4. Hold 2 seconds to drive and set the heading", "bench-heading-start",
-        enabled = status.headingBlock == null) { actions.startHeading() }
-    OutlinedButton(actions.cancelHeading, button.testTag("bench-heading-cancel")) { Text("Cancel heading drive") }
-    val paused = status.progress?.mission?.state == "paused"
-    // Separate call sites, so that a held finger cannot carry over from one to the other.
-    if (paused) HoldToConfirm("5. Hold 2 seconds to resume", "bench-mission-resume",
-        enabled = status.missionResumeBlock == null) { actions.resumeMission() }
-    else HoldToConfirm("5. Hold 2 seconds to start from point 1", "bench-mission-start",
-        enabled = status.missionStartBlock == null) { actions.startMission() }
-    // The next step's own reason; the other steps are waiting for it.
-    (if (status.forMission) (if (paused) status.missionResumeBlock else status.missionStartBlock) else status.missionSetUpBlock)
-        ?.takeIf { it.isNotEmpty() && status.progress?.mission?.state != "running" }?.let {
-            Text("Next step: $it", style = small, modifier = Modifier.testTag("bench-mission-blocker"))
-        }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(actions.pauseMission, button.testTag("bench-mission-pause")) { Text("Pause") }
-        Button(actions.abortMission, button.testTag("bench-mission-abort")) { Text("Abort") }
-        Button(actions.disarm, button.testTag("bench-mission-disarm")) { Text("Stop (disarm)") }
-    }
-}
-
-@Composable
-private fun HoldToConfirm(label: String, tag: String, enabled: Boolean, onConfirm: () -> Unit) {
+internal fun HoldToConfirm(label: String, tag: String, enabled: Boolean, onConfirm: () -> Unit) {
     val currentConfirm by rememberUpdatedState(onConfirm)
     var holding by remember { mutableStateOf(false) }
     HoldSurface(if (holding) "Keep holding…" else label, enabled,
