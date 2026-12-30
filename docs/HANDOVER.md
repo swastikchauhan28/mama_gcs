@@ -4,10 +4,10 @@
 
 - Done: the app keeps the rover address, account, password, command token and NTRIP address, encrypted, after the first successful use. See [Phase 373](phase-373-saved-login.md).
 - Changed rule: these were session-only. The tick and the 2 second hold are still needed before every unlock.
-- Phone: Phase 372 with the map as first page (`7978b6b`) was installed on 2026-12-26. Phase 373 is not installed or pushed.
+- Phone: Phase 372 with the map as first page (`7978b6b`) was installed on 2026-12-26. Phase 373 (`0525b4b`) was installed in place on 2026-12-30 and started without a crash; its pages were not seen, because the phone was locked.
 - Verification: 378 JVM tests, 0 failures; lint 0 errors, 29 warnings; both APKs build. The device tests, including new ones for the encrypted file, were compiled, not run.
 - Broken or risky: not tried with the rover. Anyone who can open the app on the unlocked phone can control the rover.
-- Next: owner's push and phone install; type everything once, connect, close the app, connect again without typing. For the address, a router that always gives the Jetson the same one. The cleanup is now Phase 374.
+- Next: type everything once, connect, close the app, connect again without typing. For the address, a router that always gives the Jetson the same one. The cleanup is now Phase 374.
 - Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
 
 ## 2026-12-26 — Phase 372 five-step operator guide
