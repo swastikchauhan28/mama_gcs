@@ -2202,3 +2202,11 @@ Use an ID and date, status/approval scope, known model/version (or unavailable),
 ## D-371-01: Distance travelled is added up from GPS in the app
 
 - 2026-12-26. The owner asked to see how far the rover travels in Go to point. The rover reports only the distance left. Alternative: start distance minus distance left, which is wrong off a straight line. Details: [Phase 371](phase-371-distance-travelled.md).
+
+## D-372-01: Page changes keep control, and stop buttons are on every page
+
+- 2026-12-26. The owner asked for E-STOP and DISARM on every screen and a guide whose steps span several pages. Changing page therefore no longer locks or disarms. Closing or pausing the app still does. The token is kept in memory until the connection closes, only for E-STOP and DISARM. Alternative: lock on every page change, which would need the token again at each step. Details: [Phase 372](phase-372-five-step-guide.md).
+
+## D-373-01: Keep the rover login and command token on the phone
+
+- 2026-12-30. The owner no longer wants to type the token and login each time. This replaces the session-only rule of D-332-01 and the session-only NTRIP address of Phase 239. The cost is that an unlocked phone is enough to control the rover. The tick and the hold before driving stay. Alternatives: keep typing; ask for a fingerprint before each use, which can be added later. Details: [Phase 373](phase-373-saved-login.md).

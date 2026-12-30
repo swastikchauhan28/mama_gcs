@@ -1,5 +1,6 @@
 package com.mamadrones.gcs.presentation.screens
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,8 +13,10 @@ import com.mamadrones.gcs.data.rtk.NtripStreamStatus
 import com.mamadrones.gcs.data.rtk.NtripUrlFormatException
 import com.mamadrones.gcs.data.rtk.RoverCorrectionLink
 import com.mamadrones.gcs.data.rtk.Rtcm3Framer
+import com.mamadrones.gcs.data.transport.RoverLoginVault
 import com.mamadrones.gcs.data.transport.validRoverToken
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.net.SocketTimeoutException
 import javax.inject.Inject
@@ -106,7 +109,9 @@ internal class NtripCasterMonitorLoop(
 }
 
 @HiltViewModel
-class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
+class NtripCasterMonitorViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
+) : ViewModel() {
     private val mutable = MutableStateFlow(NtripCasterUiState())
     val state = mutable.asStateFlow()
     private val clientLock = Any()
@@ -114,9 +119,11 @@ class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
     private var client: NtripCasterClient? = null
     private var job: Job? = null
 
+    private fun savedUrlIfEmpty(typed: String) = typed.ifEmpty { RoverLoginVault.login.casterUrl }
+
     /** Returns only fixed, credential-free validation guidance. */
     fun checkFormat(rawUrl: String, allowHttp: Boolean): String {
-        val settings = try { NtripSettings.parse(rawUrl) }
+        val settings = try { NtripSettings.parse(savedUrlIfEmpty(rawUrl)) }
             catch (error: NtripUrlFormatException) { return error.message ?: "Check the NTRIP URL format." }
         return if (settings.scheme == NtripScheme.HTTP && !allowHttp)
             "URL format valid. Allow unencrypted HTTP for this session before connecting."
@@ -126,11 +133,12 @@ class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
     fun start(rawUrl: String, allowHttp: Boolean, compatibleRequest: Boolean,
         rover: RoverCorrectionLink? = null, roverToken: String = ""): String? {
         if (state.value.connecting || state.value.connected) return "Stop the current session first."
-        val settings = try { NtripSettings.parse(rawUrl) }
+        val url = savedUrlIfEmpty(rawUrl)
+        val settings = try { NtripSettings.parse(url) }
             catch (error: NtripUrlFormatException) { return error.message ?: "Check the NTRIP URL format." }
         if (settings.scheme == NtripScheme.HTTP && !allowHttp)
             return "Allow unencrypted HTTP for this session before connecting."
-        if (rover != null && !validRoverToken(roverToken)) return "Enter a valid rover command token."
+        if (rover != null && !validRoverToken(roverToken.ifEmpty { RoverLoginVault.login.token })) return "Enter a valid rover command token."
         val candidate = NtripCasterClient(settings, allowHttp,
             if (compatibleRequest) NtripRequestProfile.MISSION_PLANNER_1_3_83 else NtripRequestProfile.MAMA_GCS)
         val token = synchronized(clientLock) {
@@ -143,11 +151,16 @@ class NtripCasterMonitorViewModel @Inject constructor() : ViewModel() {
         job = viewModelScope.launch(Dispatchers.IO) {
             try {
                 NtripCasterMonitorLoop(candidate, SystemClock::elapsedRealtime,
-                    onAccepted = { snapshot -> updateCurrent(token) {
-                        it.copy(connecting = false, connected = true,
-                            message = "Caster accepted. Waiting for RTCM bytes.", stream = snapshot,
-                            events = addEvent(it.events, "Caster accepted"))
-                    } },
+                    onAccepted = { snapshot ->
+                        updateCurrent(token) {
+                            it.copy(connecting = false, connected = true,
+                                message = "Caster accepted. Waiting for RTCM bytes.", stream = snapshot,
+                                events = addEvent(it.events, "Caster accepted"))
+                        }
+                        // Only an address the caster accepted is kept.
+                        if (runCatching { RoverLoginVault.update(appContext) { it.copy(casterUrl = url) } }.isFailure)
+                            updateCurrent(token) { it.copy(events = addEvent(it.events, "Address could not be saved")) }
+                    },
                     onSample = { snapshot, rejected -> updateCurrent(token) {
                         val first = it.stream.casterBytesTotal == 0L && snapshot.casterBytesTotal > 0L
                         it.copy(stream = snapshot, rejectedFrames = rejected,

@@ -1,5 +1,25 @@
 # Current handover
 
+## 2026-12-30 — Phase 373 saved rover login
+
+- Done: the app keeps the rover address, account, password, command token and NTRIP address, encrypted, after the first successful use. See [Phase 373](phase-373-saved-login.md).
+- Changed rule: these were session-only. The tick and the 2 second hold are still needed before every unlock.
+- Phone: Phase 372 with the map as first page (`7978b6b`) was installed on 2026-12-26. Phase 373 (`0525b4b`) was installed in place on 2026-12-30 and started without a crash; its pages were not seen, because the phone was locked.
+- Verification: 378 JVM tests, 0 failures; lint 0 errors, 29 warnings; both APKs build. The device tests, including new ones for the encrypted file, were compiled, not run.
+- Broken or risky: not tried with the rover. Anyone who can open the app on the unlocked phone can control the rover.
+- Next: type everything once, connect, close the app, connect again without typing. For the address, a router that always gives the Jetson the same one. The cleanup is now Phase 374.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
+## 2026-12-26 — Phase 372 five-step operator guide
+
+- Done: a five-step guide, one tap from the map that the app opens on, and E-STOP and DISARM are on every page. See [Phase 372](phase-372-five-step-guide.md).
+- Changed: changing page no longer locks or disarms; closing or pausing the app still does. "Connection lost" comes after 2 seconds instead of 1; driving by hand still stops after 1.
+- Phone: Phase 372 (`c2c694a`) was installed in place on 2026-12-26. That build opens on the guide; the change back to the map is not installed yet. It was not tried with the rover.
+- Verification: 375 JVM tests, 0 failures; lint 0 errors; both APKs build. Device tests were updated and compiled, not run.
+- Broken or risky: not tried with the rover. Only one way to set the heading is built. Calibration still shows steps that need lifting; do not use them.
+- Next: the owner's messages with the other two ways to set the heading and the new calibration; phone install; wheels-up check. The cleanup is now Phase 373.
+- Do not touch: field Drive gate, rover credentials, TLS policy, motor power or `main`.
+
 ## 2026-12-26 — Phase 371 distance travelled in Go to point
 
 - Done: Drive shows how far the rover has driven during Go to point, added up from GPS, and keeps the figure after it ends. Display only. See [Phase 371](phase-371-distance-travelled.md).

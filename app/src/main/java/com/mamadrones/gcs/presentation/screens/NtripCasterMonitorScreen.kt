@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mamadrones.gcs.data.rtk.RoverCorrectionLink
 import com.mamadrones.gcs.data.rtk.RtcmSignalGroup
+import com.mamadrones.gcs.data.transport.RoverLoginVault
+import com.mamadrones.gcs.presentation.components.RoverTokenEntry
+import com.mamadrones.gcs.presentation.components.SavedDetailRow
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
 import java.util.Date
@@ -26,6 +29,9 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel, rover: RoverCor
     var compatibleRequest by remember { mutableStateOf(false) }
     var toRover by remember { mutableStateOf(false) }
     var roverToken by remember { mutableStateOf("") }
+    val saved by RoverLoginVault.saved.collectAsStateWithLifecycle()
+    var typingUrl by remember { mutableStateOf(false) }
+    var typingToken by remember { mutableStateOf(false) }
     var formMessage by remember { mutableStateOf<String?>(null) }
     val active = state.connecting || state.connected
 
@@ -35,10 +41,12 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel, rover: RoverCor
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(rawUrl, { if (!active && it.length <= 512) { rawUrl = it; formMessage = null } },
-                    label = { Text("NTRIP URL · session only") },
+                if (saved.caster && !typingUrl) SavedDetailRow("The NTRIP address is saved on this phone.",
+                    "caster-url", !active) { typingUrl = true; formMessage = null }
+                else OutlinedTextField(rawUrl, { if (!active && it.length <= 512) { rawUrl = it; formMessage = null } },
+                    label = { Text("NTRIP URL") },
                     placeholder = { Text("http://user:password@host:port/MOUNT") },
-                    supportingText = { Text("Credentials stay in memory for this session. Escape @ in a password as %40.") },
+                    supportingText = { Text("Saved on this phone, encrypted, once the caster accepts it. Escape @ in a password as %40.") },
                     enabled = !active, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -60,11 +68,8 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel, rover: RoverCor
                         modifier = Modifier.testTag("caster-to-rover"))
                     Text("Send the rover's position to the caster, and its corrections to the rover")
                 }
-                if (toRover) OutlinedTextField(roverToken, { if (!active && it.length <= 128) roverToken = it },
-                    label = { Text("Rover command token · session only") }, enabled = !active, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth().testTag("caster-rover-token"))
+                if (toRover) RoverTokenEntry(roverToken, { roverToken = it }, saved.token, typingToken,
+                    { typingToken = true }, "caster-rover-token", enabled = !active)
                 Text("NEAR and other VRS mountpoints send no corrections without the position.",
                     style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,7 +81,7 @@ fun NtripCasterMonitorScreen(model: NtripCasterMonitorViewModel, rover: RoverCor
                         val result = model.start(rawUrl, allowHttp, compatibleRequest,
                             rover.takeIf { toRover }, roverToken)
                         formMessage = result
-                        if (result == null) { rawUrl = ""; roverToken = "" }
+                        if (result == null) { rawUrl = ""; roverToken = ""; typingUrl = false; typingToken = false }
                     }, enabled = !active, modifier = Modifier.testTag("caster-connect")) {
                         Text("Connect")
                     }

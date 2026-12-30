@@ -121,6 +121,8 @@ class RoverWorkspaceUiTest {
             compose.onNodeWithTag("mission-editor").performScrollToNode(hasText("Start mission"))
             compose.onNodeWithText("Start mission").assertIsNotEnabled()
             compose.onNodeWithTag("exit-workspace").performClick()
+            compose.onNodeWithTag("guide-step-1").assertIsDisplayed()
+            compose.openWorkspace("dashboard")
             compose.onNodeWithTag("operation-map").assertIsDisplayed()
         } finally { compose.activityRule.scenario.onActivity { it.requestedOrientation = previous } }
     }
@@ -129,14 +131,14 @@ class RoverWorkspaceUiTest {
         val previous = compose.activity.requestedOrientation
         try {
             rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            compose.openWorkspace("dashboard")
             compose.onNodeWithTag("operation-map").assertIsDisplayed()
             compose.onNodeWithTag("show-instruments").performClick()
             compose.onNodeWithText("Rover instruments").assertIsDisplayed()
             compose.onNodeWithText("Close").performClick()
             capture("station-operate-portrait")
             compose.onNodeWithTag("safety-shortcut").performClick()
-            compose.onNodeWithText("■  EMERGENCY STOP · UNAVAILABLE").performScrollTo().assertIsNotEnabled()
-            compose.onNodeWithText("Forward").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("bench-unlock").performScrollTo().assertIsNotEnabled()
             compose.openWorkspace("general")
             compose.onNodeWithText("Appearance").assertIsDisplayed()
             capture("station-settings-portrait")

@@ -26,7 +26,7 @@ class RoverSourceClockTest {
     }
 
     @Test fun recoveryTakesLongerThanTheFreshnessLimitSoControlLocksFirst() {
-        assertTrue(RoverSourceClock.RESYNC_MS > 1_000)
+        assertTrue(RoverSourceClock.RESYNC_MS > 2_000)
     }
 
     @Test fun aReplayedMessageNeverBecomesCurrent() {

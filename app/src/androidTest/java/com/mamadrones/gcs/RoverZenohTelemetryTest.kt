@@ -162,6 +162,8 @@ class RoverZenohTelemetryTest {
         val failed = parse(missionSample.replace("\"state\":\"idle\",\"reason\":\"\",\"dist_m\":0.0", "\"state\":\"failed\",\"reason\":\"rtk_not_fixed, new_word\",\"dist_m\":0.5"))!!
         assertEquals(RoverHeadingDrive("failed", "rtk_not_fixed, new_word", 0.5), failed.progress!!.headingDrive)
         assertEquals("GPS is not RTK fixed, new word", roverReasonList(failed.progress!!.headingDrive!!.reason!!))
+        assertTrue(parse(missionSample)!!.progress!!.headingUsable)
+        assertFalse(parse(missionSample.replace("\"heading_source\"", "\"heading_ready\":false,\"heading_source\""))!!.progress!!.headingUsable)
         assertEquals("a missing speed is not zero", "--", roverSpeedText(blocked.progress))
         assertEquals("0.42 m/s", roverSpeedText(parse(missionSample.replace("\"gps_speed_mps\":null", "\"gps_speed_mps\":0.42"))!!.progress))
         assertEquals(listOf("ESP32_DISCONNECTED"), blocked.base.faults)

@@ -1,5 +1,9 @@
 # Security foundation and boundaries
 
+## Current saved login boundary (Phase 373)
+
+At the owner's request the app now keeps the rover address, Zenoh account and password, rover command token and NTRIP address (which can hold the caster login) in one app-private file that is excluded from backup. It is AES-GCM encrypted with a non-exportable Android Keystore key and bound to the app package. This supersedes every statement below that these details are session-only or never stored. Each is saved only after the rover or caster accepts it, and none is shown again, logged or placed in UI state. **This protects a copied file, not an unlocked phone: anyone who can open the app can use the saved token to control the rover.** The app's debug build also remains readable to a computer with authorized USB debugging. The tick and the two second hold are still needed before every unlock and every E-stop clear. The launcher token is still never stored. See [Phase 373](phase-373-saved-login.md).
+
 ## Current rover key and session boundary (Phase 363)
 
 After the rover accepts a connection, the selected CA, client certificate and key are imported into Android Keystore. The key cannot be read back, is limited to signing and is offered only to the rover connection. This supersedes earlier statements below that TLS files are never persisted; Zenoh accounts, passwords and tokens are still never stored. TLS versions, the single-CA trust rule and the server-address check are unchanged. A session now closes after ten seconds without any telemetry message, instead of without a valid one, so that E-STOP stays available; refused messages never refresh telemetry or unlock control. An older rover time is accepted only after two seconds of advancing messages, when bench control has already locked. See [Phase 363](phase-363-saved-rover-key.md).

@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.mamadrones.gcs.data.transport.RoverPoint
@@ -60,6 +63,18 @@ fun MamaGcsApp(
     val t12Model = remember(appContext) { T12BluetoothReceiveViewModel(appContext) }
     DisposableEffect(t12Model) { onDispose { t12Model.disconnect() } }
     val t12State by t12Model.state.collectAsStateWithLifecycle()
+    // The stop buttons are on every page, so changing page keeps control. Leaving the app does not.
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, sharedZenohModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) sharedZenohModel.benchActions.leave()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); sharedZenohModel.benchActions.leave() }
+    }
+    val planPoints = remember(missionPlan.draft) {
+        missionPlan.draft.waypoints.map { RoverPoint(it.latitude, it.longitude) }
+    }
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: AppDestination.DASHBOARD.route
@@ -74,8 +89,10 @@ fun MamaGcsApp(
         LocalMapSettingsNavigation provides { navigate("map-settings") },
     ) {
     StationShell(route, navigate, zenohState = zenohState, t12State = t12State,
-        benchUnlocked = benchState.unlocked) {
+        bench = benchState, benchActions = sharedZenohModel.benchActions) {
                     NavHost(navController, startDestination = AppDestination.DASHBOARD.route, modifier = Modifier.fillMaxSize()) {
+                        composable("guide") { OperatorGuideScreen(benchState, sharedZenohModel.benchActions,
+                            zenohState.sessionOpen, missionPlan.draft.name, planPoints, navigate) }
                         composable("dashboard") { DashboardScreen(vehicle, navigate, zenohState = zenohState) }
                         composable("map") { MapScreen(vehicle, onNavigate = navigate,
                             zenohState = zenohState) }
@@ -112,11 +129,7 @@ fun MamaGcsApp(
                         }
                         composable("control") { ControlScreen(vehicle, zenohState = zenohState,
                             onZenohDetails = { navigate("rover-zenoh") },
-                            bench = benchState, benchActions = sharedZenohModel.benchActions,
-                            planName = missionPlan.draft.name,
-                            planPoints = remember(missionPlan.draft) {
-                                missionPlan.draft.waypoints.map { RoverPoint(it.latitude, it.longitude) }
-                            }) }
+                            bench = benchState, benchActions = sharedZenohModel.benchActions) }
                         composable("mission") { MissionScreen(vehicle, missionPlan, onMissionAction) }
                         composable("more") { MoreScreen(zenohState, onNavigate = navigate, t12State = t12State) }
                         composable("vehicle-sensors") { VehicleSensorsScreen(zenohState) }

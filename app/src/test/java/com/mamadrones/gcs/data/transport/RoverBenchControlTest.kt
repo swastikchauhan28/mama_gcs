@@ -39,6 +39,10 @@ class RoverBenchControlTest {
         var headingState = "idle"
         var answersHeading = true
         var rtk = 3
+        var remoteOk = true
+        var imuOk = true
+        var gpsOk = true
+        var headingReady: Boolean? = null
         var answersMissions = true
         val actions = mutableListOf<String>()
         val replies = mutableListOf<RoverCommandReply>()
@@ -122,7 +126,8 @@ class RoverBenchControlTest {
         fun report() = RoverBenchReport(now, if (hidesModeWhileDisarmed && !armed) 0 else mode, armed, estop,
             esp32Ok, owner, lat, lon, RoverProgress(goalState, mission =
                 missionState?.let { RoverMissionReport(missionId, it) }, speedSetMps = speedSet,
-                headingSource = headingSource, headingDrive = RoverHeadingDrive(headingState)), rtk)
+                headingSource = headingSource, headingDrive = RoverHeadingDrive(headingState),
+                headingReady = headingReady), rtk, remoteOk, imuOk, gpsOk)
         fun count(text: String) = log.count { text in it.payload }
     }
 
@@ -398,10 +403,60 @@ class RoverBenchControlTest {
         assertTrue(bench.control.startMission(bench.rover.now).isEmpty())
         bench.rover.headingState = "done"; bench.run(400)
         assertTrue("done is not enough without the GPS source", bench.control.startMission(bench.rover.now).isEmpty())
-        bench.rover.headingSource = "gps_cog+gyro"; bench.run(400)
+        bench.rover.headingSource = "gps_cog+gyro"; bench.run(600)
+        assertFalse("disarmed once the heading is set", bench.rover.armed)
+        bench.guided()
         bench.rover.receive(bench.control.startMission(bench.rover.now)); bench.run(400)
         assertEquals("running", bench.rover.missionState)
         assertTrue("not during a mission", bench.control.startHeading(bench.rover.now).isEmpty())
+    }
+
+    @Test fun theRoversOwnHeadingReadyDecidesWhenItIsReported() {
+        val other = withoutHeading().apply { rover.headingReady = true; run(200) }
+        assertNull("set in another way than the drive", other.status().goBlock)
+        val lost = withoutHeading().apply { rover.headingSource = "gps_cog+gyro"; rover.headingReady = false; run(200) }
+        assertNotNull(lost.status().goBlock)
+    }
+
+    @Test fun aCompletedMissionDisarmsButAnOlderCompleteDoesNot() {
+        val bench = Bench().missionRunning()
+        bench.rover.missionState = "complete"; bench.run(600)
+        assertFalse(bench.rover.armed)
+        // The rover still reports the last run as complete while the next one is set up.
+        bench.guided(); bench.run(1_000)
+        assertTrue(bench.rover.armed)
+    }
+
+    @Test fun sensorsAndTheRemoteAreNeededBeforeMoving() {
+        val noRemote = Bench().apply { rover.remoteOk = false; run(200); unlock() }
+        assertTrue(noRemote.control.arm(noRemote.rover.now).isEmpty())
+        val driving = Bench().driving().apply { rover.remoteOk = false; run(400) }
+        assertEquals(0.0, driving.rover.wheel, 0.0)
+        for (change in listOf<FakeRover.() -> Unit>({ imuOk = false }, { gpsOk = false })) {
+            val bench = Bench().missionReady()
+            bench.rover.receive(bench.control.arm(bench.rover.now)); bench.run(600)
+            bench.rover.change(); bench.run(200)
+            assertTrue(bench.control.startMission(bench.rover.now).isEmpty())
+        }
+    }
+
+    @Test fun stopAndDisarmStillWorkAfterALockButNothingElseDoes() {
+        val bench = Bench().armed().apply { rover.dropDisarms = 100 }
+        bench.rover.receive(bench.control.lock(RoverBenchBlock.OPERATOR_LOCKED, bench.rover.now)); bench.run(4_000)
+        assertTrue("the disarm was lost", bench.rover.armed && bench.status().canDisarm && bench.status().canStop)
+        assertTrue(bench.control.arm(bench.rover.now).isEmpty() && bench.control.manualMode(bench.rover.now).isEmpty())
+        bench.rover.dropDisarms = 0
+        bench.rover.receive(bench.control.disarm(bench.rover.now)); bench.run(400)
+        assertFalse(bench.rover.armed)
+        assertTrue("nothing to disarm", bench.control.disarm(bench.rover.now).isEmpty())
+        bench.rover.owner = "r12_only"; bench.rover.armed = true; bench.run(200)
+        assertTrue("the remote has control", bench.control.disarm(bench.rover.now).isEmpty())
+        bench.rover.receive(bench.control.emergencyStop("", bench.rover.now))
+        assertTrue(bench.rover.estop)
+        bench.run(400)
+        assertTrue("a disarm could clear a latched stop", bench.control.disarm(bench.rover.now).isEmpty())
+        bench.control.sessionClosed(bench.rover.now)
+        assertTrue(bench.control.emergencyStop("", bench.rover.now).isEmpty())
     }
 
     @Test fun theHeadingDriveNeedsRtkFixed() {
@@ -529,7 +584,7 @@ class RoverBenchControlTest {
             assertNotNull(bench.status().clearBlock)
             assertTrue(bench.control.clearStop(token, bench.rover.now).isEmpty())
         }
-        val stale = stopped().apply { rover.now += 1_001 }
+        val stale = stopped().apply { rover.now += 2_001 }
         assertTrue(stale.control.clearStop(token, stale.rover.now).isEmpty())
         assertTrue(stopped().run { control.clearStop("", rover.now).isEmpty() })
         assertTrue("no report", RoverBenchControl("test").clearStop(token, 0).isEmpty())
@@ -658,7 +713,7 @@ class RoverBenchControlTest {
             assertFalse(auto.unlock())
         }
         assertFalse("no report", Bench().unlock())
-        val stale = Bench().apply { run(200); rover.now += 1_001 }
+        val stale = Bench().apply { run(200); rover.now += 2_001 }
         assertFalse(stale.unlock())
         assertEquals(RoverBenchBlock.STALE_REPORT, stale.status().linkBlock)
         val future = RoverBenchControl("test").apply { observe(RoverBenchReport(10, 0, false, false, true, "app_only"), 9) }
@@ -791,6 +846,8 @@ class RoverBenchControlTest {
     @Test fun lostTelemetryStopsDisarmsAndLocks() {
         val bench = Bench().driving()
         bench.run(1_200, reports = false)
+        assertEquals("motion ends after 1 second", 0.0, bench.rover.wheel, 0.0)
+        bench.run(1_000, reports = false)
         assertFalse(bench.rover.armed)
         bench.assertStoppedAndLocked()
     }
