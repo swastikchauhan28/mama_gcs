@@ -2,15 +2,12 @@ package com.mamadrones.gcs.presentation.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -91,19 +88,19 @@ private fun SensorCalibrationCard(live: Boolean, status: RoverCalibrationStatus,
     if (status.message.isNotEmpty()) Text(status.message, style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("calibration-message"))
     // Needed to start, or to cancel a calibration that this page did not start.
-    if (!status.own) OutlinedTextField(token, { if (it.length <= 128) onToken(it) }, label = { Text("Rover command token") },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth().testTag("calibration-token"))
+    val tokenSaved = roverTokenSaved()
+    var typing by remember { mutableStateOf(false) }
+    val hasToken = token.isNotEmpty() || (tokenSaved && !typing)
+    if (!status.own) RoverTokenEntry(token, onToken, tokenSaved, typing, { typing = true }, "calibration-token")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!running && !status.own) Button({ val entered = token; onToken(""); actions.start(entered) },
             Modifier.heightIn(min = 48.dp).testTag("calibration-start"),
-            enabled = status.startBlock == null && token.isNotEmpty()) { Text("Start calibration") }
+            enabled = status.startBlock == null && hasToken) { Text("Start calibration") }
         if (running && status.own) Button(actions.save, Modifier.heightIn(min = 48.dp).testTag("calibration-save"),
             enabled = status.canSave) { Text("Save") }
         if (running || status.own) OutlinedButton({ val entered = token; onToken(""); actions.cancel(entered) },
             Modifier.heightIn(min = 48.dp).testTag("calibration-cancel"),
-            enabled = !status.waiting && (status.own || token.isNotEmpty())) { Text("Cancel without saving") }
+            enabled = !status.waiting && (status.own || hasToken)) { Text("Cancel without saving") }
     }
     if (!running && !status.own) status.startBlock?.let {
         Text("Cannot start: $it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,

@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,6 +30,8 @@ import com.mamadrones.gcs.data.transport.roverReasonWords
 import com.mamadrones.gcs.data.transport.roverSetSpeedText
 import com.mamadrones.gcs.data.transport.roverSpeedText
 import com.mamadrones.gcs.data.transport.roverWords
+import com.mamadrones.gcs.presentation.components.RoverTokenEntry
+import com.mamadrones.gcs.presentation.components.roverTokenSaved
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -171,17 +172,19 @@ fun RoverBenchControlPanel(status: RoverBenchStatus, actions: RoverBenchActions,
 }
 
 /**
- * Token entry, unlock and clearing of an E-stop. The token and the confirmation are plain `remember` on
- * purpose: they must not survive leaving the page or the app.
+ * Token entry, unlock and clearing of an E-stop. A typed token and the confirmation are plain `remember` on
+ * purpose: they must not survive leaving the page or the app. A saved token still needs the tick and the hold.
  */
 @Composable
-internal fun BenchUnlockControls(status: RoverBenchStatus, actions: RoverBenchActions) {
+internal fun BenchUnlockControls(status: RoverBenchStatus, actions: RoverBenchActions, tokenSaved: Boolean = roverTokenSaved()) {
+    var typing by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
     var wheelsOff by remember { mutableStateOf(false) }
+    val hasToken = token.isNotEmpty() || (tokenSaved && !typing)
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) { token = ""; wheelsOff = false }
+            if (event == Lifecycle.Event.ON_PAUSE) { token = ""; typing = false; wheelsOff = false }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -195,10 +198,7 @@ internal fun BenchUnlockControls(status: RoverBenchStatus, actions: RoverBenchAc
         Text("Wheels are off the ground, or the area is clear of people and obstacles. The R12 E-stop is in my hand.",
             style = MaterialTheme.typography.bodyMedium)
     }
-    OutlinedTextField(token, { if (it.length <= 128) token = it }, label = { Text("Rover command token") },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth().testTag("bench-token"))
+    RoverTokenEntry(token, { token = it }, tokenSaved, typing, { typing = true }, "bench-token")
     if (status.reportedStop) {
         status.clearBlock?.let {
             Text("Cannot clear E-stop: $it", color = MaterialTheme.colorScheme.error,
@@ -206,15 +206,15 @@ internal fun BenchUnlockControls(status: RoverBenchStatus, actions: RoverBenchAc
         }
         // The token stays typed, because the panel is still locked after the stop is cleared.
         HoldToConfirm("Hold 2 seconds to clear E-stop", "bench-clear-estop",
-            enabled = status.clearBlock == null && wheelsOff && token.isNotEmpty()) { actions.clearStop(token) }
-    } else HoldToConfirm("Hold 2 seconds to unlock", "bench-unlock", enabled = status.canUnlock && wheelsOff && token.isNotEmpty()) {
+            enabled = status.clearBlock == null && wheelsOff && hasToken) { actions.clearStop(token) }
+    } else HoldToConfirm("Hold 2 seconds to unlock", "bench-unlock", enabled = status.canUnlock && wheelsOff && hasToken) {
         val entered = token
         token = ""; wheelsOff = false
         actions.unlock(entered)
     }
-    // The bar's E-STOP has no token before the first unlock, so this one uses the typed token.
+    // The bar's E-STOP has no token before the first unlock, so this one uses the typed or saved token.
     if (!status.canStop) Button({ actions.emergencyStop(token) },
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("bench-estop"), enabled = token.isNotEmpty(),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("bench-estop"), enabled = hasToken,
         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError)) { Text("E-STOP") }
 }

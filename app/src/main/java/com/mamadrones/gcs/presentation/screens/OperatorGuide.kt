@@ -282,6 +282,7 @@ private fun MissionStops(bench: RoverBenchStatus, actions: RoverBenchActions) {
 fun RoverSafetyBar(bench: RoverBenchStatus, actions: RoverBenchActions, sessionOpen: Boolean, onEnterToken: () -> Unit,
     modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val canStop = bench.canStop || roverTokenSaved()
     val lost = sessionOpen && bench.linkBlock == RoverBenchBlock.STALE_REPORT
     val alarm = bench.reportedArmed || bench.reportedStop || lost
     Surface(modifier, color = if (alarm) colors.errorContainer else colors.surfaceContainerLow,
@@ -289,7 +290,7 @@ fun RoverSafetyBar(bench: RoverBenchStatus, actions: RoverBenchActions, sessionO
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Without a token nothing can be sent, so the tap leads to where it is entered.
-            Button({ actions.emergencyStop(""); if (!bench.canStop) onEnterToken() }, Modifier.heightIn(min = 48.dp).testTag("safety-estop"),
+            Button({ actions.emergencyStop(""); if (!canStop) onEnterToken() }, Modifier.heightIn(min = 48.dp).testTag("safety-estop"),
                 enabled = sessionOpen, colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) {
                 Text("E-STOP")
             }

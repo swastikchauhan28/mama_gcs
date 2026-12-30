@@ -43,6 +43,7 @@ import com.mamadrones.gcs.data.transport.RoverZenohTelemetry
 import com.mamadrones.gcs.data.transport.RoverZenohTelemetryParser
 import com.mamadrones.gcs.data.transport.RoverCommandReplyParser
 import com.mamadrones.gcs.data.transport.RoverLogSnapshot
+import com.mamadrones.gcs.data.transport.RoverLoginVault
 import com.mamadrones.gcs.data.transport.RoverMessageFields
 import com.mamadrones.gcs.data.transport.RoverMessageLog
 import com.mamadrones.gcs.data.transport.RoverSourceClock
@@ -59,6 +60,7 @@ import com.mamadrones.gcs.data.transport.RoverReceiveLinkGate
 import com.mamadrones.gcs.data.transport.ConnectionKeepaliveService
 import com.mamadrones.gcs.data.transport.roverBridgeLocalHost
 import com.mamadrones.gcs.data.transport.roverZenohAge
+import com.mamadrones.gcs.data.transport.validRoverToken
 import com.mamadrones.gcs.data.transport.roverComponentName
 import com.mamadrones.gcs.data.transport.roverFaultHelp
 import com.mamadrones.gcs.data.transport.roverModeName
@@ -69,6 +71,7 @@ import com.mamadrones.gcs.data.transport.roverWords
 import com.mamadrones.gcs.presentation.components.ScreenBody
 import com.mamadrones.gcs.presentation.components.ScreenHeader
 import com.mamadrones.gcs.presentation.components.RoverTlsPicker
+import com.mamadrones.gcs.presentation.components.SavedDetailRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.zenoh.qos.CongestionControl
@@ -127,6 +130,8 @@ data class RoverZenohUiState(
     val rejectReason: String? = null,
     /** Secure storage refused the certificates, so the files are still needed next time. */
     val certificatesNotSaved: Boolean = false,
+    /** The login, address or token could not be stored, so it must be typed next time. */
+    val loginNotSaved: Boolean = false,
     val message: String = "Connect to receive rover telemetry. Drive stays locked.",
 )
 
@@ -147,10 +152,12 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     /** Display-only history for the Analyze pages. */
     val logState = mutableLog.asStateFlow()
     val benchActions = RoverBenchActions(
-        unlock = { token -> bench { now -> unlock(token, now); emptyList() } },
+        unlock = { typed -> val token = commandToken(typed); bench { now -> unlock(token, now); emptyList() } },
         lock = { bench { now -> lock(RoverBenchBlock.OPERATOR_LOCKED, now) } },
-        emergencyStop = { typed -> bench { now -> emergencyStop(typed, now) } },
-        clearStop = { typed -> bench { now -> clearStop(typed, now) } },
+        // A token already used in this session wins over the saved one, which may be out of date.
+        emergencyStop = { typed -> bench { now ->
+            emergencyStop(if (typed.isEmpty() && status(now).canStop) "" else commandToken(typed), now) } },
+        clearStop = { typed -> val token = commandToken(typed); bench { now -> clearStop(token, now) } },
         leave = { bench { now -> lock(RoverBenchBlock.LEFT_SCREEN, now) } },
         takeControl = { bench { now -> takeControl(now) } },
         arm = { bench { now -> arm(now) } },
@@ -177,7 +184,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     /** Kept here so that changing page does not lose the readings. Never sent or saved. */
     val headingCheck = mutableHeadingCheck.asStateFlow()
     val calibrationActions = RoverCalibrationActions(
-        start = { token -> calibrate { now ->
+        start = { typed -> val token = savedTokenIfEmpty(typed); calibrate { now ->
             // Readings from before a calibration would no longer describe the sensor.
             start(token, now).also { if (it.isNotEmpty()) mutableHeadingCheck.value = HeadingCheck() }
         } },
@@ -185,7 +192,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         stepDone = { calibrate { now -> stepDone(now) } },
         skip = { allTilting -> calibrate { skip(allTilting) } },
         repeatSteps = { calibrate { repeatSteps() } },
-        cancel = { token -> calibrate { now -> cancel(token, now) } },
+        cancel = { typed -> val token = savedTokenIfEmpty(typed); calibrate { now -> cancel(token, now) } },
         leave = { calibrate { now -> leave(now) } },
         record = { point ->
             freshReport()?.headingDeg?.let { heading ->
@@ -208,6 +215,31 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     private val correctionPrefix = "rtcm-" + UUID.randomUUID().toString().take(8)
     @Volatile private var correctionRefused: String? = null
 
+    /** False for test fixtures, so that they never replace the operator's saved login. */
+    @Volatile private var remembersLogin = false
+    /** Typed for the last unlock or stop. Saved once the rover accepts a command, so a typo is not kept. */
+    @Volatile private var typedToken: String? = null
+
+    init { viewModelScope.launch(Dispatchers.IO) { RoverLoginVault.refresh(appContext) } }
+
+    private fun savedTokenIfEmpty(typed: String) = typed.ifEmpty { RoverLoginVault.login.token }
+
+    private fun commandToken(typed: String): String {
+        if (typed.isNotEmpty()) typedToken = typed.takeIf { remembersLogin && validRoverToken(it) }
+        return savedTokenIfEmpty(typed)
+    }
+
+    private fun saveTypedToken() {
+        val token = typedToken ?: return
+        typedToken = null
+        if (runCatching { RoverLoginVault.update(appContext) { it.copy(token = token) } }.isFailure)
+            mutable.update { it.copy(loginNotSaved = true) }
+    }
+
+    fun forgetLogin() {
+        viewModelScope.launch(Dispatchers.IO) { RoverLoginVault.forget(appContext) }
+    }
+
     override fun positionSentence(): String? {
         val report = freshReport() ?: return null
         return NmeaGga.fromRover(report.base.latitude, report.base.longitude, report.base.rtk,
@@ -217,7 +249,10 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     override fun sendCorrection(token: String, frame: ByteArray): Boolean = synchronized(benchLock) {
         if (freshReport() == null) return false
         val active = synchronized(connectionLock) { session } ?: return false
-        val command = roverCorrectionCommand(token, frame, "$correctionPrefix-${++correctionSequence}")
+        val held = savedTokenIfEmpty(token)
+        // Forgotten while corrections were running.
+        if (!validRoverToken(held)) return false
+        val command = roverCorrectionCommand(held, frame, "$correctionPrefix-${++correctionSequence}")
         runCatching { active.put(KeyExpr.tryFrom(command.key).getOrThrow(), command.payload).getOrThrow() }.isSuccess
     }
 
@@ -292,7 +327,9 @@ class RoverZenohTelemetryViewModel @Inject constructor(
     fun connect(account: String, password: String, selection: RoverTlsSelection,
         resolver: ContentResolver, port: Int = ZENOH_PORT): Boolean {
         if (!PRIVATE_CA_ZENOH_AVAILABLE) return false
-        return connectWithMaterial(account, password,
+        // Both or neither: a typed account must not be paired with the saved password.
+        val saved = RoverLoginVault.login.takeIf { account.isEmpty() && password.isEmpty() && it.hasAccount }
+        return connectWithMaterial(saved?.account ?: account, saved?.password ?: password,
             { if (selection.complete) selection.load(resolver) else RoverTlsVault.load() },
             selection.usable(RoverTlsVault.saved.value), port, saveTls = { RoverTlsVault.save(it) })
     }
@@ -332,9 +369,11 @@ class RoverZenohTelemetryViewModel @Inject constructor(
         }
         synchronized(connectionLock) { activeReservation = reservation }
         val token = ++generation
+        remembersLogin = saveTls != null
+        typedToken = null
         correctionRefused = null
         mutable.update { it.copy(opening = true, sessionOpen = false, report = null,
-            receivedAtMs = null, accepted = 0, rejected = 0, rejectReason = null, certificatesNotSaved = false, message = "Opening read-only Zenoh session…") }
+            receivedAtMs = null, accepted = 0, rejected = 0, rejectReason = null, certificatesNotSaved = false, loginNotSaved = false, message = "Opening read-only Zenoh session…") }
         readJob = viewModelScope.launch(Dispatchers.IO) {
             var candidate: Session? = null
             var declared: Subscriber<*>? = null
@@ -415,6 +454,11 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                     if (runCatching { saveTls(tls.identity()) }.isFailure && token == generation)
                         mutable.update { it.copy(certificatesNotSaved = true) }
                 }
+                if (saveTls != null) launch {
+                    if (runCatching { RoverLoginVault.update(appContext) {
+                            it.copy(host = host, account = account, password = password) } }.isFailure && token == generation)
+                        mutable.update { it.copy(loginNotSaved = true) }
+                }
                 launch {
                     while (isActive && token == generation) {
                         bench { now -> tick(now) }; calibrate { now -> tick(now) }; delay(BENCH_TICK_MS)
@@ -427,6 +471,7 @@ class RoverZenohTelemetryViewModel @Inject constructor(
                             if (!reply.ok && reply.requestId.startsWith(correctionPrefix)) correctionRefused = reply.reason
                             var ownReason: String? = null
                             bench { ownReason = ownReplyReason(reply); observeReply(reply); emptyList() }
+                            if (reply.ok && ownReason != null) saveTypedToken()
                             calibrate { ownReason = ownReason ?: ownReplyReason(reply); observeReply(reply); emptyList() }
                             record { reply(REPLY_KEY, bytes.size, reply, ownReason, SystemClock.elapsedRealtime()) }
                         }
@@ -561,6 +606,13 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
     var password by remember { mutableStateOf("") }
     var tlsSelection by remember { mutableStateOf(RoverTlsSelection()) }
     val tlsSaved by RoverTlsVault.saved.collectAsStateWithLifecycle()
+    val loginSaved by RoverLoginVault.saved.collectAsStateWithLifecycle()
+    var typingLogin by remember { mutableStateOf(false) }
+    val useSavedLogin = loginSaved.account && !typingLogin
+    // The rover accepted what was typed, so the saved login is now that one.
+    LaunchedEffect(state.sessionOpen) { if (state.sessionOpen) typingLogin = false }
+    // The address can change with the network, so it is filled in but stays editable.
+    LaunchedEffect(loginSaved.host) { if (state.host.isEmpty()) model.setHost(loginSaved.host) }
     var documentPickerOpen by remember { mutableStateOf(false) }
     var notificationPromptOpen by remember { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -585,7 +637,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
     val age = if (state.sessionOpen) roverZenohAge(now, state.receivedAtMs) else RoverZenohAge.LOST
     ScreenBody {
         ScreenHeader("Rover Zenoh telemetry", "Telemetry · rover/v1/telemetry · port 7447")
-        Text("Select the rover CA, client certificate and key once; they are saved after the first successful connection. Then enter its local address and Zenoh account. This screen sends no commands. Bench control on Drive uses the same connection once unlocked.",
+        Text("Enter these once. After the first successful connection this phone keeps them, and next time you only tap Connect. Change the address if the rover gets a new one. This screen sends no commands. Bench control on Drive uses the same connection once unlocked.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (t12Busy) Text("Disconnect T12 Bluetooth before you connect to the rover.",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
@@ -595,7 +647,9 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
             OutlinedButton(onClick = model::disconnect,
                 modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (useSavedLogin) SavedDetailRow("The rover account and password are saved on this phone.",
+                "rover-login", credentialsEnabled) { typingLogin = true }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(account, { if (it.length <= 128) account = it },
                     label = { Text("Zenoh account") }, enabled = credentialsEnabled, singleLine = true,
                     modifier = Modifier.weight(1f).testTag("rover-zenoh-account"))
@@ -622,7 +676,7 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
                         } else if (model.connect(account, password, tlsSelection, resolver)) {
                             account = ""; password = ""; tlsSelection = RoverTlsSelection()
                         }
-                    }, enabled = credentialsEnabled && !t12Busy && account.isNotBlank() && password.isNotEmpty() && tlsSelection.usable(tlsSaved),
+                    }, enabled = credentialsEnabled && !t12Busy && (useSavedLogin || account.isNotBlank() && password.isNotEmpty()) && tlsSelection.usable(tlsSaved),
                         modifier = Modifier.testTag("rover-zenoh-connect")) { Text("Connect") }
                     OutlinedButton(onClick = model::disconnect, enabled = state.opening,
                         modifier = Modifier.testTag("rover-zenoh-disconnect")) { Text("Disconnect") }
@@ -641,6 +695,14 @@ fun RoverZenohTelemetryScreen(model: RoverZenohTelemetryViewModel, t12Busy: Bool
             }
         }
         Text(state.message, modifier = Modifier.testTag("rover-zenoh-status"))
+        if (state.loginNotSaved) Text("This phone could not save the login. You must type it again next time.",
+            color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("rover-login-not-saved"))
+        if (loginSaved.any) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Anyone who can unlock this phone and open this app can use the saved details to control the rover.",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(model::forgetLogin, Modifier.testTag("rover-login-forget")) { Text("Forget saved details") }
+        }
         if (state.certificatesNotSaved) Text("This phone could not save the certificates. Keep the three files for next time.",
             color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("rover-tls-not-saved"))
         Text(when (age) {
